@@ -80,8 +80,30 @@ pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrE
 pub fn review_sign_request(mnemonic: String, request_cbor: Vec<u8>, testnet: bool) -> Result<TxReview> {
     let mnemonic = Zeroizing::new(mnemonic);
     let seed = keys::seed_from_phrase(&mnemonic)?;
-    let checked = request::check(&request_cbor, &seed, testnet)?;
-    request::build_review(&checked)
+    review_with_account(&keys::AccountPub::from_seed(&seed)?, &request_cbor, testnet)
+}
+
+/// The account's public key with its origin, for [`review_sign_request_public`]:
+/// `[<master fingerprint>/44'/60'/0']xpub...`. Holds no secret; the app can
+/// keep it unlocked.
+#[uniffi::export]
+pub fn account_xpub(mnemonic: String) -> Result<String> {
+    let mnemonic = Zeroizing::new(mnemonic);
+    let seed = keys::seed_from_phrase(&mnemonic)?;
+    Ok(keys::AccountPub::from_seed(&seed)?.encode())
+}
+
+/// [`review_sign_request`] without the seed: the same checks and the same
+/// review, with addresses derived from `account_xpub` (as returned by
+/// [`account_xpub`], parsed strictly).
+#[uniffi::export]
+pub fn review_sign_request_public(account_xpub: String, request_cbor: Vec<u8>, testnet: bool) -> Result<TxReview> {
+    review_with_account(&keys::AccountPub::parse(&account_xpub)?, &request_cbor, testnet)
+}
+
+/// The one review path behind both review exports.
+fn review_with_account(account: &keys::AccountPub, request_cbor: &[u8], testnet: bool) -> Result<TxReview> {
+    request::build_review_public(&request::check_public(request_cbor, account, testnet)?)
 }
 
 /// Sign the same request bytes that were reviewed. Every check and the review

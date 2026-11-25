@@ -17,9 +17,40 @@ The `uniffi-bindgen` binary is behind the `cli` feature (host only):
 2. Pairing: `export_account(phrase, 200)` and loop `next_part()` on screen.
    In MetaMask choose "Add hardware wallet" and then "QR-based"; Rabby works the same way.
 3. Signing: feed every camera string to a `UrDecoder` until `complete`, then
-   `review_sign_request(phrase, result.cbor, testnet)` and show the `TxReview`.
-   On approval call `sign_request(phrase, result.cbor, testnet, 200)` with the
-   same bytes and loop the returned encoder's `next_part()`.
+   `review_sign_request_public(xpub, result.cbor, testnet)` (or
+   `review_sign_request(phrase, ...)`) and show the `TxReview`. On approval
+   unlock the phrase and call `sign_request(phrase, result.cbor, testnet, 200)`
+   with the same bytes. Then loop the returned encoder's `next_part()`. The
+   phrase is needed only here, so there is one unlock per signature.
+
+`xpub` is `account_xpub(phrase)`, computed once when the phrase is stored and
+kept by the app. It is public data: the m/44'/60'/0' extended public key and
+the master fingerprint, written as
+`[73c5da0a/44'/60'/0']xpub6DCo...` (BIP 380 key origin plus a BIP 32 `xpub`).
+`review_sign_request_public` parses it strictly:
+
+- exactly that origin, with 8 lowercase hex digits;
+- a mainnet `xpub` at depth 3, child 0';
+- text that re-encodes to itself.
+
+Anything else throws `Malformed`.
+
+Both review functions go through one code path (`request::check_public`,
+then `request::build_review_public`), so they run the same checks and return
+the same `TxReview`:
+
+- request parsing;
+- chain;
+- path m/44'/60'/0'/0/i;
+- fingerprint and address match;
+- every display rule.
+
+With the phrase, the account key is derived from the seed first.
+`sign_request` still takes the phrase and redoes everything from the bytes.
+It runs the same public check, then derives the signing key and requires its
+address to equal the one the public check derived. `tests/vectors.rs` checks
+that both review functions agree, results and errors alike, on every vector,
+every truncation and every single-bit mutation.
 
 ## Functions
 
@@ -30,7 +61,9 @@ fun validateMnemonic(phrase: String): String                     // normalised p
 fun deriveAddress(mnemonic: String, index: UInt): String         // EIP-55, m/44'/60'/0'/0/index
 fun masterFingerprint(mnemonic: String): String                  // 8 hex chars
 fun exportAccount(mnemonic: String, maxFragmentLen: UInt): UrEncoder          // ur:crypto-hdkey
+fun accountXpub(mnemonic: String): String                        // "[fp/44'/60'/0']xpub...", public
 fun reviewSignRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean): TxReview
+fun reviewSignRequestPublic(accountXpub: String, requestCbor: ByteArray, testnet: Boolean): TxReview
 fun signRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean,
                 maxFragmentLen: UInt): UrEncoder                 // ur:eth-signature
 ```
@@ -46,7 +79,7 @@ Every function that can fail throws a subclass of `BignerException` (Rust
 | `WrongChain` | request or transaction chain id isn't 56 (or 97 when `testnet`) |
 | `WrongAccount` | other path, other wallet fingerprint, or address mismatch |
 | `CannotDisplay` | contract call/creation, access list or other content Bigner can't show |
-| `Malformed` | bad CBOR/RLP, trailing bytes, oversize, data-type mismatch |
+| `Malformed` | bad CBOR/RLP, trailing bytes, oversize, data-type mismatch, malformed account xpub |
 | `Internal` | randomness or derivation failure |
 
 ## Objects

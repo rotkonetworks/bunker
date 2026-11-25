@@ -9,7 +9,7 @@
 use crate::cbor::{self, find, Value, Writer};
 use crate::display::{describe_call, Call, FieldKind, ReviewField};
 use crate::error::{BignerError, Result};
-use crate::keys::{self, checksum_address, ACCOUNT_PATH};
+use crate::keys::{self, checksum_address, AccountPub, ACCOUNT_PATH};
 use crate::tx::{self, Tx, TxKind};
 use crate::uint::U256;
 
@@ -177,6 +177,15 @@ pub fn parse_sign_request(cbor_bytes: &[u8]) -> Result<SignRequest> {
     })
 }
 
+/// A request that passed every check, ready to review. Built from public
+/// account data only.
+pub struct PublicChecked {
+    pub request: SignRequest,
+    pub tx: Tx,
+    pub index: u32,
+    pub from: [u8; 20],
+}
+
 /// A request that passed every check, ready to review or sign.
 pub struct Checked {
     pub request: SignRequest,
@@ -186,9 +195,9 @@ pub struct Checked {
     pub from: [u8; 20],
 }
 
-/// Every check that decides whether Bigner will touch a request. Both review
-/// and signing run this on the raw request bytes.
-pub fn check(cbor_bytes: &[u8], seed: &[u8; 64], testnet: bool) -> Result<Checked> {
+/// Every check that decides whether Bigner will touch a request. Review (with
+/// or without the seed) and signing all run this on the raw request bytes.
+pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> Result<PublicChecked> {
     let request = parse_sign_request(cbor_bytes)?;
     let expected = expected_chain(testnet);
     let tx = match request.data_type {
@@ -226,14 +235,13 @@ pub fn check(cbor_bytes: &[u8], seed: &[u8; 64], testnet: bool) -> Result<Checke
     }
     let index = p[4];
     if let Some(fp) = request.source_fingerprint {
-        if fp != keys::master_fingerprint(seed)? {
+        if fp != account.master_fingerprint {
             return Err(BignerError::wrong_account(
                 "The request is for a different wallet (fingerprint mismatch).",
             ));
         }
     }
-    let key = keys::signing_key(seed, index)?;
-    let from = keys::address_of(key.verifying_key());
+    let from = account.address(index)?;
     if let Some(a) = request.address {
         if a != from {
             return Err(BignerError::wrong_account(format!(
@@ -242,6 +250,17 @@ pub fn check(cbor_bytes: &[u8], seed: &[u8; 64], testnet: bool) -> Result<Checke
                 checksum_address(&from)
             )));
         }
+    }
+    Ok(PublicChecked { request, tx, index, from })
+}
+
+/// [`check_public`] with the account derived from the seed, plus the signing
+/// key, whose address must be the one the public check derived.
+pub fn check(cbor_bytes: &[u8], seed: &[u8; 64], testnet: bool) -> Result<Checked> {
+    let PublicChecked { request, tx, index, from } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
+    let key = keys::signing_key(seed, index)?;
+    if keys::address_of(key.verifying_key()) != from {
+        return Err(BignerError::internal("Public and private key derivation disagree."));
     }
     Ok(Checked { request, tx, index, key, from })
 }
@@ -289,8 +308,16 @@ fn uuid_string(id: &[u8; 16]) -> String {
     format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
 }
 
+/// The review of a checked request. Same output for seed and public checks.
 pub fn build_review(c: &Checked) -> Result<TxReview> {
-    let tx = &c.tx;
+    review_of(&c.request, &c.tx, c.index, &c.from)
+}
+
+pub fn build_review_public(c: &PublicChecked) -> Result<TxReview> {
+    review_of(&c.request, &c.tx, c.index, &c.from)
+}
+
+fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Result<TxReview> {
     let Some(to) = tx.to else {
         return Err(BignerError::cannot_display(
             "This is a contract creation, a contract call Bigner cannot show. It was not signed.",
@@ -306,7 +333,7 @@ pub fn build_review(c: &Checked) -> Result<TxReview> {
             ],
         )
     } else {
-        let d = describe_call(&Call { chain_id: tx.chain_id, from: c.from, to, value: tx.value, data: &tx.data })?;
+        let d = describe_call(&Call { chain_id: tx.chain_id, from: *from, to, value: tx.value, data: &tx.data })?;
         warnings.extend(d.warnings);
         let mut f = d.fields;
         f.push(ReviewField::new("BNB sent with call", bnb(&tx.value), FieldKind::Amount));
@@ -329,8 +356,8 @@ pub fn build_review(c: &Checked) -> Result<TxReview> {
         title,
         chain_name: chain_name(tx.chain_id).into(),
         chain_id: tx.chain_id,
-        from_address: checksum_address(&c.from),
-        account_index: c.index,
+        from_address: checksum_address(from),
+        account_index: index,
         tx_type: match tx.kind {
             TxKind::Legacy => "Legacy (EIP-155)",
             TxKind::Eip1559 => "EIP-1559",
@@ -339,7 +366,7 @@ pub fn build_review(c: &Checked) -> Result<TxReview> {
         fields,
         warnings,
         signing_hash: format!("0x{}", hex(&tx.signing_hash)),
-        request_id: c.request.request_id.as_ref().map(uuid_string),
+        request_id: request.request_id.as_ref().map(uuid_string),
     })
 }
 

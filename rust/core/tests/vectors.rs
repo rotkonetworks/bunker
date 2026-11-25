@@ -73,6 +73,26 @@ fn seed() -> zeroize::Zeroizing<[u8; 64]> {
     keys::seed_from_phrase(MN).unwrap()
 }
 
+/// `account_xpub(MN)`; its key and chain code are the ones in hdkey_abandon.hex.
+const XPUB: &str = "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4TU45Q7LPXWuNd8TMtVxRrgjtEshuqpK3mdhaWHPFsBngh5GFZaM6si3yZdUsT8ddYM3PwnATt";
+
+/// Both FFI review functions on the same bytes; they must agree exactly,
+/// errors included.
+fn review_both(req: &[u8], testnet: bool) -> Result<bigner_core::TxReview, BignerError> {
+    let with_seed = bigner_core::review_sign_request(MN.into(), req.to_vec(), testnet);
+    let public = bigner_core::review_sign_request_public(XPUB.into(), req.to_vec(), testnet);
+    assert_eq!(with_seed, public);
+    with_seed
+}
+
+/// The seed check + review and the public check + review, compared.
+fn review_both_internal(seed: &[u8; 64], acct: &keys::AccountPub, req: &[u8], testnet: bool) -> Result<bigner_core::TxReview, BignerError> {
+    let a = check(req, seed, testnet).and_then(|c| request::build_review(&c));
+    let b = request::check_public(req, acct, testnet).and_then(|c| request::build_review_public(&c));
+    assert_eq!(a, b);
+    a
+}
+
 fn signature_of(case: &Case) -> Vec<u8> {
     let out = bigner_core::sign_request_cbor(MN, &unhex(case.cbor), case.testnet).unwrap();
     // eth-signature: {1: 37(uuid), 2: bytes(65), 3: "Bigner"}
@@ -88,7 +108,7 @@ fn signature_of(case: &Case) -> Vec<u8> {
 }
 
 fn assert_case(case: &Case) {
-    let review = bigner_core::review_sign_request(MN.into(), unhex(case.cbor), case.testnet).unwrap();
+    let review = review_both(&unhex(case.cbor), case.testnet).unwrap();
     assert_eq!(review.signing_hash, format!("0x{}", case.hash));
     assert_eq!(review.from_address, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
     let sig = signature_of(case);
@@ -184,7 +204,9 @@ fn legacy_payload() -> Vec<u8> {
 }
 
 fn err_of(req: &[u8], testnet: bool) -> BignerError {
-    check(req, &seed(), testnet).and_then(|c| request::build_review(&c)).unwrap_err()
+    let e = check(req, &seed(), testnet).and_then(|c| request::build_review(&c)).unwrap_err();
+    assert_eq!(review_both(req, testnet).unwrap_err(), e);
+    e
 }
 
 #[test]
@@ -304,6 +326,26 @@ fn refuses_type_mismatch_and_other_tx_types() {
 }
 
 #[test]
+fn account_xpub_is_stable_and_public_review_matches() {
+    assert_eq!(bigner_core::account_xpub(MN.into()).unwrap(), XPUB);
+    for case in [&LEGACY_56_NATIVE, &EIP1559_56_USDT, &LEGACY_97_APPROVE] {
+        // Both directions of the testnet switch: one review, one refusal.
+        review_both(&unhex(case.cbor), case.testnet).unwrap();
+        review_both(&unhex(case.cbor), !case.testnet).unwrap_err();
+    }
+    // Another wallet's account key: the fingerprint check refuses.
+    let other = bigner_core::account_xpub(
+        "legal winner thank year wave sausage worth useful legal winner thank yellow".into(),
+    )
+    .unwrap();
+    let e = bigner_core::review_sign_request_public(other, unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    assert!(matches!(e, BignerError::WrongAccount { .. }));
+    // A malformed account key is refused before the request is looked at.
+    let e = bigner_core::review_sign_request_public(XPUB.replace("xpub", "tpub"), unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    assert!(matches!(e, BignerError::Malformed { .. }));
+}
+
+#[test]
 fn hdkey_export_layout() {
     let cbor = request::account_hdkey_cbor(&seed()).unwrap();
     let v = bigner_core::cbor::decode(&cbor).unwrap();
@@ -328,15 +370,17 @@ const EXPECTED_HDKEY_CBOR: &str = include_str!("hdkey_abandon.hex");
 #[test]
 fn no_panics_on_mutated_requests() {
     let seed = seed();
+    let acct = keys::AccountPub::parse(XPUB).unwrap();
     for case in [&LEGACY_56_NATIVE, &EIP1559_56_USDT, &LEGACY_97_APPROVE] {
         let base = unhex(case.cbor);
         for n in 0..base.len() {
-            let _ = check(&base[..n], &seed, case.testnet).and_then(|c| request::build_review(&c));
+            let _ = review_both_internal(&seed, &acct, &base[..n], case.testnet);
         }
         for i in 0..base.len() {
             for bit in 0..8 {
                 let mut m = base.clone();
                 m[i] ^= 1 << bit;
+                let _ = review_both_internal(&seed, &acct, &m, case.testnet);
                 if let Ok(c) = check(&m, &seed, case.testnet) {
                     if request::build_review(&c).is_ok() {
                         request::sign_tx(&c).unwrap();

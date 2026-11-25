@@ -1,6 +1,6 @@
 //! Recovery phrases, BIP32 derivation on m/44'/60'/0'/0/i and EIP-55 addresses.
 
-use bip32::{ChildNumber, XPrv};
+use bip32::{ChildNumber, Prefix, XPrv, XPub};
 use bip39::{Language, Mnemonic};
 use k256::ecdsa::{SigningKey, VerifyingKey};
 use sha3::{Digest, Keccak256};
@@ -99,6 +99,73 @@ pub fn account_xpub(seed: &[u8; 64]) -> Result<AccountXpub> {
     })
 }
 
+/// The public half of the account m/44'/60'/0' plus the wallet's master
+/// fingerprint: everything a review needs, nothing that can sign.
+///
+/// Text form (BIP 380 key origin + BIP 32 xpub):
+/// `[<fingerprint, 8 lowercase hex>/44'/60'/0']xpub...`
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountPub {
+    pub master_fingerprint: u32,
+    xpub: XPub,
+}
+
+const ORIGIN_SUFFIX: &str = "/44'/60'/0']";
+
+fn bad_account_key() -> BignerError {
+    BignerError::malformed("The stored account key is malformed.")
+}
+
+impl AccountPub {
+    pub fn from_seed(seed: &[u8; 64]) -> Result<Self> {
+        Ok(Self {
+            master_fingerprint: master_fingerprint(seed)?,
+            xpub: XPub::from(&derive(seed, &ACCOUNT_PATH)?),
+        })
+    }
+
+    pub fn encode(&self) -> String {
+        format!("[{:08x}{ORIGIN_SUFFIX}{}", self.master_fingerprint, self.xpub.to_string(Prefix::XPUB))
+    }
+
+    /// Strict inverse of [`AccountPub::encode`]: the origin must be exactly
+    /// this account's path, the key a mainnet `xpub` at depth 3 with child
+    /// 0', and the text must re-encode to itself.
+    pub fn parse(s: &str) -> Result<Self> {
+        let rest = s.strip_prefix('[').ok_or_else(bad_account_key)?;
+        let fp_hex = rest.get(..8).ok_or_else(bad_account_key)?;
+        if !fp_hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            return Err(bad_account_key());
+        }
+        let master_fingerprint = u32::from_str_radix(fp_hex, 16).map_err(|_| bad_account_key())?;
+        let key = rest[8..].strip_prefix(ORIGIN_SUFFIX).ok_or_else(bad_account_key)?;
+        if !key.starts_with("xpub") {
+            return Err(bad_account_key());
+        }
+        let xpub: XPub = key.parse().map_err(|_| bad_account_key())?;
+        let a = xpub.attrs();
+        if a.depth != 3 || a.child_number != ChildNumber(ACCOUNT_PATH[2]) {
+            return Err(bad_account_key());
+        }
+        let parsed = Self { master_fingerprint, xpub };
+        if parsed.encode() != s {
+            return Err(bad_account_key());
+        }
+        Ok(parsed)
+    }
+
+    /// Address of m/44'/60'/0'/0/index, derived from public data only.
+    pub fn address(&self, index: u32) -> Result<[u8; 20]> {
+        if index > MAX_INDEX {
+            return Err(BignerError::wrong_account("Address index is out of range."));
+        }
+        let fail = |_| BignerError::internal("Key derivation failed.");
+        let child = self.xpub.derive_child(ChildNumber(0)).map_err(fail)?;
+        let child = child.derive_child(ChildNumber(index)).map_err(fail)?;
+        Ok(address_of(child.public_key()))
+    }
+}
+
 pub fn master_fingerprint(seed: &[u8; 64]) -> Result<u32> {
     let master = derive(seed, &[])?;
     Ok(u32::from_be_bytes(master.public_key().fingerprint()))
@@ -188,5 +255,46 @@ mod tests {
             Err(BignerError::InvalidMnemonic { .. })
         ));
         assert!(parse_mnemonic("abandon xyzzy").is_err());
+    }
+
+    #[test]
+    fn account_pub_roundtrip_and_strict() {
+        let seed = seed_from_phrase(
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        )
+        .unwrap();
+        let acct = AccountPub::from_seed(&seed).unwrap();
+        let text = acct.encode();
+        assert!(text.starts_with("[73c5da0a/44'/60'/0']xpub"), "{text}");
+        assert_eq!(AccountPub::parse(&text).unwrap(), acct);
+        // Public derivation agrees with private derivation.
+        for i in [0, 1, 7, 1000, MAX_INDEX] {
+            let k = signing_key(&seed, i).unwrap();
+            assert_eq!(acct.address(i).unwrap(), address_of(k.verifying_key()), "index {i}");
+        }
+        assert_eq!(checksum_address(&acct.address(0).unwrap()), "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
+        assert!(acct.address(MAX_INDEX + 1).is_err());
+
+        let key = &text["[73c5da0a/44'/60'/0']".len()..];
+        let master_xpub = XPub::from(&derive(&seed, &[]).unwrap()).to_string(Prefix::XPUB);
+        let child1 = XPub::from(&derive(&seed, &[ACCOUNT_PATH[0], ACCOUNT_PATH[1], HARDENED | 1]).unwrap())
+            .to_string(Prefix::XPUB);
+        let bad = [
+            format!("[73C5DA0A/44'/60'/0']{key}"),
+            format!("[73c5da0a/44'/60'/1']{key}"),
+            format!("[73c5da0a/44h/60h/0h]{key}"),
+            format!("73c5da0a/44'/60'/0']{key}"),
+            format!("[73c5da0a/44'/60'/0']{key} "),
+            format!(" [73c5da0a/44'/60'/0']{key}"),
+            format!("[73c5da0/44'/60'/0']{key}"),
+            format!("[73c5da0a/44'/60'/0']{}", &key[..key.len() - 1]),
+            format!("[73c5da0a/44'/60'/0']{master_xpub}"),
+            format!("[73c5da0a/44'/60'/0']{child1}"),
+            format!("[73c5da0a/44'/60'/0']{}", key.replacen("xpub", "tpub", 1)),
+            String::new(),
+        ];
+        for b in &bad {
+            assert!(AccountPub::parse(b).is_err(), "{b}");
+        }
     }
 }
