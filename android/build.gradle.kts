@@ -94,7 +94,7 @@ abstract class UniffiKotlinBindings @Inject constructor(private val execOps: Exe
         execOps.exec {
             workingDir = ws
             commandLine(
-                cargoBin.get(), "run", "-p", "bigner_core", "--bin", "uniffi-bindgen", "--",
+                cargoBin.get(), "run", "-p", "bigner_core", "--features", "cli", "--bin", "uniffi-bindgen", "--",
                 "generate", "--library", lib.absolutePath,
                 "--language", "kotlin", "--no-format", "--out-dir", out.absolutePath,
             )
