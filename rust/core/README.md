@@ -295,6 +295,18 @@ in `BSC_TOKENS` names its source:
 Symbol and decimals were read from each contract on chain 56. Binance bStocks
 are not listed, because no issuer source for their addresses was found.
 
+## Dependencies and advisories
+
+- RUSTSEC-2026-0387 (crypto-bigint, timing variability in operations meant
+  to be constant-time; patched in crypto-bigint 0.7.6): k256 0.13 pulls in
+  crypto-bigint 0.5.5, for which there is no patched release. Bigner uses
+  k256 0.14 and bip32 0.6, which resolve to crypto-bigint 0.7.11. The
+  signature and xpub vectors in `tests/vectors.rs` (eth_account and the JS
+  `hdkey`) pass unchanged on the new versions.
+- RUSTSEC-2026-0374 (`basic-toml` unmaintained) comes from `uniffi_bindgen`,
+  which only runs on the build host to generate the Kotlin bindings.
+- Run `cargo audit` in `rust/` to check again.
+
 ## Secrets
 
 Inside the core, the phrase, seed and entropy are held in `Zeroizing`

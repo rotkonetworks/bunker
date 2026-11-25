@@ -19,8 +19,8 @@ cli = ["uniffi/cli"]
 [dependencies]
 uniffi = "=0.29.5"
 bip39 = { version = "2.2", default-features = false, features = ["std", "zeroize"] }
-bip32 = { version = "0.5.3", default-features = false, features = ["secp256k1", "std"] }
-k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+bip32 = { version = "0.6.0", default-features = false, features = ["secp256k1", "alloc"] }
+k256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 sha3 = { version = "0.10", default-features = false }
 ur = "0.4.1"
 getrandom = { version = "0.2", features = ["std"] }

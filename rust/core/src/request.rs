@@ -395,12 +395,9 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Res
 /// r || s || v as MetaMask's QR keyring applies it: v = recid + 35 + 2*chainId
 /// for legacy EIP-155, v = recid (yParity) for typed transactions.
 pub fn sign_tx(c: &Checked) -> Result<[u8; 65]> {
-    let (sig, recid) = c
-        .key
-        .sign_prehash_recoverable(&c.tx.signing_hash)
-        .map_err(|_| BignerError::internal("Signing failed."))?;
+    let (sig, recid) = c.key.sign_prehash_recoverable(&c.tx.signing_hash);
     // k256 already normalises to low-s and adjusts the recovery id.
-    if sig.normalize_s().is_some() {
+    if sig.normalize_s() != sig {
         return Err(BignerError::internal("Signing produced a high-s signature."));
     }
     let rec = recid.is_y_odd() as u64;

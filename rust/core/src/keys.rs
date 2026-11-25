@@ -186,7 +186,7 @@ pub fn signing_key(seed: &[u8; 64], index: u32) -> Result<SigningKey> {
 }
 
 pub fn address_of(key: &VerifyingKey) -> [u8; 20] {
-    let point = key.to_encoded_point(false);
+    let point = key.to_sec1_point(false);
     let hash = keccak256(&point.as_bytes()[1..]);
     let mut out = [0u8; 20];
     out.copy_from_slice(&hash[12..]);
