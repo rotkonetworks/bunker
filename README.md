@@ -30,9 +30,11 @@ check the review screen, approve, and scan the signature back.
 - Every use needs a fresh authentication (timeout 0). On Android 11+ that is
   a strong biometric or the screen lock; on Android 8-10 only a strong
   biometric can unlock a per-use key.
-- The key is invalidated when a new biometric is enrolled or the screen lock
-  is removed, and works only while the phone is unlocked. If it is
-  invalidated, wipe Bigner and import the phrase again.
+- The key works only while the phone is unlocked, and is invalidated when
+  the screen lock is removed. It is created with "invalidated by biometric
+  enrollment" set; on Android 11+, where the screen lock can also unlock it,
+  Android may not apply that flag (not yet verified on devices). If the key
+  is invalidated, wipe Bigner and import the phrase again.
 - The ciphertext is in the app's no-backup directory, and backup is off.
 - Addresses and the pairing code are cached as public data, so viewing them
   needs no unlock. Reading a transaction and signing it each ask once.

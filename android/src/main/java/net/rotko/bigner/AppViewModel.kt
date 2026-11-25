@@ -150,7 +150,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             error = "A recovery phrase is already stored. Wipe it first."
             return@runBusy
         }
+        val from = screen
         val public = withContext(Dispatchers.Default) { derivePublic(phrase) }
+        if (screen != from) return@runBusy // user left while deriving
         val cipher = vault.encryptCipher()
         val authed = auth.authenticate(
             cipher,
@@ -199,6 +201,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun revealPhrase(auth: Authenticator) = runBusy {
         val words = withPhrase(auth, "Show recovery phrase", "Make sure no one can see your screen") { WordCheck.words(it) }
+        if (screen != Screen.Settings) return@runBusy
         revealedWords = words
         navigate(Screen.Reveal)
     }
@@ -218,11 +221,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val net = reviewTestnet
         runBusy {
             try {
-                review = withPhrase(auth, "Read transaction", "Unlock to check the request is for this wallet") { phrase ->
+                val r = withPhrase(auth, "Read transaction", "Unlock to check the request is for this wallet") { phrase ->
                     withContext(Dispatchers.Default) { uniffi.bigner_core.reviewSignRequest(phrase, cbor, net) }
                 }
+                if (stillReviewing(cbor)) review = r
             } catch (e: BignerException) {
-                reviewRefusal = e.message ?: "Bigner refused this request."
+                if (stillReviewing(cbor)) reviewRefusal = e.message ?: "Bigner refused this request."
             }
         }
     }
@@ -235,10 +239,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val encoder = withPhrase(auth, "Approve and sign", "Sign the transaction you just reviewed") { phrase ->
                 withContext(Dispatchers.Default) { uniffi.bigner_core.signRequest(phrase, cbor, net, MAX_FRAGMENT_LEN) }
             }
+            // Rejected or backed out while the prompt or signing ran: drop it.
+            if (!stillReviewing(cbor)) {
+                encoder.close()
+                return@runBusy
+            }
             signature = encoder
             navigate(Screen.Signed)
         }
     }
+
+    private fun stillReviewing(cbor: ByteArray): Boolean = screen == Screen.Review && scannedCbor === cbor
 
     fun reject() {
         clearSigning()

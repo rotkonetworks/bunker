@@ -7,6 +7,7 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.crypto.Cipher
 import kotlin.coroutines.resume
@@ -47,6 +48,11 @@ class Authenticator(private val activity: FragmentActivity) {
     /** Shows the prompt and returns [cipher] once it may be used. Throws [AuthCancelled] or [AuthFailed]. */
     suspend fun authenticate(cipher: Cipher, title: String, subtitle: String): Cipher {
         unavailableReason()?.let { throw AuthFailed(it) }
+        // BiometricPrompt silently does nothing once the fragment state is
+        // saved (app in background); fail instead of waiting forever.
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || activity.supportFragmentManager.isStateSaved) {
+            throw AuthCancelled()
+        }
         return suspendCancellableCoroutine { cont ->
             val prompt = BiometricPrompt(
                 activity,

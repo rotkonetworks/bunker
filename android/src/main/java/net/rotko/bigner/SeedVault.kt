@@ -28,8 +28,8 @@ sealed class VaultException(message: String, cause: Throwable? = null) : Excepti
     )
 
     class KeyInvalidated(cause: Throwable?) : VaultException(
-        "The key protecting your recovery phrase is gone: a new fingerprint or face was enrolled, " +
-            "or the screen lock was removed. Wipe Bigner and import your recovery phrase again.",
+        "The key protecting your recovery phrase is no longer usable (for example the screen lock " +
+            "was removed or the biometrics changed). Wipe Bigner and import your recovery phrase again.",
         cause,
     )
 
@@ -161,7 +161,11 @@ class SeedVault(context: Context) {
             .setInvalidatedByBiometricEnrollment(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Timeout 0: every use needs its own authentication, by strong
-            // biometric or by the device PIN/pattern/password.
+            // biometric or by the device PIN/pattern/password. Note: with
+            // both types allowed, AOSP binds the key to the lock-screen SID,
+            // so setInvalidatedByBiometricEnrollment may have no effect here
+            // (unverified on devices); removing the screen lock still
+            // invalidates the key.
             builder.setUserAuthenticationParameters(
                 0,
                 KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
