@@ -23,6 +23,27 @@ hot wallet (MetaMask: Add hardware wallet, then QR-based; Rabby works the same
 way). Then, for each transaction, scan the hot wallet's QR code with Bigner,
 check the review screen, approve, and scan the signature back.
 
+## Token lists
+
+Bigner knows a small built-in set of BEP-20 tokens. Any other token shows as
+its contract address and a raw amount. A signed token list adds more: the
+maintainer signs it offline and shows it as an animated QR code
+(`ur:bigner-token-list`). Bigner checks the signature against a public key
+built into the app before importing anything.
+
+- Scan the list from the scan screen, or from Settings ("Scan a token list").
+  Check the list number, issue date and token count on the confirmation
+  screen, then Import.
+- Tokens from the list are marked "token list #N" on the review screen. A
+  list entry can never relabel a built-in token: such entries are ignored,
+  with a warning.
+- Bigner refuses a list older than the newest one it has accepted for that
+  chain. Removing the list in Settings keeps that record; only Wipe resets
+  it. The record carries an HMAC under its own Keystore key.
+- Builds with no key set refuse every list. See
+  [rust/core/README.md](rust/core/README.md#signed-token-list) for the
+  format, the key constant and the maintainer tool.
+
 ## How the recovery phrase is stored
 
 - AES-256-GCM, with a key generated inside the Android Keystore (StrongBox

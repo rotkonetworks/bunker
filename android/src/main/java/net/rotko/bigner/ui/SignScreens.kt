@@ -38,6 +38,7 @@ import net.rotko.bigner.Screen
 import uniffi.bigner_core.BignerException
 import uniffi.bigner_core.FieldKind
 import uniffi.bigner_core.ReviewField
+import uniffi.bigner_core.ScannedUr
 import uniffi.bigner_core.UrDecoder
 
 /** What the scan screen shows. Written only on the main thread. */
@@ -62,7 +63,7 @@ private class ScanSession(private val post: (Runnable) -> Unit) {
 
     var state by mutableStateOf<ScanState>(ScanState.Waiting)
         private set
-    var result by mutableStateOf<ByteArray?>(null)
+    var result by mutableStateOf<ScannedUr?>(null)
         private set
 
     fun feed(text: String) {
@@ -73,12 +74,12 @@ private class ScanSession(private val post: (Runnable) -> Unit) {
             try {
                 val progress = decoder.receive(text)
                 if (progress.complete) {
-                    val cbor = decoder.result()?.cbor
+                    val scanned = decoder.result()
                     stopped = true
-                    if (cbor == null) {
+                    if (scanned == null) {
                         { state = ScanState.Refused("The QR code did not decode to a request.") }
                     } else {
-                        { result = cbor }
+                        { result = scanned }
                     }
                 } else {
                     val p = ScanState.Progress(progress.framesReceived.toInt(), progress.totalParts.toInt())
@@ -141,10 +142,10 @@ fun ScanScreen(vm: AppViewModel) {
         val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
         val session = remember { ScanSession { mainExecutor.execute(it) } }
         DisposableEffect(session) { onDispose { session.close() } }
-        val cbor = session.result
-        LaunchedEffect(cbor) { if (cbor != null) vm.onScanned(cbor) }
+        val scanned = session.result
+        LaunchedEffect(scanned) { if (scanned != null) vm.onScanned(scanned.urType, scanned.cbor) }
 
-        Text("Point the camera at the QR code in MetaMask or Rabby.", color = Tokens.TextMuted)
+        Text("Point the camera at the QR code in MetaMask or Rabby, or at a signed token list.", color = Tokens.TextMuted)
         Spacer(Modifier.height(12.dp))
         QrScanner(
             onText = session::feed,

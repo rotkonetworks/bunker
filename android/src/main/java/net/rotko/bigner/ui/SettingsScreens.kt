@@ -53,6 +53,9 @@ fun SettingsScreen(vm: AppViewModel, auth: Authenticator) {
         }
 
         Spacer(Modifier.height(16.dp))
+        TokenListSettings(vm)
+
+        Spacer(Modifier.height(24.dp))
         Text("Recovery phrase", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         if (keyStorage != null) InfoRow("Key storage", keyStorage, mono = false)
@@ -62,7 +65,7 @@ fun SettingsScreen(vm: AppViewModel, auth: Authenticator) {
             }
             Spacer(Modifier.height(8.dp))
         }
-        if (vm.seedState != SeedState.None || vm.account != null) {
+        if (vm.seedState != SeedState.None || vm.account != null || vm.tokenLists.isNotEmpty() || vm.tokenListProblems.isNotEmpty()) {
             OutlinedButton(
                 onClick = { vm.navigate(Screen.Wipe) },
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Tokens.Error),
@@ -108,7 +111,7 @@ fun WipeScreen(vm: AppViewModel) {
         AlertBox(
             "This deletes your recovery phrase from this phone",
             listOf(
-                "The encrypted phrase, its keystore key and the cached addresses are deleted. " +
+                "The encrypted phrase, its keystore key, the cached addresses and any token lists are deleted. " +
                     "Without your written recovery phrase, funds on these addresses are lost.",
             ),
         )

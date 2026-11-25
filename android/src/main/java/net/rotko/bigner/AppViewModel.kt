@@ -12,11 +12,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.bigner_core.BignerException
+import uniffi.bigner_core.TokenListInfo
 import uniffi.bigner_core.TxReview
 import uniffi.bigner_core.UrEncoder
 import java.io.File
 
-enum class Screen { Home, CreateWords, CreateConfirm, Import, SetupDone, Pairing, Scan, Review, Signed, Settings, Reveal, Wipe }
+enum class Screen { Home, CreateWords, CreateConfirm, Import, SetupDone, Pairing, Scan, Review, Signed, Settings, Reveal, Wipe, TokenListImport }
+
+/** A stored token list that verified at load time. */
+class StoredTokenList(val bytes: ByteArray, val info: TokenListInfo)
+
+/** A scanned token list on the import screen. */
+class PendingTokenList(val bytes: ByteArray, val info: TokenListInfo, val decision: ImportDecision)
 
 /** Seed state as far as the device can tell without an unlock. */
 enum class SeedState { None, Ready, Invalidated }
@@ -31,6 +38,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val cacheFile = AtomicFile(File(app.noBackupFilesDir, CACHE_FILE))
     private val cacheMac = CacheMac()
     private val prefs = app.getSharedPreferences("bigner", Context.MODE_PRIVATE)
+    private val tokenListStore = TokenListStore(app.noBackupFilesDir)
 
     var screen by mutableStateOf(Screen.Home)
         private set
@@ -71,6 +79,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var signature by mutableStateOf<UrEncoder?>(null)
         private set
 
+    // Token lists: per chain id, the stored list that verified, and why a
+    // stored one did not.
+    var tokenLists by mutableStateOf<Map<Long, StoredTokenList>>(emptyMap())
+        private set
+    var tokenListProblems by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** False when this build has no token list key (every list is refused). */
+    val tokenListsEnabled: Boolean by lazy { runCatching { uniffi.bigner_core.tokenListKeySet() }.getOrDefault(false) }
+    var pendingTokenList by mutableStateOf<PendingTokenList?>(null)
+        private set
+    /** Why the scanned token list cannot be imported; no Import button when set. */
+    var tokenListRefusal by mutableStateOf<String?>(null)
+        private set
+    /** The token list bytes the review used; signing passes the very same bytes. */
+    private var reviewTokenList: ByteArray? = null
+
     // Settings: the phrase on screen.
     var revealedWords by mutableStateOf<List<String>>(emptyList())
         private set
@@ -89,6 +113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.CreateWords -> newWordsShown = false
             Screen.Review -> if (to != Screen.Signed) clearSigning()
             Screen.Signed -> clearSigning()
+            Screen.TokenListImport -> clearPendingTokenList()
             else -> {}
         }
     }
@@ -98,7 +123,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Home -> {}
             Screen.CreateConfirm -> navigate(Screen.CreateWords)
             Screen.CreateWords, Screen.Import -> { dropNewPhrase(); navigate(Screen.Home) }
-            Screen.Reveal, Screen.Wipe -> navigate(Screen.Settings)
+            Screen.Reveal, Screen.Wipe, Screen.TokenListImport -> navigate(Screen.Settings)
             else -> navigate(Screen.Home)
         }
     }
@@ -229,8 +254,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- signing ----
 
-    /** A complete ur:eth-sign-request came off the camera. */
-    fun onScanned(cbor: ByteArray) {
+    /** A complete UR came off the camera: a sign request or a token list. */
+    fun onScanned(urType: String, cbor: ByteArray) {
+        if (urType == UR_TOKEN_LIST) {
+            onTokenListScanned(cbor)
+            return
+        }
         clearSigning()
         scannedCbor = cbor
         reviewTestnet = testnet
@@ -250,11 +279,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val net = reviewTestnet
+        // The list for the review's chain, held so Approve signs with these bytes.
+        val list = tokenLists[chainOf(net)]?.bytes
         runBusy {
             try {
-                val r = withContext(Dispatchers.Default) { uniffi.bigner_core.reviewSignRequestPublic(xpub, cbor, net) }
+                val r = withContext(Dispatchers.Default) {
+                    uniffi.bigner_core.reviewSignRequestPublicWithTokens(xpub, cbor, net, list)
+                }
                 if (stillReviewing(cbor)) {
                     reviewXpub = xpub
+                    reviewTokenList = list
                     review = r
                 }
             } catch (e: BignerException) {
@@ -270,10 +304,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // tampered cache cannot show one account and sign with another.
         val xpub = reviewXpub ?: return
         val net = reviewTestnet
+        val list = reviewTokenList
         runBusy {
             val encoder = try {
                 withPhrase(auth, "Approve and sign", "Sign the transaction you just reviewed") { phrase ->
-                    withContext(Dispatchers.Default) { uniffi.bigner_core.signRequest(phrase, xpub, cbor, net, MAX_FRAGMENT_LEN) }
+                    withContext(Dispatchers.Default) {
+                        uniffi.bigner_core.signRequestWithTokens(phrase, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
+                    }
                 }
             } catch (e: BignerException.WrongAccount) {
                 // Only a cached xpub that is not this phrase's gets here: drop
@@ -304,10 +341,105 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearSigning() {
         scannedCbor = null
         reviewXpub = null
+        reviewTokenList = null
         review = null
         reviewRefusal = null
         signature?.close()
         signature = null
+    }
+
+    // ---- token lists ----
+
+    private fun chainOf(testnet: Boolean): Long = if (testnet) 97L else 56L
+
+    /**
+     * Loads the stored lists. A list is used only if the core verifies it
+     * and it is not older than the highest sequence accepted on its chain.
+     */
+    private fun loadTokenLists() {
+        val state = tokenListStore.state()
+        val lists = mutableMapOf<Long, StoredTokenList>()
+        val problems = mutableListOf<String>()
+        if (state == null) {
+            problems += "The token list record failed its integrity check, so no token list is used and none can " +
+                "be imported. Wipe Bigner to reset it."
+        }
+        for (chain in TokenListState.CHAINS) {
+            val bytes = tokenListStore.list(chain) ?: continue
+            val info = try {
+                uniffi.bigner_core.verifyTokenList(bytes)
+            } catch (e: BignerException) {
+                problems += "The stored token list for chain $chain is not used: ${e.message}"
+                continue
+            } catch (e: LinkageError) {
+                problems += "The stored token list for chain $chain is not used: the core did not load."
+                continue
+            }
+            if (info.chainId.toLong() != chain) {
+                problems += "The stored token list for chain $chain is for chain ${info.chainId}; it is not used."
+            } else if (!TokenListRules.storedListUsable(chain, info.sequence.toLong(), state)) {
+                if (state != null) {
+                    problems += "The stored token list #${info.sequence} for chain $chain is older than one already " +
+                        "accepted; it is not used."
+                }
+            } else {
+                lists[chain] = StoredTokenList(bytes, info)
+            }
+        }
+        tokenLists = lists
+        tokenListProblems = problems
+    }
+
+    /** A complete ur:bigner-token-list came off the camera. */
+    private fun onTokenListScanned(bytes: ByteArray) {
+        clearPendingTokenList()
+        navigate(Screen.TokenListImport)
+        runBusy {
+            try {
+                pendingTokenList = withContext(Dispatchers.Default) { checkTokenList(bytes) }
+            } catch (e: BignerException) {
+                if (screen == Screen.TokenListImport) tokenListRefusal = e.message ?: "Bigner refused this token list."
+            }
+        }
+    }
+
+    /** Verifies [bytes] with the core and applies the anti-rollback rule. */
+    private fun checkTokenList(bytes: ByteArray): PendingTokenList {
+        val info = uniffi.bigner_core.verifyTokenList(bytes)
+        val chain = info.chainId.toLong()
+        val decision = TokenListRules.decide(chain, info.sequence.toLong(), tokenListStore.state(), tokenLists[chain]?.info?.sequence?.toLong())
+        return PendingTokenList(bytes, info, decision)
+    }
+
+    /** Import tapped: verify and check the rule again, then store. */
+    fun importTokenList() {
+        val pending = pendingTokenList ?: return
+        runBusy {
+            val again = withContext(Dispatchers.Default) { checkTokenList(pending.bytes) }
+            if (screen != Screen.TokenListImport || pendingTokenList !== pending) return@runBusy
+            if (again.decision !is ImportDecision.Accept) {
+                pendingTokenList = again
+                return@runBusy
+            }
+            val state = tokenListStore.state() ?: return@runBusy
+            withContext(Dispatchers.IO) {
+                tokenListStore.save(again.info.chainId.toLong(), again.info.sequence.toLong(), again.bytes, state)
+            }
+            loadTokenLists()
+            clearPendingTokenList()
+            navigate(Screen.Settings)
+        }
+    }
+
+    /** Removes the stored list for [chainId]. Its sequence stays recorded: an older list stays refused. */
+    fun removeTokenList(chainId: Long) {
+        tokenListStore.remove(chainId)
+        loadTokenLists()
+    }
+
+    private fun clearPendingTokenList() {
+        pendingTokenList = null
+        tokenListRefusal = null
     }
 
     // ---- wipe ----
@@ -316,6 +448,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vault.wipe()
         cacheFile.delete()
         cacheMac.delete()
+        tokenListStore.wipe()
+        loadTokenLists()
+        clearPendingTokenList()
         account = null
         seedState = SeedState.None
         clearSigning()
@@ -415,6 +550,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    init {
+        loadTokenLists()
+    }
+
     override fun onCleared() {
         clearSigning()
         revealedWords = emptyList()
@@ -424,6 +563,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val MAX_FRAGMENT_LEN = 200u
         private const val PREF_TESTNET = "testnet"
+        const val UR_TOKEN_LIST = "bigner-token-list"
         private const val CACHE_FILE = "public.txt"
         private const val LEGACY_CACHE_FILE = "public.v1.txt"
     }

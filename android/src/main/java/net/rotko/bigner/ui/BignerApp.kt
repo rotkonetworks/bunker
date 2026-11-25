@@ -58,6 +58,7 @@ fun BignerApp(vm: AppViewModel, auth: Authenticator) {
                     Screen.Settings -> SettingsScreen(vm, auth)
                     Screen.Reveal -> RevealScreen(vm)
                     Screen.Wipe -> WipeScreen(vm)
+                    Screen.TokenListImport -> TokenListImportScreen(vm)
                 }
             }
         }
