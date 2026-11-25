@@ -7,7 +7,7 @@
 //! NOTICE.
 
 use crate::cbor::{self, find, Value, Writer};
-use crate::display::{describe_call, Call, FieldKind, ReviewField};
+use crate::display::{describe_call, Call, FieldKind, ReviewField, Tokens};
 use crate::error::{BignerError, Result};
 use crate::keys::{self, checksum_address, AccountPub, ACCOUNT_PATH};
 use crate::tx::{self, Tx, TxKind};
@@ -314,16 +314,26 @@ fn uuid_string(id: &[u8; 16]) -> String {
     format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
 }
 
-/// The review of a checked request. Same output for seed and public checks.
+/// The review of a checked request, built-in tokens only. Same output for
+/// seed and public checks.
 pub fn build_review(c: &Checked) -> Result<TxReview> {
-    review_of(&c.request, &c.tx, c.index, &c.from)
+    build_review_with(c, &Tokens::builtin())
 }
 
 pub fn build_review_public(c: &PublicChecked) -> Result<TxReview> {
-    review_of(&c.request, &c.tx, c.index, &c.from)
+    build_review_public_with(c, &Tokens::builtin())
 }
 
-fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Result<TxReview> {
+/// [`build_review`] with token symbols from `tokens`.
+pub fn build_review_with(c: &Checked, tokens: &Tokens) -> Result<TxReview> {
+    review_of(&c.request, &c.tx, c.index, &c.from, tokens)
+}
+
+pub fn build_review_public_with(c: &PublicChecked, tokens: &Tokens) -> Result<TxReview> {
+    review_of(&c.request, &c.tx, c.index, &c.from, tokens)
+}
+
+fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens: &Tokens) -> Result<TxReview> {
     let Some(to) = tx.to else {
         return Err(BignerError::cannot_display(
             "This is a contract creation, a contract call Bigner cannot show. It was not signed.",
@@ -340,7 +350,7 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Res
             ],
         )
     } else {
-        let d = describe_call(&Call { chain_id: tx.chain_id, from: *from, to, value: tx.value, data: &tx.data })?;
+        let d = describe_call(&Call { chain_id: tx.chain_id, from: *from, to, value: tx.value, data: &tx.data, tokens })?;
         warnings.extend(d.warnings);
         details = d.details;
         let mut f = d.fields;

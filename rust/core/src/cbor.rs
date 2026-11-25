@@ -28,6 +28,8 @@ struct Reader<'a> {
     buf: &'a [u8],
     pos: usize,
     items: usize,
+    max_len: usize,
+    max_items: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -51,7 +53,7 @@ impl<'a> Reader<'a> {
 
     fn len(&mut self, info: u8) -> Result<usize> {
         let n = self.arg(info)?;
-        if n > MAX_CBOR_BYTES as u64 {
+        if n > self.max_len as u64 {
             return Err(err("length too large"));
         }
         Ok(n as usize)
@@ -62,7 +64,7 @@ impl<'a> Reader<'a> {
             return Err(err("nested too deep"));
         }
         self.items += 1;
-        if self.items > MAX_ITEMS {
+        if self.items > self.max_items {
             return Err(err("too many items"));
         }
         let head = self.take(1)?[0];
@@ -116,10 +118,17 @@ impl<'a> Reader<'a> {
 
 /// Decode exactly one CBOR item spanning all of `input`.
 pub fn decode(input: &[u8]) -> Result<Value> {
-    if input.len() > MAX_CBOR_BYTES {
+    decode_bounded(input, MAX_CBOR_BYTES, MAX_ITEMS)
+}
+
+/// [`decode`] with other size limits: at most `max_bytes` of input and
+/// `max_items` data items. For the signed token list, which is larger than
+/// any ERC-4527 message.
+pub(crate) fn decode_bounded(input: &[u8], max_bytes: usize, max_items: usize) -> Result<Value> {
+    if input.len() > max_bytes {
         return Err(err("too large"));
     }
-    let mut r = Reader { buf: input, pos: 0, items: 0 };
+    let mut r = Reader { buf: input, pos: 0, items: 0, max_len: max_bytes, max_items };
     let v = r.value(0)?;
     if r.pos != input.len() {
         return Err(err("trailing bytes"));

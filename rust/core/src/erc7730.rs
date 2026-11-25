@@ -25,15 +25,16 @@
 //!   enum `$ref` to `$.metadata.enums.*`, and `$.metadata.constants.*` inside
 //!   `nativeCurrencyAddress`/`senderAddress`/`token`.
 //!
-//! Token symbols and decimals come only from [`display::token_info`]; an
-//! unknown token is shown as a raw integer with its contract address.
+//! Token symbols and decimals come only from [`display::Tokens`] (the
+//! built-in table, then the signed token list); an unknown token is shown as
+//! a raw integer with its contract address.
 
 use std::sync::OnceLock;
 
 use serde_json::{Map, Value};
 
 use crate::abi::{self, AbiType, AbiValue};
-use crate::display::{near_unlimited, token_info, Call, CallDisplay, CallHandler, FieldKind, ReviewField};
+use crate::display::{near_unlimited, Call, CallDisplay, CallHandler, FieldKind, ReviewField};
 use crate::error::{BignerError, Result};
 use crate::keys::{checksum_address, keccak256};
 use crate::uint::U256;
@@ -970,8 +971,9 @@ fn render_field(
             if note.is_empty() && a == [0; 20] {
                 note = " (zero address)";
             }
-            match token_info(call.chain_id, &a).filter(|_| *token) {
-                Some(t) => ReviewField::new(label, format!("{} {}", t.symbol, checksum_address(&a)), FieldKind::Raw),
+            let info = if *token { call.tokens.info(call.chain_id, &a) } else { None };
+            match info {
+                Some(t) => ReviewField::new(label, t.label(&a), FieldKind::Raw),
                 None if note.is_empty() => ReviewField::new(label, checksum_address(&a), FieldKind::Address),
                 None => ReviewField::new(label, format!("{}{note}", checksum_address(&a)), FieldKind::Raw),
             }
@@ -983,7 +985,8 @@ fn render_field(
                 TokenRef::Path(p) => as_address(&resolve(p, params, values, call)?)?,
             };
             let unlimited = threshold.as_ref().is_some_and(|t| ge(amount, t));
-            let decimals = if native.contains(&addr) { Some(18) } else { token_info(call.chain_id, &addr).map(|t| t.decimals) };
+            let info = if native.contains(&addr) { None } else { call.tokens.info(call.chain_id, &addr) };
+            let decimals = if native.contains(&addr) { Some(18) } else { info.as_ref().map(|t| t.decimals) };
             if unlimited {
                 warnings.push(threshold_warning(label, message));
             } else if near_unlimited(amount, decimals) {
@@ -996,9 +999,11 @@ fn render_field(
                     bnb(amount)
                 }
             } else {
-                match token_info(call.chain_id, &addr) {
-                    Some(t) if unlimited => format!("{message} {} ({})", t.symbol, checksum_address(&addr)),
-                    Some(t) => format!("{} {}", amount.format_units(t.decimals), t.symbol),
+                match info {
+                    Some(t) if unlimited => {
+                        format!("{message} {} ({}){}", t.symbol, checksum_address(&addr), t.source_note())
+                    }
+                    Some(t) => t.amount(amount),
                     None => {
                         warnings.push(format!(
                             "{label}: token {} is not in Bigner's token list; the amount is in the token's raw units.",
@@ -1271,6 +1276,7 @@ fn parse_u256(s: &str) -> Option<U256> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use crate::display::Tokens;
 
     /// Functions of each vendored descriptor that pass `compile`. Everything
     /// else in those files is refused; see README.md for the reasons.
@@ -1477,7 +1483,7 @@ mod tests {
         let mut data = f.selector.to_vec();
         data.extend(abi::encode(&vals));
         let to = [0x11; 20];
-        let call = Call { chain_id: 56, from: [0xaa; 20], to, value: U256::from_u64(1_500_000_000_000_000_000), data: &data };
+        let call = Call { chain_id: 56, from: [0xaa; 20], to, value: U256::from_u64(1_500_000_000_000_000_000), data: &data, tokens: &Tokens::builtin() };
         let r = render_with(&d, f, &call).unwrap();
         let got: Vec<&str> = r.fields.iter().map(|f| f.value.as_str()).collect();
         assert_eq!(
@@ -1503,8 +1509,54 @@ mod tests {
         vals2[2] = AbiValue::Uint(U256::from_u64(7));
         let mut data = f.selector.to_vec();
         data.extend(abi::encode(&vals2));
-        let call = Call { chain_id: 56, from: [0xaa; 20], to, value: U256::ZERO, data: &data };
+        let call = Call { chain_id: 56, from: [0xaa; 20], to, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() };
         assert!(render_with(&d, f, &call).unwrap_err().message().contains("not in the descriptor's list"));
+    }
+
+    /// A signed-list token renders with its symbol and decimals and the list
+    /// number; the same address without the list is an unknown token.
+    #[test]
+    fn token_list_entries_render() {
+        use crate::tokenlist::tests::{entry, list};
+        let d = synthetic(
+            "f(address t, uint256 n, uint256 m)",
+            json!([
+                {"path": "t", "label": "Token", "format": "addressName", "params": {"types": ["token"]}},
+                {"path": "n", "label": "Amount", "format": "tokenAmount", "params": {"tokenPath": "t"}},
+                {"path": "m", "label": "Limit", "format": "tokenAmount", "params": {"tokenPath": "t", "threshold": "1000000000"}}
+            ]),
+        );
+        let f = &d.functions[0];
+        let foo = [0x11; 20];
+        let vals = vec![
+            AbiValue::Address(foo),
+            AbiValue::Uint(U256::from_u64(2_500_000)),
+            AbiValue::Uint(U256::from_u64(1_000_000_000)),
+        ];
+        let mut data = f.selector.to_vec();
+        data.extend(abi::encode(&vals));
+        let l = list(56, 7, vec![entry(0x11, "FOO", 6)]);
+        let render = |tokens: &Tokens| {
+            let call = Call { chain_id: 56, from: [0xaa; 20], to: [0x11; 20], value: U256::ZERO, data: &data, tokens };
+            render_with(&d, f, &call).unwrap()
+        };
+        let r = render(&Tokens::with_list(Some(&l), 56));
+        let got: Vec<&str> = r.fields.iter().skip(2).map(|f| f.value.as_str()).collect();
+        assert_eq!(
+            got,
+            [
+                "FOO 0x1111111111111111111111111111111111111111 (FOO Token, issuer Example Issuer; token list #7)",
+                "2.5 FOO (token list #7)",
+                "Unlimited FOO (0x1111111111111111111111111111111111111111) (token list #7)",
+            ]
+        );
+        assert!(r.warnings.iter().all(|w| !w.contains("not in Bigner's token list")), "{:?}", r.warnings);
+        // Without the list, or with a testnet list on mainnet: unknown token.
+        for tokens in [Tokens::builtin(), Tokens::with_list(Some(&list(97, 7, vec![entry(0x11, "FOO", 6)])), 56)] {
+            let r = render(&tokens);
+            assert_eq!(r.fields[3].value, "2500000 raw units of unknown token 0x1111111111111111111111111111111111111111");
+            assert!(r.warnings.iter().any(|w| w.contains("not in Bigner's token list")));
+        }
     }
 
     // ---- every argument on the review (finding M1) ----------------------------
@@ -1583,7 +1635,7 @@ mod tests {
                 }
                 let mut data = f.selector.to_vec();
                 data.extend(abi::encode(&values));
-                let call = Call { chain_id: 56, from: [0xaa; 20], to: d.deployments[0].1, value: U256::ZERO, data: &data };
+                let call = Call { chain_id: 56, from: [0xaa; 20], to: d.deployments[0].1, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() };
                 let r = render_covered(d, f, &call).unwrap_or_else(|e| panic!("{} {}: {e}", d.file, f.key));
 
                 let mut want = Vec::new();

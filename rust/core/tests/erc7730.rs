@@ -5,7 +5,7 @@
 //! Neither was produced by this crate's ABI encoder.
 
 use bigner_core::abi::{self, AbiValue as V};
-use bigner_core::display::{describe_call, Call, CallDisplay, FieldKind};
+use bigner_core::display::{describe_call, Call, CallDisplay, FieldKind, Tokens};
 use bigner_core::erc7730;
 use bigner_core::uint::U256;
 use bigner_core::BignerError;
@@ -36,7 +36,7 @@ fn vector(name: &str) -> Vector {
 }
 
 fn describe_at(chain_id: u64, to: [u8; 20], v: &Vector, data: &[u8]) -> Result<CallDisplay, BignerError> {
-    describe_call(&Call { chain_id, from: FROM, to, value: v.value, data })
+    describe_call(&Call { chain_id, from: FROM, to, value: v.value, data, tokens: &Tokens::builtin() })
 }
 
 fn show(name: &str) -> CallDisplay {

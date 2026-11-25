@@ -24,6 +24,9 @@ pub enum BignerError {
     Malformed { message: String },
     /// Unexpected failure inside the core (randomness, key derivation).
     Internal { message: String },
+    /// A token list that fails its signature or format checks, or a build
+    /// without a token list key.
+    InvalidTokenList { message: String },
 }
 
 impl BignerError {
@@ -45,6 +48,9 @@ impl BignerError {
     pub(crate) fn internal(m: impl Into<String>) -> Self {
         Self::Internal { message: m.into() }
     }
+    pub(crate) fn token_list(m: impl Into<String>) -> Self {
+        Self::InvalidTokenList { message: m.into() }
+    }
 
     /// The user-facing message.
     pub fn message(&self) -> &str {
@@ -56,7 +62,8 @@ impl BignerError {
             | Self::WrongAccount { message }
             | Self::CannotDisplay { message }
             | Self::Malformed { message }
-            | Self::Internal { message } => message,
+            | Self::Internal { message }
+            | Self::InvalidTokenList { message } => message,
         }
     }
 }
