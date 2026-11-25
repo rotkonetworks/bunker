@@ -10,6 +10,13 @@
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
+    <!--
+        USE_BIOMETRIC and USE_FINGERPRINT are merged from androidx.biometric
+        1.1.0 (the latest stable release; 1.4.0 is still a release candidate).
+        Below API 28 it authenticates through FingerprintManagerCompat, which
+        needs USE_FINGERPRINT, so it stays while minSdk is 26.
+    -->
+
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
@@ -22,6 +29,23 @@
         android:theme="@style/Theme.Bigner"
         android:usesCleartextTraffic="false"
         tools:targetApi="31">
+        <!--
+            androidx.startup initialisers pulled in by libraries, none needed:
+            EmojiCompatInitializer (would query a downloadable emoji font
+            provider), ProcessLifecycleInitializer (only for
+            ProcessLifecycleOwner.get(), which nothing in the app calls; only
+            ReportFragment's optional hook refers to it) and
+            ProfileInstallerInitializer. Removing the provider drops all three.
+        -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            tools:node="remove" />
+        <!-- Exported (DUMP-guarded) receiver for writing ART profiles: not needed. -->
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -207,7 +207,12 @@ dependencies {
     // Camera preview and frames for QR scanning (Apache-2.0).
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.view)
+    // PreviewView only. camera-view depends on camera-video for its
+    // CameraController video recording, which brings media3 (muxer,
+    // container, common) and full Guava; Bigner never records video.
+    implementation(libs.camerax.view) {
+        exclude(group = "androidx.camera", module = "camera-video")
+    }
     // QR encode and decode, pure Java, no Play Services (Apache-2.0).
     implementation(libs.zxing.core)
 
