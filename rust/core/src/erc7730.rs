@@ -29,7 +29,7 @@ use std::sync::OnceLock;
 use serde_json::{Map, Value};
 
 use crate::abi::{self, AbiType, AbiValue};
-use crate::display::{token_info, Call, CallDisplay, CallHandler, FieldKind, ReviewField};
+use crate::display::{near_unlimited, token_info, Call, CallDisplay, CallHandler, FieldKind, ReviewField};
 use crate::error::{BignerError, Result};
 use crate::keys::{checksum_address, keccak256};
 use crate::uint::U256;
@@ -471,12 +471,19 @@ fn path_type(params: &[Param], path: &Path) -> std::result::Result<SigType, Stri
 }
 
 fn resolve(path: &Path, params: &[Param], values: &[AbiValue], call: &Call) -> Result<AbiValue> {
+    Ok(resolve_at(path, params, values, call)?.0)
+}
+
+/// [`resolve`], plus the concrete calldata path of the value (negative indices
+/// resolved), written as [`leaves`] writes it. None for `@.` paths.
+fn resolve_at(path: &Path, params: &[Param], values: &[AbiValue], call: &Call) -> Result<(AbiValue, Option<String>)> {
     let segs = match path {
-        Path::Value => return Ok(AbiValue::Uint(call.value)),
-        Path::To => return Ok(AbiValue::Address(call.to)),
-        Path::From => return Ok(AbiValue::Address(call.from)),
+        Path::Value => return Ok((AbiValue::Uint(call.value), None)),
+        Path::To => return Ok((AbiValue::Address(call.to), None)),
+        Path::From => return Ok((AbiValue::Address(call.from), None)),
         Path::Data(s) => s,
     };
+    let mut at = String::new();
     let mismatch = || refuse("a descriptor path does not match the decoded call");
     // Walk the signature types and the decoded values side by side, starting
     // from the parameter list as one tuple.
@@ -487,6 +494,7 @@ fn resolve(path: &Path, params: &[Param], values: &[AbiValue], call: &Call) -> R
         (ty, v) = match (seg, ty, v) {
             (Seg::Name(n), SigType::Tuple(ps), AbiValue::Tuple(vs)) => {
                 let i = ps.iter().position(|p| p.name.as_deref() == Some(n.as_str())).ok_or_else(mismatch)?;
+                at = member_path(&at, ps, i);
                 (&ps.get(i).ok_or_else(mismatch)?.ty, vs.get(i).ok_or_else(mismatch)?)
             }
             (Seg::Index(i), SigType::Array(t), AbiValue::Array(vs))
@@ -496,12 +504,67 @@ fn resolve(path: &Path, params: &[Param], values: &[AbiValue], call: &Call) -> R
                 if idx < 0 || idx >= len {
                     return Err(refuse("a descriptor path points past the end of an array"));
                 }
+                at = format!("{at}[{idx}]");
                 (&**t, &vs[idx as usize])
             }
             _ => return Err(mismatch()),
         };
     }
-    Ok(v.clone())
+    Ok((v.clone(), Some(at)))
+}
+
+/// Path of member `i` of a tuple (or of the parameter list when `parent` is
+/// empty): its name, or "argument N" for an unnamed one.
+fn member_path(parent: &str, ps: &[Param], i: usize) -> String {
+    let name = match ps.get(i).and_then(|p| p.name.as_deref()) {
+        Some(n) => n.to_string(),
+        None => format!("argument {}", i + 1),
+    };
+    if parent.is_empty() {
+        name
+    } else {
+        format!("{parent}.{name}")
+    }
+}
+
+/// One elementary value of the decoded call, or an empty array (which has
+/// none but must still appear).
+struct Leaf<'a> {
+    /// e.g. `data.path[0].to`.
+    path: String,
+    /// The nearest parameter or member name above it (`feeReceivers` for
+    /// `desc.feeReceivers[1]`).
+    name: Option<&'a str>,
+    /// None for an empty array.
+    value: Option<&'a AbiValue>,
+}
+
+/// Every leaf of the decoded arguments, in ABI order.
+fn leaves<'a>(params: &'a [Param], values: &'a [AbiValue]) -> Vec<Leaf<'a>> {
+    fn walk<'a>(ty: &'a SigType, v: &'a AbiValue, path: String, name: Option<&'a str>, out: &mut Vec<Leaf<'a>>) {
+        match (ty, v) {
+            (SigType::Tuple(ps), AbiValue::Tuple(vs)) => {
+                for (i, (p, x)) in ps.iter().zip(vs).enumerate() {
+                    walk(&p.ty, x, member_path(&path, ps, i), p.name.as_deref().or(name), out);
+                }
+            }
+            (SigType::Array(t), AbiValue::Array(vs)) | (SigType::Fixed(t, _), AbiValue::FixedArray(vs)) => {
+                if vs.is_empty() {
+                    out.push(Leaf { path, name, value: None });
+                    return;
+                }
+                for (i, x) in vs.iter().enumerate() {
+                    walk(t, x, format!("{path}[{i}]"), name, out);
+                }
+            }
+            _ => out.push(Leaf { path, name, value: Some(v) }),
+        }
+    }
+    let mut out = Vec::new();
+    for (i, (p, v)) in params.iter().zip(values).enumerate() {
+        walk(&p.ty, v, member_path("", params, i), p.name.as_deref(), &mut out);
+    }
+    out
 }
 
 // ---- field plans ----------------------------------------------------------------
@@ -518,7 +581,8 @@ enum Format {
     AddressName { sender: Vec<[u8; 20]>, token: bool },
     TokenAmount { token: TokenRef, native: Vec<[u8; 20]>, threshold: Option<U256>, message: String },
     Amount { threshold: Option<U256>, message: String },
-    Date,
+    /// Bit width of the parameter, to recognise its all-ones "never" value.
+    Date { bits: u16 },
     Duration,
     Unit { base: String, decimals: u8 },
     Enum(Vec<(String, String)>),
@@ -734,7 +798,14 @@ fn compile_field(d: &Descriptor, f: &Function, field: &Value, prefix: Option<&st
             if str_param(params, "encoding")? != Some("timestamp") {
                 return Err(format!("{path_str}: only timestamp dates are supported"));
             }
-            Format::Date
+            let bits = match &leaf {
+                SigType::Elem(s) => match elem_type(s) {
+                    Some(AbiType::Uint(b)) => b,
+                    _ => 256,
+                },
+                _ => 256,
+            };
+            Format::Date { bits }
         }
         "duration" => {
             need_uint("duration")?;
@@ -839,6 +910,10 @@ fn ge(a: &U256, b: &U256) -> bool {
     a.to_be_bytes() >= b.to_be_bytes()
 }
 
+fn threshold_warning(label: &str, message: &str) -> String {
+    format!("{label} is shown as \"{message}\": the amount is at or above the descriptor's threshold for an unlimited amount.")
+}
+
 fn as_uint(v: &AbiValue) -> Result<&U256> {
     match v {
         AbiValue::Uint(u) => Ok(u),
@@ -888,6 +963,9 @@ fn render_field(
                 a = call.from;
                 note = " (this account)";
             }
+            if note.is_empty() && a == [0; 20] {
+                note = " (zero address)";
+            }
             match token_info(call.chain_id, &a).filter(|_| *token) {
                 Some(t) => ReviewField::new(label, format!("{} {}", t.symbol, checksum_address(&a)), FieldKind::Raw),
                 None if note.is_empty() => ReviewField::new(label, checksum_address(&a), FieldKind::Address),
@@ -901,6 +979,12 @@ fn render_field(
                 TokenRef::Path(p) => as_address(&resolve(p, params, values, call)?)?,
             };
             let unlimited = threshold.as_ref().is_some_and(|t| ge(amount, t));
+            let decimals = if native.contains(&addr) { Some(18) } else { token_info(call.chain_id, &addr).map(|t| t.decimals) };
+            if unlimited {
+                warnings.push(threshold_warning(label, message));
+            } else if near_unlimited(amount, decimals) {
+                warnings.push(format!("{label}: the amount is near-unlimited, far more than any real balance."));
+            }
             let text = if native.contains(&addr) {
                 if unlimited {
                     format!("{message} BNB")
@@ -928,10 +1012,14 @@ fn render_field(
         }
         Format::Amount { threshold, message } => {
             let amount = as_uint(&v)?;
-            let text = if threshold.as_ref().is_some_and(|t| ge(amount, t)) { message.clone() } else { bnb(amount) };
+            let unlimited = threshold.as_ref().is_some_and(|t| ge(amount, t));
+            if unlimited {
+                warnings.push(threshold_warning(label, message));
+            }
+            let text = if unlimited { message.clone() } else { bnb(amount) };
             ReviewField::new(label, text, FieldKind::Amount)
         }
-        Format::Date => ReviewField::new(label, format_date(as_uint(&v)?), FieldKind::Raw),
+        Format::Date { bits } => ReviewField::new(label, format_date_of(as_uint(&v)?, *bits), FieldKind::Raw),
         Format::Duration => {
             let u = as_uint(&v)?;
             let s = u64_of(u).ok_or_else(|| refuse("a duration is too large"))?;
@@ -953,14 +1041,29 @@ fn render_field(
     Ok(Some(field))
 }
 
+/// A date, or "never expires" for the all-ones value of a type too wide to be a
+/// real date (Permit2's uint48 2^48 - 1, uint64/uint256 MAX). The uint32
+/// maximum is a real date in 2106 and is shown as one.
+fn format_date_of(u: &U256, bits: u16) -> String {
+    let be = u.to_be_bytes();
+    let width = usize::from(bits / 8).min(32);
+    let max_of_type = be[..32 - width].iter().all(|&b| b == 0) && be[32 - width..].iter().all(|&b| b == 0xff);
+    if max_of_type && u64_of(u).is_none_or(|t| t > MAX_DATE) {
+        return format!("never expires ({}, the uint{bits} maximum)", u.to_dec_string());
+    }
+    format_date(u)
+}
+
+/// 9999-12-31 23:59:59 UTC.
+const MAX_DATE: u64 = 253_402_300_799;
+
 fn u64_of(u: &U256) -> Option<u64> {
     (u.0[1] == 0 && u.0[2] == 0 && u.0[3] == 0).then_some(u.0[0])
 }
 
 /// "YYYY-MM-DD HH:MM:SS UTC" for timestamps up to the year 9999.
 fn format_date(u: &U256) -> String {
-    const MAX: u64 = 253_402_300_799; // 9999-12-31 23:59:59
-    let Some(t) = u64_of(u).filter(|&t| t <= MAX) else {
+    let Some(t) = u64_of(u).filter(|&t| t <= MAX_DATE) else {
         return format!("{} (not a date before the year 10000)", u.to_dec_string());
     };
     let days = (t / 86_400) as i64;
@@ -1004,7 +1107,79 @@ impl CallHandler for Erc7730Handler {
     }
 }
 
+/// Parameter and member names whose non-zero, non-empty values send part of
+/// the trade to someone: a fee or partner share. Matched against the nearest
+/// name above each leaf, so `feeReceivers[1]` counts as `feeReceivers`.
+pub const FEE_NAMES: &[&str] = &[
+    "partner",         // Velora v5 SellData/BuyData/MegaSwapSellData/UniV3Data
+    "feePercent",      // Velora v5
+    "partnerAndFee",   // Velora v6.2 (packed partner address and fee)
+    "feeReceivers",    // KyberSwap SwapDescriptionV2
+    "feeAmounts",      // KyberSwap SwapDescriptionV2
+    "networkFee",      // Velora v5 Path/Adapter
+    "totalNetworkFee", // Velora v5 Path
+];
+
+/// Longest `bytes` value shown in full in the details, in bytes.
+pub const MAX_DETAIL_BYTES: usize = 128;
+
+/// An honest raw rendering of a leaf for the "More details" list.
+fn detail_value(v: Option<&AbiValue>) -> (String, FieldKind) {
+    match v {
+        None => ("empty list".into(), FieldKind::Raw),
+        Some(AbiValue::Address(a)) if *a == [0; 20] => (format!("{} (zero address)", checksum_address(a)), FieldKind::Raw),
+        Some(AbiValue::Address(a)) => (checksum_address(a), FieldKind::Address),
+        Some(AbiValue::Uint(u)) => (u.to_dec_string(), FieldKind::Raw),
+        Some(AbiValue::Bool(b)) => (b.to_string(), FieldKind::Raw),
+        Some(AbiValue::FixedBytes(b)) => (hex(b), FieldKind::Raw),
+        Some(AbiValue::Bytes(b)) if b.is_empty() => ("empty (0 bytes)".into(), FieldKind::Raw),
+        Some(AbiValue::Bytes(b)) if b.len() <= MAX_DETAIL_BYTES => (format!("{} ({} bytes)", hex(b), b.len()), FieldKind::Raw),
+        Some(AbiValue::Bytes(b)) => (
+            format!("{}... ({} bytes, first {MAX_DETAIL_BYTES} shown)", hex(&b[..MAX_DETAIL_BYTES]), b.len()),
+            FieldKind::Raw,
+        ),
+        // `leaves` never yields these.
+        Some(AbiValue::Tuple(_) | AbiValue::Array(_) | AbiValue::FixedArray(_)) => ("(nested value)".into(), FieldKind::Raw),
+    }
+}
+
+/// The fee warning for one leaf, if its name is in [`FEE_NAMES`] and it is set.
+fn fee_warning(leaf: &Leaf) -> Option<String> {
+    if !leaf.name.is_some_and(|n| FEE_NAMES.contains(&n)) {
+        return None;
+    }
+    let path = &leaf.path;
+    match leaf.value? {
+        AbiValue::Address(a) if *a != [0; 20] => {
+            Some(format!("This transaction may pay a fee to {} ({path}).", checksum_address(a)))
+        }
+        AbiValue::Uint(u) if !u.is_zero() && leaf.name == Some("partnerAndFee") => Some(format!(
+            "This transaction sets a partner fee: {path} is {} (it packs a partner address and a fee; Bigner does not unpack it).",
+            u.to_dec_string()
+        )),
+        AbiValue::Uint(u) if !u.is_zero() => Some(format!("This transaction sets a fee: {path} is {}.", u.to_dec_string())),
+        AbiValue::Bytes(b) | AbiValue::FixedBytes(b) if b.iter().any(|&x| x != 0) => {
+            Some(format!("This transaction sets a fee: {path} is {}.", hex(b)))
+        }
+        AbiValue::Bool(true) => Some(format!("This transaction sets a fee: {path} is true.")),
+        _ => None,
+    }
+}
+
+/// What a render covered, for tests: concrete calldata paths of the leaves
+/// that shown fields display (their `path`, and a shown `tokenAmount`'s
+/// `tokenPath`, whose token the amount names).
+struct Rendered {
+    display: CallDisplay,
+    #[cfg_attr(not(test), allow(dead_code))]
+    covered: Vec<String>,
+}
+
 fn render_with(d: &Descriptor, f: &Function, call: &Call) -> Result<CallDisplay> {
+    Ok(render_covered(d, f, call)?.display)
+}
+
+fn render_covered(d: &Descriptor, f: &Function, call: &Call) -> Result<Rendered> {
     let (types, plans) = compile(d, f).map_err(|e| refuse(format!("{} {}: {e}", d.owner, f.canonical)))?;
     let values = abi::decode(&types, call.args())?;
     let mut warnings = Vec::new();
@@ -1016,10 +1191,29 @@ fn render_with(d: &Descriptor, f: &Function, call: &Call) -> Result<CallDisplay>
         ReviewField::new("Protocol", d.owner.clone(), FieldKind::Raw),
         ReviewField::new("Contract", contract, FieldKind::Raw),
     ];
+    let mut covered = Vec::new();
     for p in &plans {
+        let (_, at) = resolve_at(&p.path, &f.params, &values, call)?;
         if let Some(field) = render_field(p, &f.params, &values, call, &mut warnings)? {
             fields.push(field);
+            covered.extend(at);
+            if let Some(Format::TokenAmount { token: TokenRef::Path(tp), .. }) = &p.format {
+                covered.extend(resolve_at(tp, &f.params, &values, call)?.1);
+            }
         }
+    }
+    // Every argument appears: what no shown field covers (including
+    // `visible: never` fields) goes to the details, by ABI name.
+    let mut details = Vec::new();
+    for leaf in leaves(&f.params, &values) {
+        if let Some(w) = fee_warning(&leaf) {
+            warnings.push(w);
+        }
+        if leaf.value.is_some() && covered.contains(&leaf.path) {
+            continue;
+        }
+        let (value, kind) = detail_value(leaf.value);
+        details.push(ReviewField { label: leaf.path, value, kind });
     }
     let title = d
         .root
@@ -1029,7 +1223,7 @@ fn render_with(d: &Descriptor, f: &Function, call: &Call) -> Result<CallDisplay>
         .and_then(Value::as_str)
         .ok_or_else(|| refuse("descriptor has no intent"))?
         .to_string();
-    Ok(CallDisplay { title, fields, warnings })
+    Ok(Rendered { display: CallDisplay { title, fields, details, warnings }, covered })
 }
 
 // ---- small parsers --------------------------------------------------------------
@@ -1307,6 +1501,185 @@ mod tests {
         data.extend(abi::encode(&vals2));
         let call = Call { chain_id: 56, from: [0xaa; 20], to, value: U256::ZERO, data: &data };
         assert!(render_with(&d, f, &call).unwrap_err().message().contains("not in the descriptor's list"));
+    }
+
+    // ---- every argument on the review (finding M1) ----------------------------
+
+    /// A sample value for a signature type: arrays of three, distinct non-zero
+    /// elementary values. Written here, not shared with production code.
+    fn sample(t: &SigType, n: &mut u64) -> AbiValue {
+        *n += 1;
+        let k = *n;
+        match t {
+            SigType::Elem(e) if e == "address" => {
+                let mut a = [0x10u8; 20];
+                a[12..].copy_from_slice(&k.to_be_bytes());
+                AbiValue::Address(a)
+            }
+            SigType::Elem(e) if e == "bool" => AbiValue::Bool(true),
+            SigType::Elem(e) if e == "bytes" => AbiValue::Bytes(vec![k as u8 | 1; 5]),
+            SigType::Elem(e) if e.starts_with("uint") => {
+                let bits: u32 = e[4..].parse().unwrap();
+                AbiValue::Uint(U256::from_u64(if bits < 64 { k % (1 << bits.min(16)).max(2) + 1 } else { k }))
+            }
+            SigType::Elem(e) if e.starts_with("bytes") => AbiValue::FixedBytes(vec![k as u8 | 1; e[5..].parse().unwrap()]),
+            SigType::Elem(e) => panic!("no sample for {e}"),
+            SigType::Tuple(ps) => AbiValue::Tuple(ps.iter().map(|p| sample(&p.ty, n)).collect()),
+            SigType::Array(t) => AbiValue::Array((0..3).map(|_| sample(t, n)).collect()),
+            SigType::Fixed(t, len) => AbiValue::FixedArray((0..*len).map(|_| sample(t, n)).collect()),
+        }
+    }
+
+    /// Leaf paths of a value, by an independent walk of the signature.
+    fn leaf_paths(prefix: &str, name: Option<&str>, index: usize, t: &SigType, v: &AbiValue, out: &mut Vec<String>) {
+        let me = match (prefix, name) {
+            ("", Some(n)) => n.to_string(),
+            ("", None) => format!("argument {}", index + 1),
+            (p, Some(n)) => format!("{p}.{n}"),
+            (p, None) => format!("{p}.argument {}", index + 1),
+        };
+        walk_value(&me, t, v, out);
+    }
+
+    fn walk_value(me: &str, t: &SigType, v: &AbiValue, out: &mut Vec<String>) {
+        match (t, v) {
+            (SigType::Tuple(ps), AbiValue::Tuple(vs)) => {
+                for (i, (p, x)) in ps.iter().zip(vs).enumerate() {
+                    leaf_paths(me, p.name.as_deref(), i, &p.ty, x, out);
+                }
+            }
+            (SigType::Array(t), AbiValue::Array(vs)) | (SigType::Fixed(t, _), AbiValue::FixedArray(vs)) => {
+                assert!(!vs.is_empty());
+                for (i, x) in vs.iter().enumerate() {
+                    walk_value(&format!("{me}[{i}]"), t, x, out);
+                }
+            }
+            (SigType::Elem(_), _) => out.push(me.to_string()),
+            _ => panic!("sample does not fit its type at {me}"),
+        }
+    }
+
+    /// Every supported function of every vendored descriptor: a structured
+    /// sample decodes and renders, and each leaf argument is either covered by
+    /// a shown field or listed in the details (never both, never neither).
+    #[test]
+    fn every_argument_is_on_the_review() {
+        let mut checked = 0;
+        for d in descriptors().unwrap() {
+            for f in &d.functions {
+                let Ok((_, plans)) = compile(d, f) else { continue };
+                let mut n = 0;
+                let mut values: Vec<AbiValue> = f.params.iter().map(|p| sample(&p.ty, &mut n)).collect();
+                // Enum fields need a key from the descriptor's list.
+                for p in &plans {
+                    if let (Some(Format::Enum(entries)), Path::Data(segs)) = (&p.format, &p.path) {
+                        let key = U256::from_u64(entries[0].0.parse().unwrap());
+                        set_at(&f.params, &mut values, segs, AbiValue::Uint(key));
+                    }
+                }
+                let mut data = f.selector.to_vec();
+                data.extend(abi::encode(&values));
+                let call = Call { chain_id: 56, from: [0xaa; 20], to: d.deployments[0].1, value: U256::ZERO, data: &data };
+                let r = render_covered(d, f, &call).unwrap_or_else(|e| panic!("{} {}: {e}", d.file, f.key));
+
+                let mut want = Vec::new();
+                for (i, (p, v)) in f.params.iter().zip(&values).enumerate() {
+                    leaf_paths("", p.name.as_deref(), i, &p.ty, v, &mut want);
+                }
+                let detail_labels: Vec<&String> = r.display.details.iter().map(|x| &x.label).collect();
+                for leaf in &want {
+                    let shown = r.covered.contains(leaf);
+                    let listed = detail_labels.contains(&leaf);
+                    assert!(shown ^ listed, "{} {}: {leaf} shown={shown} listed={listed}", d.file, f.key);
+                }
+                assert_eq!(detail_labels.len(), want.iter().filter(|l| !r.covered.contains(l)).count(), "{} {}", d.file, f.key);
+                // Shown fields: Protocol, Contract, then one per shown plan.
+                assert_eq!(r.display.fields.len(), 2 + plans.iter().filter(|p| p.format.is_some()).count());
+                checked += 1;
+            }
+        }
+        let supported: usize = SUPPORTED.iter().map(|(_, fs)| fs.len()).sum();
+        assert_eq!(checked, supported);
+    }
+
+    fn set_at(params: &[Param], values: &mut [AbiValue], segs: &[Seg], new: AbiValue) {
+        let Seg::Name(first) = &segs[0] else { panic!() };
+        let i = params.iter().position(|p| p.name.as_deref() == Some(first.as_str())).unwrap();
+        let mut ty = &params[i].ty;
+        let mut v = &mut values[i];
+        for seg in &segs[1..] {
+            (ty, v) = match (seg, ty, v) {
+                (Seg::Name(n), SigType::Tuple(ps), AbiValue::Tuple(vs)) => {
+                    let j = ps.iter().position(|p| p.name.as_deref() == Some(n.as_str())).unwrap();
+                    (&ps[j].ty, &mut vs[j])
+                }
+                (Seg::Index(k), SigType::Array(t) | SigType::Fixed(t, _), AbiValue::Array(vs) | AbiValue::FixedArray(vs)) => {
+                    let len = vs.len() as i64;
+                    (&**t, &mut vs[(if *k < 0 { len + k } else { *k }) as usize])
+                }
+                _ => panic!("bad path"),
+            };
+        }
+        *v = new;
+    }
+
+    #[test]
+    fn fee_names_are_explicit() {
+        assert_eq!(
+            FEE_NAMES,
+            ["partner", "feePercent", "partnerAndFee", "feeReceivers", "feeAmounts", "networkFee", "totalNetworkFee"]
+        );
+        let leaf = |name: &'static str, v: &'static AbiValue| Leaf { path: format!("x.{name}"), name: Some(name), value: Some(v) };
+        static ZERO_ADDR: AbiValue = AbiValue::Address([0; 20]);
+        static ADDR: AbiValue = AbiValue::Address([0xba; 20]);
+        static ZERO: AbiValue = AbiValue::Uint(U256::ZERO);
+        static ONE: AbiValue = AbiValue::Uint(U256([1, 0, 0, 0]));
+        assert_eq!(
+            fee_warning(&leaf("partner", &ADDR)).unwrap(),
+            format!("This transaction may pay a fee to {} (x.partner).", checksum_address(&[0xba; 20]))
+        );
+        assert!(fee_warning(&leaf("partner", &ZERO_ADDR)).is_none());
+        assert!(fee_warning(&leaf("feePercent", &ZERO)).is_none());
+        assert_eq!(fee_warning(&leaf("feePercent", &ONE)).unwrap(), "This transaction sets a fee: x.feePercent is 1.");
+        assert!(fee_warning(&leaf("partnerAndFee", &ONE)).unwrap().contains("does not unpack"));
+        assert!(fee_warning(&leaf("beneficiary", &ADDR)).is_none());
+        // An empty fee array has no leaves to warn about.
+        assert!(fee_warning(&Leaf { path: "feeReceivers".into(), name: Some("feeReceivers"), value: None }).is_none());
+    }
+
+    #[test]
+    fn details_are_raw_and_bounded() {
+        let long = AbiValue::Bytes(vec![0xab; MAX_DETAIL_BYTES + 1]);
+        let (v, _) = detail_value(Some(&long));
+        assert!(v.starts_with(&format!("0x{}...", "ab".repeat(MAX_DETAIL_BYTES))), "{v}");
+        assert!(v.ends_with(&format!("({} bytes, first {MAX_DETAIL_BYTES} shown)", MAX_DETAIL_BYTES + 1)));
+        assert_eq!(detail_value(Some(&AbiValue::Bytes(vec![1, 2]))).0, "0x0102 (2 bytes)");
+        assert_eq!(detail_value(Some(&AbiValue::Bytes(vec![]))).0, "empty (0 bytes)");
+        assert_eq!(detail_value(None).0, "empty list");
+        assert_eq!(detail_value(Some(&AbiValue::Uint(U256::MAX))).0, U256::MAX.to_dec_string());
+        assert_eq!(
+            detail_value(Some(&AbiValue::Address([0; 20]))),
+            ("0x0000000000000000000000000000000000000000 (zero address)".to_string(), FieldKind::Raw)
+        );
+        assert_eq!(detail_value(Some(&AbiValue::Address([0x11; 20]))).1, FieldKind::Address);
+    }
+
+    #[test]
+    fn never_expiring_dates() {
+        let max = |bits: u32| {
+            let mut b = [0u8; 32];
+            for x in b[32 - bits as usize / 8..].iter_mut() {
+                *x = 0xff;
+            }
+            U256::from_be_slice(&b).unwrap()
+        };
+        assert_eq!(format_date_of(&max(48), 48), "never expires (281474976710655, the uint48 maximum)");
+        assert!(format_date_of(&max(64), 64).starts_with("never expires"));
+        assert!(format_date_of(&U256::MAX, 256).starts_with("never expires"));
+        // uint32 max is a real date; a uint48 max in a uint256 field is not a sentinel.
+        assert_eq!(format_date_of(&max(32), 32), "2106-02-07 06:28:15 UTC");
+        assert!(format_date_of(&max(48), 256).ends_with("(not a date before the year 10000)"));
+        assert_eq!(format_date_of(&U256::from_u64(1_709_191_632), 48), "2024-02-29 07:27:12 UTC");
     }
 
     #[test]

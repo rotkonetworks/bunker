@@ -128,6 +128,7 @@ data class TxReview(
     fromAddress: String, accountIndex: UInt,
     txType: String,           // "Legacy (EIP-155)" | "EIP-1559"
     fields: List<ReviewField>,
+    details: List<ReviewField>, // "More details": call arguments `fields` does not show
     warnings: List<String>,
     signingHash: String,      // 0x keccak256 of the signed payload
     requestId: String?)       // UUID
@@ -214,21 +215,41 @@ Supported:
   - `raw`.
   - `addressName`: shows the full address. With `types: ["token"]`, a known
     token's symbol is shown in front. An address listed in `senderAddress` is
-    shown as this account.
+    shown as this account; any other zero address is shown with
+    "(zero address)".
   - `tokenAmount`:
     - Token from `tokenPath` or `token`. An address listed in
       `nativeCurrencyAddress` is shown in BNB.
-    - `threshold`/`message` are honoured.
+    - `threshold`/`message` are honoured, and an amount at or above the
+      threshold adds a warning.
+    - Below the threshold, an amount of at least 2^128 base units (or 10^15
+      whole tokens of a listed token or BNB) adds a near-unlimited warning.
     - An unknown token shows the raw integer and the token contract address,
       with a warning, never a symbol.
-  - `amount`: BNB, with `threshold`/`message`.
-  - `date` with `encoding: timestamp`, shown as UTC.
+  - `amount`: BNB, with `threshold`/`message` (and the threshold warning).
+  - `date` with `encoding: timestamp`, shown as UTC. The all-ones value of a
+    type too wide to be a date (Permit2's uint48 2^48 - 1, uint64, uint256)
+    is shown as "never expires"; uint32's maximum is a real date (2106).
   - `duration`: HH:MM:SS.
   - `unit`: `base` and `decimals`.
   - `enum`: from `$.metadata.enums`. A value outside the list is refused.
 - **Visibility:** `visible` absent, `always` and `optional` fields are shown.
-  `never` fields are hidden, but their path must still resolve against the
-  decoded call.
+  `never` fields are not shown as fields, but their path must still resolve
+  against the decoded call, and their values appear in the details.
+- **Every argument is on the review.** Each leaf of the decoded arguments
+  (array elements by index, an empty array as one entry) is either shown by a
+  field (its `path`, or the `tokenPath` of a shown `tokenAmount`, whose token
+  the amount names) or listed in `details` with its ABI name, e.g.
+  `data.partner` or `execution.desc.feeReceivers[0]` ("argument N" for an
+  unnamed one), and a raw value: full EIP-55 addresses, decimal integers, hex
+  bytes (a `bytes` value states its length and is cut after 128 bytes).
+  `erc7730::tests::every_argument_is_on_the_review` checks this for every
+  supported function.
+- **Fees:** a leaf whose nearest name is in `erc7730::FEE_NAMES` (`partner`,
+  `feePercent`, `partnerAndFee`, `feeReceivers`, `feeAmounts`, `networkFee`,
+  `totalNetworkFee`) adds a warning when it is non-zero or non-empty, shown
+  or not, e.g. "This transaction may pay a fee to 0x... (data.partner)".
+  `partnerAndFee` is shown raw; Bigner does not unpack it.
 
 Refused, for the whole transaction (never a partial view):
 

@@ -217,6 +217,22 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                     review.fields.forEach { FieldView(it) }
                     FieldBlock("Transaction type", review.txType, FieldKind.RAW)
                 }
+                // Every contract call argument is on this screen: what the
+                // fields above do not show is listed here, raw, by ABI name.
+                // Always expanded, never behind a tap.
+                if (review.details.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("More details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Other arguments of this call, as raw values.",
+                            color = Tokens.TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        review.details.forEach { DetailView(it) }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text("Signing hash", color = Tokens.TextMuted, style = MaterialTheme.typography.labelSmall)
                 Text(review.signingHash, fontFamily = FontFamily.Monospace, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
@@ -239,6 +255,14 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
 
 @Composable
 private fun FieldView(field: ReviewField) = FieldBlock(field.label, field.value, field.kind)
+
+@Composable
+private fun DetailView(field: ReviewField) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Text(field.label, color = Tokens.TextMuted, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+        Text(field.value, color = Tokens.Text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+    }
+}
 
 @Composable
 private fun FieldBlock(label: String, value: String, kind: FieldKind) {

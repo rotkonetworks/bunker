@@ -42,6 +42,9 @@ impl ReviewField {
 pub struct CallDisplay {
     pub title: String,
     pub fields: Vec<ReviewField>,
+    /// Arguments the fields do not show, by ABI name with a raw value. Every
+    /// argument of the call is in `fields` or here.
+    pub details: Vec<ReviewField>,
     pub warnings: Vec<String>,
 }
 
@@ -237,6 +240,7 @@ impl CallHandler for Erc20Handler {
                     ReviewField::new("To", checksum_address(who), FieldKind::Address),
                     ReviewField::new("Amount", token_amount(call.chain_id, &call.to, amount), FieldKind::TokenAmount),
                 ],
+                details: Vec::new(),
                 warnings,
             })
         } else {
@@ -260,6 +264,7 @@ impl CallHandler for Erc20Handler {
                     ReviewField::new("Spender", checksum_address(who), FieldKind::Address),
                     ReviewField::new("Allowance", allowance, FieldKind::TokenAmount),
                 ],
+                details: Vec::new(),
                 warnings,
             })
         }

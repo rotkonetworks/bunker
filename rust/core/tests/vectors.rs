@@ -13,6 +13,7 @@
 
 use bigner_core::cbor::Writer;
 use bigner_core::request::{self, check, parse_sign_request};
+use bigner_core::uint::U256;
 use bigner_core::{keys, BignerError, UrDecoder};
 
 const MN: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -260,8 +261,10 @@ fn legacy_tx_with(gas_price: &[u8], gas: &[u8], to: &[u8], value: &[u8], data: &
         }
         let mut v = if b.len() <= 55 {
             vec![0x80 + b.len() as u8]
-        } else {
+        } else if b.len() < 256 {
             vec![0xb8, b.len() as u8]
+        } else {
+            vec![0xb9, (b.len() >> 8) as u8, b.len() as u8]
         };
         v.extend_from_slice(b);
         v
@@ -275,7 +278,13 @@ fn legacy_tx_with(gas_price: &[u8], gas: &[u8], to: &[u8], value: &[u8], data: &
     body.extend(bytes(data));
     body.extend(bytes(&[56]));
     body.extend([0x80, 0x80]);
-    let mut out = if body.len() <= 55 { vec![0xc0 + body.len() as u8] } else { vec![0xf8, body.len() as u8] };
+    let mut out = if body.len() <= 55 {
+        vec![0xc0 + body.len() as u8]
+    } else if body.len() < 256 {
+        vec![0xf8, body.len() as u8]
+    } else {
+        vec![0xf9, (body.len() >> 8) as u8, body.len() as u8]
+    };
     out.extend(body);
     out
 }
@@ -329,6 +338,79 @@ fn high_network_fees_are_warned() {
     // Both at once.
     let r = review(1_000_000 * GWEI, 30_000_000, BNB);
     assert!(high(&r) && over_value(&r));
+}
+
+/// The ERC-7730 "More details" reach the FFI review, and the native transfer
+/// has none.
+#[test]
+fn contract_call_details_reach_the_review() {
+    use bigner_core::abi::{self, AbiValue as V};
+    let d = bigner_core::erc7730::descriptors().unwrap().iter().find(|d| d.file.contains("AugustusSwapper-v6.2")).unwrap();
+    let f = d.functions.iter().find(|f| f.key.starts_with("swapExactAmountIn(")).unwrap();
+    let usdt = unhex("55d398326f99059ff775485246999027b3197955").try_into().unwrap();
+    let swap = V::Tuple(vec![
+        V::Address(usdt),
+        V::Address([0xee; 20]),
+        V::Uint(U256::from_u64(5)),
+        V::Uint(U256::from_u64(4)),
+        V::Uint(U256::from_u64(4)),
+        V::FixedBytes(vec![7; 32]),
+        V::Address([0; 20]),
+    ]);
+    let mut data = f.selector.to_vec();
+    data.extend(abi::encode(&[V::Address([0x99; 20]), swap, V::Uint(U256::from_u64(1)), V::Bytes(vec![]), V::Bytes(vec![1, 2, 3])]));
+    let req = build_request(&legacy_tx(&d.deployments[0].1, &data), 1, 56, STD_PATH, None, None);
+    let r = review_both(&req, false).unwrap();
+    let labels: Vec<&str> = r.details.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(labels, ["executor", "swapData.quotedAmount", "swapData.metadata", "partnerAndFee", "permit", "executorData"]);
+    assert_eq!(r.details[5].value, "0x010203 (3 bytes)");
+    assert!(r.warnings.iter().any(|w| w.contains("partnerAndFee is 1")), "{:?}", r.warnings);
+    assert!(review_both(&unhex(LEGACY_56_NATIVE.cbor), false).unwrap().details.is_empty());
+}
+
+/// Reviewer PoC `fuzz`, reduced for debug builds: random calldata for random
+/// descriptor functions through both reviews and signing. Nothing may panic,
+/// and what is shown signs (checked on a sample).
+#[test]
+fn fuzz_descriptor_calls() {
+    let mut s: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        s
+    };
+    let ds = bigner_core::erc7730::descriptors().unwrap();
+    let seed = seed();
+    let acct = keys::AccountPub::parse(XPUB).unwrap();
+    let mut shown = 0;
+    for _ in 0..1000 {
+        let d = &ds[(rnd() % ds.len() as u64) as usize];
+        let f = &d.functions[(rnd() % d.functions.len() as u64) as usize];
+        let mut data = f.selector.to_vec();
+        for _ in 0..rnd() % 40 {
+            let mut w = [0u8; 32];
+            match rnd() % 5 {
+                0 => {}
+                1 => w[30..].copy_from_slice(&((rnd() % 0x400) as u16).to_be_bytes()),
+                2 => w[12..].fill(0x11),
+                3 => w[31] = 0x20u8.wrapping_mul((rnd() % 16) as u8),
+                _ => w.iter_mut().for_each(|b| *b = rnd() as u8),
+            }
+            data.extend(w);
+        }
+        let req = build_request(&legacy_tx(&d.deployments[0].1, &data), 1, 56, STD_PATH, None, None);
+        if let Ok(review) = review_both_internal(&seed, &acct, &req, false) {
+            shown += 1;
+            // The signing path re-derives the seed (PBKDF2, slow in debug):
+            // sign a sample of what was shown.
+            if shown % 10 == 1 {
+                bigner_core::sign_request_cbor(MN, XPUB, &req, false).unwrap();
+            }
+            assert!(!review.fields.is_empty());
+        }
+    }
+    assert!(shown > 0);
 }
 
 #[test]

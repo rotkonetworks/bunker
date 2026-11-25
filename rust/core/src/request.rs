@@ -283,6 +283,9 @@ pub struct TxReview {
     pub tx_type: String,
     /// The action's fields first, then value, fee and nonce.
     pub fields: Vec<ReviewField>,
+    /// "More details": contract call arguments that `fields` does not show,
+    /// labelled with their ABI name and shown raw. Empty for plain transfers.
+    pub details: Vec<ReviewField>,
     /// Things the user should read twice (unlimited approvals, value sent to a contract).
     pub warnings: Vec<String>,
     /// 0x-prefixed keccak256 of the payload that will be signed.
@@ -327,6 +330,7 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Res
         ));
     };
     let mut warnings = Vec::new();
+    let mut details = Vec::new();
     let (title, mut fields) = if tx.data.is_empty() {
         (
             "Send BNB".to_string(),
@@ -338,6 +342,7 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Res
     } else {
         let d = describe_call(&Call { chain_id: tx.chain_id, from: *from, to, value: tx.value, data: &tx.data })?;
         warnings.extend(d.warnings);
+        details = d.details;
         let mut f = d.fields;
         f.push(ReviewField::new("BNB sent with call", bnb(&tx.value), FieldKind::Amount));
         if !tx.value.is_zero() {
@@ -378,6 +383,7 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Res
         }
         .into(),
         fields,
+        details,
         warnings,
         signing_hash: format!("0x{}", hex(&tx.signing_hash)),
         request_id: request.request_id.as_ref().map(uuid_string),

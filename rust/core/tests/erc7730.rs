@@ -4,7 +4,9 @@
 //! registry's own test files and calls encoded with Foundry's `cast calldata`.
 //! Neither was produced by this crate's ABI encoder.
 
+use bigner_core::abi::{self, AbiValue as V};
 use bigner_core::display::{describe_call, Call, CallDisplay, FieldKind};
+use bigner_core::erc7730;
 use bigner_core::uint::U256;
 use bigner_core::BignerError;
 
@@ -159,6 +161,27 @@ fn kyberswap_receiver_zero_is_sender() {
     let last = d.fields.last().unwrap();
     assert_eq!(last.label, "Beneficiary");
     assert_eq!(last.value, "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa (this account)");
+    // Hidden arguments are listed; empty fee lists carry no fee warning.
+    let labels: Vec<&str> = d.details.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "execution.callTarget",
+            "execution.approveTarget",
+            "execution.targetData",
+            "execution.desc.srcReceivers[0]",
+            "execution.desc.srcAmounts[0]",
+            "execution.desc.feeReceivers",
+            "execution.desc.feeAmounts",
+            "execution.desc.flags",
+            "execution.desc.permit",
+            "execution.clientData",
+        ]
+    );
+    assert_eq!(d.details[1].value, "0x0000000000000000000000000000000000000000 (zero address)");
+    assert_eq!(d.details[5].value, "empty list");
+    assert!(d.details[9].value.ends_with(" bytes, first 128 shown)"), "{}", d.details[9].value);
+    assert!(d.warnings.iter().all(|w| !w.contains("fee")), "{:?}", d.warnings);
 }
 
 #[test]
@@ -181,6 +204,89 @@ fn paraswap() {
     assert_eq!(d.fields[4].value, "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa (this account)");
 }
 
+/// Reviewer PoC `paraswap`: AugustusSwapper v5 simpleSwap with a partner and
+/// a 0xffffffff feePercent used to show neither. Every argument now appears,
+/// the fee arguments are warned about, and the zero beneficiary (the
+/// descriptor declares no sender placeholder) is labelled as such.
+#[test]
+fn paraswap_v5_fee_arguments_are_shown_and_warned() {
+    let d = erc7730::descriptors().unwrap().iter().find(|d| d.file.contains("AugustusSwapper-v5")).unwrap();
+    let f = d.functions.iter().find(|f| f.key.starts_with("simpleSwap(")).unwrap();
+    let usdt: [u8; 20] = unhex("55d398326f99059ff775485246999027b3197955").try_into().unwrap();
+    let wbnb: [u8; 20] = unhex("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c").try_into().unwrap();
+    let mut uuid = vec![0u8; 16];
+    uuid[0] = 1;
+    let tuple = V::Tuple(vec![
+        V::Address(usdt),
+        V::Address(wbnb),
+        V::Uint(U256::from_u64(1_000_000_000_000_000_000)),
+        V::Uint(U256::from_u64(1_000_000_000_000_000)),
+        V::Uint(U256::from_u64(2_000_000_000_000_000)),
+        V::Array(vec![]),
+        V::Bytes(vec![]),
+        V::Array(vec![]),
+        V::Array(vec![]),
+        V::Address([0; 20]),
+        V::Address([0xba; 20]),
+        V::Uint(U256::from_u64(0xffff_ffff)),
+        V::Bytes(vec![]),
+        V::Uint(U256::from_u64(1)),
+        V::FixedBytes(uuid),
+    ]);
+    let mut data = f.selector.to_vec();
+    data.extend(abi::encode(&[tuple]));
+    let v = Vector { to: d.deployments[0].1, value: U256::ZERO, data: data.clone() };
+    let r = describe_at(56, v.to, &v, &data).unwrap();
+    assert_fields(
+        &r,
+        &[
+            ("Protocol", "Velora"),
+            ("Contract", "AugustusSwapperV5 0xDEF171Fe48CF0115B1d80b88dc8eAB59176FEe57"),
+            ("Amount to Send", "1 USDT"),
+            ("Receive before fees", "0.001 WBNB"),
+            ("Beneficiary", "0x0000000000000000000000000000000000000000 (zero address)"),
+        ],
+    );
+    let partner = bigner_core::keys::checksum_address(&[0xba; 20]);
+    let details: Vec<(String, String)> = r.details.iter().map(|f| (f.label.clone(), f.value.clone())).collect();
+    let want: Vec<(String, String)> = [
+        ("data.expectedAmount", "2000000000000000".to_string()),
+        ("data.callees", "empty list".into()),
+        ("data.exchangeData", "empty (0 bytes)".into()),
+        ("data.startIndexes", "empty list".into()),
+        ("data.values", "empty list".into()),
+        ("data.partner", partner.clone()),
+        ("data.feePercent", "4294967295".into()),
+        ("data.permit", "empty (0 bytes)".into()),
+        ("data.deadline", "1".into()),
+        ("data.uuid", "0x01000000000000000000000000000000".into()),
+    ]
+    .iter()
+    .map(|(a, b)| (a.to_string(), b.clone()))
+    .collect();
+    assert_eq!(details, want);
+    assert_eq!(
+        r.warnings,
+        [
+            format!("This transaction may pay a fee to {partner} (data.partner)."),
+            "This transaction sets a fee: data.feePercent is 4294967295.".to_string(),
+        ]
+    );
+}
+
+/// Velora v6.2 hides partnerAndFee (visible: never): it is listed and warned.
+#[test]
+fn paraswap_v62_partner_and_fee() {
+    let d = show("registry_paraswap_v62_swap_out_native");
+    let pf = d.details.iter().find(|f| f.label == "partnerAndFee").unwrap();
+    assert!(pf.value.starts_with("3907842331013872389743481879228541367476454115416563821959528835011651305472"));
+    assert!(d.warnings.iter().any(|w| w.starts_with("This transaction sets a partner fee: partnerAndFee is 39078")), "{:?}", d.warnings);
+    assert_eq!(
+        d.details.iter().map(|f| f.label.as_str()).collect::<Vec<_>>(),
+        ["executor", "swapData.quotedAmount", "swapData.metadata", "partnerAndFee", "permit", "executorData"]
+    );
+}
+
 #[test]
 fn permit2_threshold() {
     let d = show("cast_permit2_usdt_unlimited");
@@ -189,9 +295,56 @@ fn permit2_threshold() {
     assert_eq!(d.fields[2].value, "0x3333333333333333333333333333333333333333");
     assert_eq!(d.fields[3].value, "Unlimited USDT (0x55d398326f99059fF775485246999027B3197955)");
     assert_eq!(d.fields[4].value, "2026-01-01 00:00:00 UTC");
+    assert_eq!(d.warnings, [THRESHOLD_HIT]);
+    assert!(d.details.is_empty());
     // Unknown token above the threshold: message plus address, no symbol.
     let d = show("registry_permit2_unlimited");
     assert_eq!(d.fields[3].value, "Unlimited (unknown token 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48)");
+    assert_eq!(d.warnings[0], THRESHOLD_HIT);
+}
+
+const THRESHOLD_HIT: &str =
+    "Amount is shown as \"Unlimited\": the amount is at or above the descriptor's threshold for an unlimited amount.";
+
+/// Reviewer PoC `approve` (Permit2 cases): one below the threshold used to
+/// show ~1.46e30 USDT with no warning, the threshold itself had no warning,
+/// and the uint48 maximum expiration showed as "not a date".
+#[test]
+fn permit2_near_unlimited_and_never_expiring() {
+    let d = erc7730::descriptors().unwrap().iter().find(|d| d.file.contains("Permit2")).unwrap();
+    let f = d.functions.iter().find(|f| f.key.starts_with("approve(")).unwrap();
+    let usdt: [u8; 20] = unhex("55d398326f99059ff775485246999027b3197955").try_into().unwrap();
+    let render = |amount: [u8; 20]| {
+        let mut data = f.selector.to_vec();
+        data.extend(abi::encode(&[
+            V::Address(usdt),
+            V::Address([0x66; 20]),
+            V::Uint(U256::from_be_slice(&amount).unwrap()),
+            V::Uint(U256::from_u64((1 << 48) - 1)),
+        ]));
+        let v = Vector { to: d.deployments[0].1, value: U256::ZERO, data: data.clone() };
+        describe_at(56, v.to, &v, &data).unwrap()
+    };
+    let mut below = [0xffu8; 20];
+    below[19] = 0xfe;
+    let r = render(below);
+    assert_eq!(r.fields[3].value, "1461501637330902918203684832716.283019655932542974 USDT");
+    assert_eq!(r.warnings, ["Amount: the amount is near-unlimited, far more than any real balance."]);
+    assert_eq!(r.fields[4].value, "never expires (281474976710655, the uint48 maximum)");
+    let r = render([0xff; 20]);
+    assert_eq!(r.fields[3].value, "Unlimited USDT (0x55d398326f99059fF775485246999027B3197955)");
+    assert_eq!(r.warnings, [THRESHOLD_HIT]);
+}
+
+/// Reviewer PoC `sel`: the ERC-20 handler runs first, so a descriptor
+/// function with the transfer or approve selector would never be shown.
+#[test]
+fn no_descriptor_function_shadows_erc20() {
+    for d in erc7730::descriptors().unwrap() {
+        for f in &d.functions {
+            assert!(f.selector != [0xa9, 0x05, 0x9c, 0xbb] && f.selector != [0x09, 0x5e, 0xa7, 0xb3], "{} {}", d.file, f.key);
+        }
+    }
 }
 
 // ---- refusals -----------------------------------------------------------------
