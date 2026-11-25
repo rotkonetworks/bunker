@@ -55,7 +55,8 @@ abstract class CargoNdkBuild @Inject constructor(private val execOps: ExecOperat
         val args = mutableListOf(cargoBin.get(), "ndk")
         abis.get().forEach { args += listOf("-t", it) }
         args += listOf("--platform", apiLevel.get().toString(), "-o", out.absolutePath)
-        args += listOf("build", "-p", "bigner_core", "--lib")
+        // --locked: build exactly the dependency versions in Cargo.lock.
+        args += listOf("build", "-p", "bigner_core", "--lib", "--locked")
         if (release.get()) args += "--release"
         execOps.exec {
             workingDir = workspace.get().asFile
@@ -88,13 +89,13 @@ abstract class UniffiKotlinBindings @Inject constructor(private val execOps: Exe
         val ws = workspace.get().asFile
         execOps.exec {
             workingDir = ws
-            commandLine(cargoBin.get(), "build", "-p", "bigner_core", "--lib")
+            commandLine(cargoBin.get(), "build", "-p", "bigner_core", "--lib", "--locked")
         }
         val lib = ws.resolve("target/debug/libbigner_core.so")
         execOps.exec {
             workingDir = ws
             commandLine(
-                cargoBin.get(), "run", "-p", "bigner_core", "--features", "cli", "--bin", "uniffi-bindgen", "--",
+                cargoBin.get(), "run", "-p", "bigner_core", "--features", "cli", "--bin", "uniffi-bindgen", "--locked", "--",
                 "generate", "--library", lib.absolutePath,
                 "--language", "kotlin", "--no-format", "--out-dir", out.absolutePath,
             )

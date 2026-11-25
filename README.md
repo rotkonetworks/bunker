@@ -72,7 +72,19 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ```
 
 The Gradle build compiles `rust/core` with cargo-ndk and generates the
-Kotlin bindings itself; no separate Rust step is needed. A release build is
+Kotlin bindings itself; no separate Rust step is needed.
+
+Supply chain:
+
+- The Gradle wrapper pins the distribution's SHA-256
+  (`distributionSha256Sum`).
+- `gradle/verification-metadata.xml` pins the SHA-256 of every Maven
+  artifact the build resolves, and Gradle refuses any other. After changing
+  a dependency, regenerate it with all three tasks in one run, and review
+  the diff:
+  `./gradlew --write-verification-metadata sha256 --no-build-cache --rerun-tasks :android:assembleDebug :android:assembleRelease :android:testDebugUnitTest`
+- Every cargo call in the Gradle build uses `--locked`, so Rust crates come
+  from `rust/Cargo.lock` exactly. A release build is
 signed only when a `keystore.properties` file (with `storeFile`,
 `storePassword`, `keyAlias`, `keyPassword`) exists in the repository root.
 
