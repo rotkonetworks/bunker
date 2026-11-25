@@ -291,6 +291,9 @@ pub struct TxReview {
     pub request_id: Option<String>,
 }
 
+/// A maximum network fee above this (0.05 BNB) gets a warning.
+pub const HIGH_FEE_WEI: u64 = 50_000_000_000_000_000;
+
 fn bnb(wei: &U256) -> String {
     format!("{} BNB", wei.format_units(18))
 }
@@ -342,7 +345,18 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20]) -> Res
         }
         (d.title, f)
     };
-    fields.push(ReviewField::new("Max network fee", bnb(&tx.max_fee_wei()?), FieldKind::Amount));
+    let max_fee = tx.max_fee_wei()?;
+    if max_fee.to_be_bytes() > U256::from_u64(HIGH_FEE_WEI).to_be_bytes() {
+        warnings.push(format!("The maximum network fee is high: {}. Check the gas limit and gas price.", bnb(&max_fee)));
+    }
+    if !tx.value.is_zero() && max_fee.to_be_bytes() > tx.value.to_be_bytes() {
+        warnings.push(format!(
+            "The maximum network fee ({}) is more than the BNB being sent ({}).",
+            bnb(&max_fee),
+            bnb(&tx.value)
+        ));
+    }
+    fields.push(ReviewField::new("Max network fee", bnb(&max_fee), FieldKind::Amount));
     fields.push(ReviewField::new("Gas limit", tx.gas_limit.to_string(), FieldKind::Raw));
     match tx.max_priority_fee {
         None => fields.push(ReviewField::new("Gas price", gwei(&tx.fee_per_gas), FieldKind::Raw)),

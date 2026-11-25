@@ -151,7 +151,10 @@ fn legacy_testnet_unlimited_approve_matches_eth_account() {
     assert_case(&LEGACY_97_APPROVE);
     let r = bigner_core::review_sign_request(MN.into(), unhex(LEGACY_97_APPROVE.cbor), true).unwrap();
     assert_eq!(r.title, "Approve token spending");
-    assert!(r.warnings.iter().any(|w| w.starts_with("Unlimited approval")));
+    // The token list is mainnet-only, so on testnet the contract is unknown.
+    assert_eq!(r.warnings.len(), 2);
+    assert_eq!(r.warnings[0], bigner_core::display::UNKNOWN_CONTRACT_WARNING);
+    assert!(r.warnings[1].starts_with("Unlimited approval"));
     assert!(r.fields.iter().any(|f| f.label == "Token" && f.value.starts_with("Unknown token")));
 }
 
@@ -242,6 +245,15 @@ fn refuses_mismatched_account() {
 
 fn legacy_tx(to: &[u8], data: &[u8]) -> Vec<u8> {
     // rlp([nonce=1, gasPrice=1 gwei, gas=100000, to, value=0, data, 56, 0, 0])
+    legacy_tx_with(&[0x3b, 0x9a, 0xca, 0x00], &[0x01, 0x86, 0xa0], to, &[], data)
+}
+
+/// Minimal big-endian bytes of `v` (RLP integers have no leading zeros).
+fn be(v: u128) -> Vec<u8> {
+    v.to_be_bytes().iter().copied().skip_while(|&b| b == 0).collect()
+}
+
+fn legacy_tx_with(gas_price: &[u8], gas: &[u8], to: &[u8], value: &[u8], data: &[u8]) -> Vec<u8> {
     fn bytes(b: &[u8]) -> Vec<u8> {
         if b.len() == 1 && b[0] < 0x80 {
             return b.to_vec();
@@ -256,10 +268,10 @@ fn legacy_tx(to: &[u8], data: &[u8]) -> Vec<u8> {
     }
     let mut body = Vec::new();
     body.extend(bytes(&[1]));
-    body.extend(bytes(&[0x3b, 0x9a, 0xca, 0x00]));
-    body.extend(bytes(&[0x01, 0x86, 0xa0]));
+    body.extend(bytes(gas_price));
+    body.extend(bytes(gas));
     body.extend(bytes(to));
-    body.extend(bytes(&[]));
+    body.extend(bytes(value));
     body.extend(bytes(data));
     body.extend(bytes(&[56]));
     body.extend([0x80, 0x80]);
@@ -286,6 +298,37 @@ fn refuses_unknown_calldata_and_creation() {
     let tx = legacy_tx(&[0x44; 20], &[]);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
     assert!(check(&req, &seed(), false).is_ok());
+}
+
+/// Reviewer PoC `gas`: a 30 000 BNB maximum fee used to pass without a word.
+#[test]
+fn high_network_fees_are_warned() {
+    const GWEI: u128 = 1_000_000_000;
+    const BNB: u128 = 1_000_000_000_000_000_000;
+    let review = |gas_price: u128, gas: u128, value: u128| {
+        let tx = legacy_tx_with(&be(gas_price), &be(gas), &[0x55; 20], &be(value), &[]);
+        review_both(&build_request(&tx, 1, 56, STD_PATH, None, None), false).unwrap()
+    };
+    let high = |r: &bigner_core::TxReview| r.warnings.iter().any(|w| w.starts_with("The maximum network fee is high"));
+    let over_value = |r: &bigner_core::TxReview| r.warnings.iter().any(|w| w.contains("is more than the BNB being sent"));
+
+    // 10^6 gwei x 30M gas = 30 000 BNB.
+    let r = review(1_000_000 * GWEI, 30_000_000, 0);
+    assert!(high(&r) && !over_value(&r), "{:?}", r.warnings);
+    assert_eq!(r.warnings[0], "The maximum network fee is high: 30000 BNB. Check the gas limit and gas price.");
+    // 0.05 BNB exactly is not "high"; one wei more is.
+    assert!(!high(&review(5 * GWEI, 10_000_000, 0)));
+    assert!(high(&review(5 * GWEI + 1, 10_000_000, 0)));
+    // Fee 0.0021 BNB against 0.001 BNB sent: more than the value.
+    let r = review(100 * GWEI, 21_000, BNB / 1000);
+    assert!(over_value(&r) && !high(&r), "{:?}", r.warnings);
+    assert_eq!(r.warnings, ["The maximum network fee (0.0021 BNB) is more than the BNB being sent (0.001 BNB)."]);
+    // Fee below the value, or nothing sent: no warning.
+    assert!(review(100 * GWEI, 21_000, BNB).warnings.is_empty());
+    assert!(review(GWEI, 21_000, 0).warnings.is_empty());
+    // Both at once.
+    let r = review(1_000_000 * GWEI, 30_000_000, BNB);
+    assert!(high(&r) && over_value(&r));
 }
 
 #[test]

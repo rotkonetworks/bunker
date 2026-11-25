@@ -133,6 +133,18 @@ Allowance). For contract calls, "BNB sent with call" comes next. Then come
 Max network fee, Gas limit, Gas price (or Max fee per gas and Max priority
 fee) and Nonce. Show them in order. Amounts are exact decimals.
 
+Warnings the core adds on its own (all in `warnings`):
+
+- ERC-20 `transfer`/`approve` on a contract that is not in the token list:
+  "Unknown contract: this may not be a token (it could be an NFT approval or
+  another contract). Only approve if you trust it." ERC-721
+  `approve(address,uint256)` has the same selector, so this comes first.
+- Approvals of at least 2^255 show "Unlimited"; approvals of at least 2^128
+  base units, or 10^15 whole tokens of a listed token, are shown with a
+  near-unlimited warning.
+- A maximum network fee above 0.05 BNB, and a maximum fee above the BNB sent
+  when some is sent.
+
 ## What is refused
 
 - Chain id other than 56 (97 with `testnet = true`) in the request or the

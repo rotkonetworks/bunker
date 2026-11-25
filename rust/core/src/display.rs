@@ -179,6 +179,30 @@ fn token_label(chain_id: u64, contract: &[u8; 20]) -> String {
     }
 }
 
+/// Shown first when the ERC-20 handler meets a contract that is not in the
+/// token list: `approve(address,uint256)` and `transfer(address,uint256)` have
+/// the same selectors on ERC-721 and other contracts.
+pub const UNKNOWN_CONTRACT_WARNING: &str = "Unknown contract: this may not be a token (it could be an NFT approval or another contract). Only approve if you trust it.";
+
+/// An amount that is unlimited in practice: at least 2^128 base units, or, for
+/// a token with known decimals, at least 10^15 whole tokens
+/// (10^(decimals + 15) base units).
+pub fn near_unlimited(amount: &U256, decimals: Option<u8>) -> bool {
+    let two_128 = U256([0, 0, 1, 0]);
+    if amount.to_be_bytes() >= two_128.to_be_bytes() {
+        return true;
+    }
+    let Some(d) = decimals else { return false };
+    let mut limit = U256::from_u64(1);
+    for _ in 0..u32::from(d) + 15 {
+        match limit.checked_mul(&U256::from_u64(10)) {
+            Some(l) => limit = l,
+            None => return false,
+        }
+    }
+    amount.to_be_bytes() >= limit.to_be_bytes()
+}
+
 // ---- built-in ERC-20 handler ----------------------------------------------------
 
 const TRANSFER: [u8; 4] = [0xa9, 0x05, 0x9c, 0xbb];
@@ -197,6 +221,10 @@ impl CallHandler for Erc20Handler {
             return Err(BignerError::internal("ABI decode returned unexpected types."));
         };
         let mut warnings = Vec::new();
+        let info = token_info(call.chain_id, &call.to);
+        if info.is_none() {
+            warnings.push(UNKNOWN_CONTRACT_WARNING.to_string());
+        }
         let token_field = ReviewField::new("Token", token_label(call.chain_id, &call.to), FieldKind::Raw);
         if call.selector() == TRANSFER {
             if *who == call.to {
@@ -220,6 +248,8 @@ impl CallHandler for Erc20Handler {
             };
             if unlimited {
                 warnings.push("Unlimited approval: the spender can move all of this token from this address, now and later.".into());
+            } else if near_unlimited(amount, info.map(|t| t.decimals)) {
+                warnings.push("Near-unlimited approval: the amount is far more than any real balance, so the spender can move all of this token from this address, now and later.".into());
             } else if !amount.is_zero() {
                 warnings.push("The spender will be able to move this amount of the token from this address.".into());
             }
@@ -264,12 +294,65 @@ mod tests {
         let data = call_data(APPROVE, [0x22; 20], U256::MAX);
         let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x33; 20], value: U256::ZERO, data: &data }).unwrap();
         assert_eq!(d.fields[2].value, "Unlimited");
-        assert!(d.warnings[0].starts_with("Unlimited"));
+        assert_eq!(d.warnings[0], UNKNOWN_CONTRACT_WARNING);
+        assert!(d.warnings[1].starts_with("Unlimited"));
+        assert_eq!(d.warnings.len(), 2);
         let mut half = [0u8; 32];
         half[0] = 0x80;
         let data = call_data(APPROVE, [0x22; 20], U256::from_be_slice(&half).unwrap());
         let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x33; 20], value: U256::ZERO, data: &data }).unwrap();
         assert_eq!(d.fields[2].value, "Unlimited");
+    }
+
+    /// Reviewer PoC `nft`: ERC-721 `approve(address,uint256 tokenId)` and an
+    /// ERC-20 `transfer` on a contract outside the token list.
+    #[test]
+    fn unknown_contract_is_warned() {
+        let nft = [0x44; 20];
+        for (sel, amount) in [(APPROVE, 0x123), (APPROVE, 0), (TRANSFER, 1_000_000)] {
+            let data = call_data(sel, [0x66; 20], U256::from_u64(amount));
+            let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: nft, value: U256::ZERO, data: &data }).unwrap();
+            assert_eq!(d.warnings[0], UNKNOWN_CONTRACT_WARNING, "{sel:?} {amount}");
+        }
+        // A listed token gets no such warning.
+        let usdt = hex20("55d398326f99059ff775485246999027b3197955");
+        let data = call_data(TRANSFER, [0x66; 20], U256::from_u64(1));
+        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: usdt, value: U256::ZERO, data: &data }).unwrap();
+        assert!(d.warnings.is_empty());
+        // The same address on testnet is not in the list.
+        let d = describe_call(&Call { chain_id: 97, from: [0; 20], to: usdt, value: U256::ZERO, data: &data }).unwrap();
+        assert_eq!(d.warnings, [UNKNOWN_CONTRACT_WARNING]);
+    }
+
+    /// Reviewer PoC `approve`: 2^255 - 1 USDT used to show a 59-digit amount
+    /// with only the ordinary approval note.
+    #[test]
+    fn near_unlimited_approvals_are_warned() {
+        let usdt = hex20("55d398326f99059ff775485246999027b3197955");
+        let approve = |amount: U256, to: [u8; 20]| {
+            let data = call_data(APPROVE, [0x66; 20], amount);
+            describe_call(&Call { chain_id: 56, from: [0; 20], to, value: U256::ZERO, data: &data }).unwrap()
+        };
+        let mut b = [0xffu8; 32];
+        b[0] = 0x7f;
+        let d = approve(U256::from_be_slice(&b).unwrap(), usdt);
+        assert!(d.fields[2].value.ends_with(" USDT"));
+        assert_eq!(d.warnings.len(), 1);
+        assert!(d.warnings[0].starts_with("Near-unlimited approval"), "{:?}", d.warnings);
+        // 10^33 base units = 10^15 USDT: near-unlimited. One less: ordinary.
+        let q = U256::from_u64(1_000_000_000_000_000_000).checked_mul(&U256::from_u64(1_000_000_000_000_000)).unwrap();
+        assert!(approve(q, usdt).warnings[0].starts_with("Near-unlimited"));
+        let below = U256([q.0[0] - 1, q.0[1], q.0[2], q.0[3]]);
+        assert!(approve(below, usdt).warnings[0].starts_with("The spender will be able"));
+        // Unknown token: only the 2^128 rule applies.
+        let two_128 = U256([0, 0, 1, 0]);
+        let d = approve(two_128, [0x44; 20]);
+        assert_eq!(d.warnings[0], UNKNOWN_CONTRACT_WARNING);
+        assert!(d.warnings[1].starts_with("Near-unlimited"));
+        assert!(approve(q, [0x44; 20]).warnings[1].starts_with("The spender will be able"));
+        assert!(near_unlimited(&two_128, None));
+        assert!(!near_unlimited(&U256([u64::MAX, u64::MAX, 0, 0]), None));
+        assert!(!near_unlimited(&U256([u64::MAX, u64::MAX, 0, 0]), Some(255)));
     }
 
     #[test]
