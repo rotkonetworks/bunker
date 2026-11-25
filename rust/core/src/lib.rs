@@ -156,6 +156,13 @@ fn review_with_account(
     request::build_review_public_with(&request::check_public(request_cbor, account, testnet)?, &tokens)
 }
 
+/// Whether this build has a token list key. Without one, every list is
+/// refused, and the app can say so instead of offering an import.
+#[uniffi::export]
+pub fn token_list_key_set() -> bool {
+    tokenlist::TOKEN_LIST_PUBLIC_KEY != [0; 32]
+}
+
 /// Verify a scanned `ur:bigner-token-list` against the token list key built
 /// into this app and describe it for the import screen. Refused when this
 /// build has no key (all zero).

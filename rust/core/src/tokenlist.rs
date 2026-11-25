@@ -434,6 +434,7 @@ pub(crate) mod tests {
         assert!(e.message().contains("signing key not set in this build"), "{e}");
         // The FFI entry point uses the built-in key.
         assert!(crate::verify_token_list(signed).unwrap_err().message().contains("signing key not set"));
+        assert!(!crate::token_list_key_set());
     }
 
     #[test]

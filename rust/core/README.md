@@ -82,6 +82,7 @@ fun reviewSignRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean
 fun reviewSignRequestPublic(accountXpub: String, requestCbor: ByteArray, testnet: Boolean): TxReview
 fun signRequest(mnemonic: String, accountXpub: String, requestCbor: ByteArray,
                 testnet: Boolean, maxFragmentLen: UInt): UrEncoder  // ur:eth-signature
+fun tokenListKeySet(): Boolean                                   // false: this build refuses every token list
 fun verifyTokenList(tokenList: ByteArray): TokenListInfo         // a scanned ur:bigner-token-list
 fun reviewSignRequestPublicWithTokens(accountXpub: String, requestCbor: ByteArray, testnet: Boolean,
                                       tokenList: ByteArray?): TxReview
