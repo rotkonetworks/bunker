@@ -106,7 +106,8 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
             }
         }
 
-        if (vm.seedState == SeedState.Ready) {
+        // Scanning needs the cached account (its xpub drives the review).
+        if (vm.seedState == SeedState.Ready && vm.account != null) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = { vm.navigate(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Scan transaction") }
         }

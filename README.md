@@ -36,8 +36,9 @@ check the review screen, approve, and scan the signature back.
   Android may not apply that flag (not yet verified on devices). If the key
   is invalidated, wipe Bigner and import the phrase again.
 - The ciphertext is in the app's no-backup directory, and backup is off.
-- Addresses and the pairing code are cached as public data, so viewing them
-  needs no unlock. Reading a transaction and signing it each ask once.
+- Addresses, the pairing code and the account xpub are cached as public
+  data, so viewing them and reviewing a transaction need no unlock. Only
+  Approve asks, once, to decrypt the phrase and sign.
 
 ## Layout
 

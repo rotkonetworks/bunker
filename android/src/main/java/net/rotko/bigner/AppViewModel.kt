@@ -216,14 +216,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         navigate(Screen.Review)
     }
 
-    fun unlockReview(auth: Authenticator) {
+    /**
+     * Checks and reviews the scanned request from the cached account xpub, no
+     * unlock. Without a valid cached xpub there is no review at all: the
+     * account must be rebuilt through the Unlock on the home screen first.
+     */
+    fun loadReview() {
         val cbor = scannedCbor ?: return
+        val xpub = account?.accountXpub
+        if (xpub == null) {
+            reviewRefusal = "Your account is not loaded. Go back, unlock it on the home screen, then scan again."
+            return
+        }
         val net = reviewTestnet
         runBusy {
             try {
-                val r = withPhrase(auth, "Read transaction", "Unlock to check the request is for this wallet") { phrase ->
-                    withContext(Dispatchers.Default) { uniffi.bigner_core.reviewSignRequest(phrase, cbor, net) }
-                }
+                val r = withContext(Dispatchers.Default) { uniffi.bigner_core.reviewSignRequestPublic(xpub, cbor, net) }
                 if (stillReviewing(cbor)) review = r
             } catch (e: BignerException) {
                 if (stillReviewing(cbor)) reviewRefusal = e.message ?: "Bigner refused this request."
@@ -308,7 +316,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // plus as many fountain parts, cycled on screen.
             List(if (n <= 1) 1 else 2 * n) { enc.nextPart() }
         }
-        return PublicAccount(fingerprint, addresses, parts)
+        val xpub = uniffi.bigner_core.accountXpub(phrase)
+        return PublicAccount(fingerprint, addresses, parts, xpub)
     }
 
     private fun loadCache(): PublicAccount? =

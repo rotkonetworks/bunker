@@ -176,14 +176,10 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
     val review = vm.review
     val refusal = vm.reviewRefusal
 
-    // Reading the request needs the phrase (the core checks the request is
-    // for this wallet), so ask once on arrival; a button retries.
-    var asked by remember { mutableStateOf(false) }
+    // The review needs only the cached account xpub: no prompt here. Only
+    // Approve unlocks the phrase.
     LaunchedEffect(Unit) {
-        if (!asked && review == null && refusal == null) {
-            asked = true
-            vm.unlockReview(auth)
-        }
+        if (review == null && refusal == null) vm.loadReview()
     }
 
     Page("Review", onBack = { vm.reject() }) {
@@ -194,10 +190,10 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                 Button(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
             }
             review == null -> {
-                Text("Request scanned. Unlock to check it and show what it does.", color = Tokens.TextMuted)
+                Text("Checking the request...", color = Tokens.TextMuted)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { vm.unlockReview(auth) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Unlock and review")
+                Button(onClick = { vm.loadReview() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Retry")
                 }
                 ErrorText(vm.error)
                 Spacer(Modifier.height(8.dp))

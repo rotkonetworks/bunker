@@ -5,6 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+/** account_xpub of the "abandon ... about" test phrase, from rust/core's tests. */
+private const val XPUB =
+    "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4TU45Q7LPXWuNd8TMtVxRrgjtEshuqpK3mdhaWHPFsBngh5GFZaM6si3yZdUsT8ddYM3PwnATt"
+
 class StorageFormatTest {
     private val account = PublicAccount(
         fingerprint = "73c5da0a",
@@ -16,7 +20,15 @@ class StorageFormatTest {
             "0x51cA8ff9f1C0a99f88E86B8112eA3237F55374cA",
         ),
         exportParts = listOf("ur:crypto-hdkey/1-2/lpadaocsfwcy", "ur:crypto-hdkey/2-2/lpaoaocsfwcy"),
+        accountXpub = XPUB,
     )
+
+    @Test
+    fun v1CacheWithoutXpubIsRefused() {
+        val v1 = "bigner-public-v1\nfp=73c5da0a\n" + account.addresses.joinToString("") { "addr=$it\n" } +
+            "part=ur:crypto-hdkey/lpad\n"
+        assertNull(PublicAccount.decode(v1))
+    }
 
     @Test
     fun publicAccountRoundTrips() {
@@ -27,13 +39,21 @@ class StorageFormatTest {
     fun publicAccountRejectsTampering() {
         val text = PublicAccount.encode(account)
         assertNull(PublicAccount.decode(""))
-        assertNull(PublicAccount.decode(text.replace("bigner-public-v1", "bigner-public-v2")))
+        assertNull(PublicAccount.decode(text.replace("bigner-public-v2", "bigner-public-v1")))
         assertNull(PublicAccount.decode(text.replace("fp=73c5da0a", "fp=73c5da0")))
         assertNull(PublicAccount.decode(text.replace("0x9858", "0xZZ58")))
         assertNull(PublicAccount.decode(text.replace("ur:crypto-hdkey/1-2", "ur:eth-signature/1-2")))
         assertNull(PublicAccount.decode(text + "extra=1\n"))
         // Missing an address.
         assertNull(PublicAccount.decode(text.lines().filterNot { it.startsWith("addr=0x51") }.joinToString("\n")))
+        // Missing, malformed, other-wallet or duplicate xpub.
+        assertNull(PublicAccount.decode(text.lines().filterNot { it.startsWith("xpub=") }.joinToString("\n")))
+        assertNull(PublicAccount.decode(text.replace("xpub=[", "xpub=")))
+        assertNull(PublicAccount.decode(text.replace("/0']xpub", "/1']xpub")))
+        assertNull(PublicAccount.decode(text.replace("xpub6", "tpub6")))
+        assertNull(PublicAccount.decode(text.replace(XPUB, XPUB.dropLast(1))))
+        assertNull(PublicAccount.decode(text.replace("[73c5da0a/", "[00000000/")))
+        assertNull(PublicAccount.decode(text + "xpub=$XPUB\n"))
         // Duplicate fingerprint line.
         assertNull(PublicAccount.decode(text + "fp=00000000\n"))
     }
