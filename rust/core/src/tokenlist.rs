@@ -359,8 +359,16 @@ pub mod tools {
 
     /// The `ur:bigner-token-list` frames for a signed list: one static frame,
     /// or every pure fragment followed by as many fountain frames.
+    /// Refused when the app's decoder would refuse the part count.
     pub fn ur_frames(signed: &[u8], max_fragment_len: u32) -> Result<Vec<String>> {
         let enc = crate::ur_io::UrEncoder::new(signed, UR_TOKEN_LIST, max_fragment_len)?;
+        if u64::from(enc.part_count()) > crate::ur_io::MAX_TOKEN_LIST_PARTS {
+            return Err(bad(format_args!(
+                "{} QR parts at this fragment size, above the app's limit of {}; use a larger fragment",
+                enc.part_count(),
+                crate::ur_io::MAX_TOKEN_LIST_PARTS
+            )));
+        }
         let n = enc.part_count() as usize;
         (0..if n <= 1 { 1 } else { 2 * n }).map(|_| enc.next_part()).collect()
     }
@@ -633,5 +641,7 @@ pub(crate) mod tests {
         let frames = ur_frames(&small, 2000).unwrap();
         assert_eq!(frames.len(), 1);
         assert!(frames[0].starts_with("ur:bigner-token-list/"));
+        // More parts than the app accepts: refused at build time.
+        assert!(ur_frames(&vec![0u8; 2049 * 100], 100).unwrap_err().message().contains("above the app's limit"));
     }
 }

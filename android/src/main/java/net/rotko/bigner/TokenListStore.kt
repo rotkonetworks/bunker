@@ -31,7 +31,15 @@ class TokenListStore(private val dir: File) {
 
     /** Stores [bytes] as the list for [chainId] and raises its highest accepted sequence. */
     fun save(chainId: Long, sequence: Long, bytes: ByteArray, state: TokenListState) {
-        write(stateFile, TokenListState.seal(state.accepted(chainId, sequence), mac.forWriting()))
+        // A new key without a state file reads as a removed state file, which
+        // blocks lists until Wipe: drop the key again if the first write fails.
+        val hadKey = mac.exists()
+        try {
+            write(stateFile, TokenListState.seal(state.accepted(chainId, sequence), mac.forWriting()))
+        } catch (e: Exception) {
+            if (!hadKey && !File(dir, STATE_FILE).exists()) mac.delete()
+            throw e
+        }
         write(listFile(chainId), bytes)
     }
 

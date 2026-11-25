@@ -174,6 +174,9 @@ Warnings the core adds on its own (all in `warnings`):
   near-unlimited warning.
 - A maximum network fee above 0.05 BNB, and a maximum fee above the BNB sent
   when some is sent.
+- A token whose signed-list entry was ignored because it contradicts a
+  built-in token (see [Signed token list](#signed-token-list)), once per
+  entry the transaction touches.
 
 ## What is refused
 
@@ -412,7 +415,8 @@ cargo run --features tools --bin bigner-tokenlist -- inspect --pubkey <hex> list
 ```
 
 `build` sorts the entries by address and checks mixed-case addresses as
-EIP-55. It refuses entries that the app would refuse or ignore. It then reads
+EIP-55. It refuses a fragment size that would give more QR parts than the
+app accepts (2048). It refuses entries that the app would refuse or ignore. It then reads
 the signed list back under the matching public key, and writes `list.bin`
 plus `list.bin.ur.txt`: the UR frames, one per line. For a multi-part list
 these are the pure fragments followed by as many fountain frames. Show them as
