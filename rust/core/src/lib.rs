@@ -1,10 +1,107 @@
 //! Bigner core: everything that touches keys, transactions or QR payloads.
-//! The Android app is a thin UI over these functions.
+//! The Android app is a thin UI over these functions. See README.md for the
+//! FFI surface.
 
 uniffi::setup_scaffolding!();
+
+use std::sync::Arc;
+
+use zeroize::Zeroizing;
+
+pub mod abi;
+pub mod cbor;
+pub mod display;
+pub mod error;
+pub mod keys;
+pub mod request;
+pub mod rlp;
+pub mod tx;
+pub mod uint;
+pub mod ur_io;
+
+pub use display::{FieldKind, ReviewField};
+pub use error::BignerError;
+pub use request::TxReview;
+pub use ur_io::{DecodeProgress, ScannedUr, UrDecoder, UrEncoder};
+
+use error::Result;
 
 /// Version of the core library, shown in the app's about screen.
 #[uniffi::export]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// A fresh 24-word English BIP39 recovery phrase from OS randomness.
+#[uniffi::export]
+pub fn generate_mnemonic() -> Result<String> {
+    Ok(keys::generate_mnemonic()?.to_string())
+}
+
+/// Check a typed recovery phrase. Returns it normalised (lower case, single
+/// spaces) so the app stores one canonical form.
+#[uniffi::export]
+pub fn validate_mnemonic(phrase: String) -> Result<String> {
+    let phrase = Zeroizing::new(phrase);
+    Ok(keys::parse_mnemonic(&phrase)?.to_string())
+}
+
+/// EIP-55 address of m/44'/60'/0'/0/index.
+#[uniffi::export]
+pub fn derive_address(mnemonic: String, index: u32) -> Result<String> {
+    let mnemonic = Zeroizing::new(mnemonic);
+    let seed = keys::seed_from_phrase(&mnemonic)?;
+    Ok(keys::checksum_address(&keys::address_at(&seed, index)?))
+}
+
+/// BIP32 master key fingerprint as 8 lowercase hex digits (MetaMask calls it xfp).
+#[uniffi::export]
+pub fn master_fingerprint(mnemonic: String) -> Result<String> {
+    let mnemonic = Zeroizing::new(mnemonic);
+    let seed = keys::seed_from_phrase(&mnemonic)?;
+    Ok(format!("{:08x}", keys::master_fingerprint(&seed)?))
+}
+
+/// The `ur:crypto-hdkey` that pairs Bigner with MetaMask/Rabby
+/// ("Connect hardware wallet" -> QR-based). Show `next_part()` in a loop.
+#[uniffi::export]
+pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrEncoder>> {
+    let mnemonic = Zeroizing::new(mnemonic);
+    let seed = keys::seed_from_phrase(&mnemonic)?;
+    let cbor = request::account_hdkey_cbor(&seed)?;
+    Ok(Arc::new(UrEncoder::new(&cbor, request::UR_HDKEY, max_fragment_len)?))
+}
+
+/// Decode and check a scanned `eth-sign-request` (the `cbor` of a complete
+/// [`ScannedUr`]) and describe it. Refuses anything it cannot show.
+/// `testnet` = false accepts chain 56 only; true accepts chain 97 only.
+#[uniffi::export]
+pub fn review_sign_request(mnemonic: String, request_cbor: Vec<u8>, testnet: bool) -> Result<TxReview> {
+    let mnemonic = Zeroizing::new(mnemonic);
+    let seed = keys::seed_from_phrase(&mnemonic)?;
+    let checked = request::check(&request_cbor, &seed, testnet)?;
+    request::build_review(&checked)
+}
+
+/// Sign the same request bytes that were reviewed. Every check and the review
+/// are redone from the bytes; nothing is cached. Returns the
+/// `ur:eth-signature` to show to the hot wallet.
+#[uniffi::export]
+pub fn sign_request(
+    mnemonic: String,
+    request_cbor: Vec<u8>,
+    testnet: bool,
+    max_fragment_len: u32,
+) -> Result<Arc<UrEncoder>> {
+    let cbor = sign_request_cbor(&mnemonic, &request_cbor, testnet)?;
+    Ok(Arc::new(UrEncoder::new(&cbor, request::UR_SIGNATURE, max_fragment_len)?))
+}
+
+/// Rust-side helper: the CBOR body of the `eth-signature` UR.
+pub fn sign_request_cbor(mnemonic: &str, request_cbor: &[u8], testnet: bool) -> Result<Vec<u8>> {
+    let seed = keys::seed_from_phrase(mnemonic)?;
+    let checked = request::check(request_cbor, &seed, testnet)?;
+    request::build_review(&checked)?;
+    let sig = request::sign_tx(&checked)?;
+    Ok(request::signature_cbor(checked.request.request_id.as_ref(), &sig))
 }

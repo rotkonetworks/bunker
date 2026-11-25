@@ -1,0 +1,71 @@
+//! The one error type that crosses the FFI. Every variant carries a message
+//! written for the person holding the phone, so the app can show it as is.
+
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+pub enum BignerError {
+    /// The recovery phrase is not a valid English BIP39 phrase.
+    InvalidMnemonic { message: String },
+    /// The QR code could not be read as a UR, or is not the kind expected.
+    InvalidQr { message: String },
+    /// The request is well formed but asks for something Bigner does not do yet
+    /// (typed data, personal messages).
+    NotSupported { message: String },
+    /// The request or transaction is for another chain.
+    WrongChain { message: String },
+    /// The request is for another wallet, another account or another path.
+    WrongAccount { message: String },
+    /// The transaction is valid but Bigner cannot show what it does, so it
+    /// will not sign it.
+    CannotDisplay { message: String },
+    /// The request or transaction bytes are malformed.
+    Malformed { message: String },
+    /// Unexpected failure inside the core (randomness, key derivation).
+    Internal { message: String },
+}
+
+impl BignerError {
+    pub(crate) fn qr(m: impl Into<String>) -> Self {
+        Self::InvalidQr { message: m.into() }
+    }
+    pub(crate) fn malformed(m: impl Into<String>) -> Self {
+        Self::Malformed { message: m.into() }
+    }
+    pub(crate) fn cannot_display(m: impl Into<String>) -> Self {
+        Self::CannotDisplay { message: m.into() }
+    }
+    pub(crate) fn wrong_account(m: impl Into<String>) -> Self {
+        Self::WrongAccount { message: m.into() }
+    }
+    pub(crate) fn wrong_chain(m: impl Into<String>) -> Self {
+        Self::WrongChain { message: m.into() }
+    }
+    pub(crate) fn internal(m: impl Into<String>) -> Self {
+        Self::Internal { message: m.into() }
+    }
+
+    /// The user-facing message.
+    pub fn message(&self) -> &str {
+        match self {
+            Self::InvalidMnemonic { message }
+            | Self::InvalidQr { message }
+            | Self::NotSupported { message }
+            | Self::WrongChain { message }
+            | Self::WrongAccount { message }
+            | Self::CannotDisplay { message }
+            | Self::Malformed { message }
+            | Self::Internal { message } => message,
+        }
+    }
+}
+
+impl fmt::Display for BignerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+impl std::error::Error for BignerError {}
+
+pub type Result<T> = std::result::Result<T, BignerError>;
