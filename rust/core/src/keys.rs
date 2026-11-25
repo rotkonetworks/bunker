@@ -28,6 +28,11 @@ pub fn generate_mnemonic() -> Result<Zeroizing<String>> {
     Ok(Zeroizing::new(m.to_string()))
 }
 
+/// The BIP39 English word list.
+pub fn english_words() -> &'static [&'static str; 2048] {
+    Language::English.word_list()
+}
+
 /// Parse a typed phrase: case and extra whitespace are forgiven, wrong words
 /// and a bad checksum are not.
 pub fn parse_mnemonic(phrase: &str) -> Result<Mnemonic> {
@@ -255,6 +260,19 @@ mod tests {
             Err(BignerError::InvalidMnemonic { .. })
         ));
         assert!(parse_mnemonic("abandon xyzzy").is_err());
+    }
+
+    #[test]
+    fn english_word_list() {
+        let w = crate::bip39_english_words();
+        assert_eq!(w.len(), 2048);
+        assert_eq!((w[0].as_str(), w[2047].as_str()), ("abandon", "zoo"));
+        assert!(w.windows(2).all(|p| p[0] < p[1]));
+        // Every word is lower-case ASCII and the first four letters identify it.
+        assert!(w.iter().all(|x| (3..=8).contains(&x.len()) && x.bytes().all(|b| b.is_ascii_lowercase())));
+        let mut prefixes: Vec<&str> = w.iter().map(|x| &x[..x.len().min(4)]).collect();
+        prefixes.dedup();
+        assert_eq!(prefixes.len(), 2048);
     }
 
     #[test]

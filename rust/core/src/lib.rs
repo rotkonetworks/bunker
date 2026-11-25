@@ -39,6 +39,13 @@ pub fn generate_mnemonic() -> Result<String> {
     Ok(keys::generate_mnemonic()?.to_string())
 }
 
+/// The 2048 words of the BIP39 English list, in order, for the app's built-in
+/// word picker (so the system keyboard never sees a recovery phrase).
+#[uniffi::export]
+pub fn bip39_english_words() -> Vec<String> {
+    keys::english_words().iter().map(|w| w.to_string()).collect()
+}
+
 /// Check a typed recovery phrase. Returns it normalised (lower case, single
 /// spaces) so the app stores one canonical form.
 #[uniffi::export]

@@ -51,6 +51,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var confirmPositions by mutableStateOf<List<Int>>(emptyList())
         private set
+    /** Whether the new phrase is uncovered on screen; hidden again when the app leaves the foreground. */
+    var newWordsShown by mutableStateOf(false)
+        private set
+
+    /** The built-in recovery phrase keyboard's word list, from the core. */
+    val wordPicker: WordPicker by lazy { WordPicker(uniffi.bigner_core.bip39EnglishWords()) }
 
     // Signing flow.
     private var scannedCbor: ByteArray? = null
@@ -80,6 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (from == to) return
         when (from) {
             Screen.Reveal -> revealedWords = emptyList()
+            Screen.CreateWords -> newWordsShown = false
             Screen.Review -> if (to != Screen.Signed) clearSigning()
             Screen.Signed -> clearSigning()
             else -> {}
@@ -99,6 +106,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** App left the foreground: hide the phrase if it is showing. */
     fun onBackground() {
         if (screen == Screen.Reveal) navigate(Screen.Settings)
+        // The new phrase is not stored yet, so keep it, but covered.
+        newWordsShown = false
+    }
+
+    fun showNewWords() {
+        if (screen == Screen.CreateWords) newWordsShown = true
+    }
+
+    fun hideNewWords() {
+        newWordsShown = false
     }
 
     fun changeTestnet(on: Boolean) {
@@ -143,6 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun dropNewPhrase() {
+        newWordsShown = false
         newWords = emptyList()
         confirmPositions = emptyList()
     }

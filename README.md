@@ -36,6 +36,11 @@ check the review screen, approve, and scan the signature back.
   Android may not apply that flag (not yet verified on devices). If the key
   is invalidated, wipe Bigner and import the phrase again.
 - The ciphertext is in the app's no-backup directory, and backup is off.
+- Words are entered with Bigner's own keyboard, which only offers words from
+  the BIP39 list: there is no text field, so the system keyboard, autofill
+  and the clipboard never see the phrase. A newly created phrase stays
+  covered until you tap to show it, and is covered again whenever Bigner
+  leaves the screen.
 - Addresses, the pairing code and the account xpub are cached as public
   data, so viewing them and reviewing a transaction need no unlock. Only
   Approve asks, once, to decrypt the phrase and sign.

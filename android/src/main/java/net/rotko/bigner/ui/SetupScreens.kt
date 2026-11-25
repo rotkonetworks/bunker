@@ -1,13 +1,13 @@
 package net.rotko.bigner.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,27 +16,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.rotko.bigner.AppViewModel
 import net.rotko.bigner.Authenticator
 import net.rotko.bigner.Screen
-import net.rotko.bigner.WordCheck
+import net.rotko.bigner.WordPicker
 
-/**
- * Keyboard settings for secret words: Password type so the IME does not
- * learn or suggest them, no autocorrect, no capitals.
+/*
+ * Recovery phrase words are never typed into a text field: Bigner's own
+ * keyboard (WordKeyboard) picks them from the BIP39 list, so the system
+ * keyboard, autofill and the clipboard never see them.
  */
-private val SecretKeyboard = KeyboardOptions(
-    capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false,
-    keyboardType = KeyboardType.Password,
-    imeAction = ImeAction.Next,
-)
 
 @Composable
 fun CreateWordsScreen(vm: AppViewModel) {
@@ -49,7 +40,21 @@ fun CreateWordsScreen(vm: AppViewModel) {
             ),
         )
         Spacer(Modifier.height(16.dp))
-        WordGrid(vm.newWords)
+        if (vm.newWordsShown) {
+            WordGrid(vm.newWords)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { vm.hideNewWords() }, modifier = Modifier.fillMaxWidth()) { Text("Hide the words") }
+        } else {
+            // Hidden until asked for, and again whenever Bigner leaves the
+            // screen (screen timeout, app switch).
+            Card {
+                Text("The words are hidden", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text("Make sure no one can see your screen.", color = Tokens.TextMuted)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { vm.showNewWords() }, modifier = Modifier.fillMaxWidth()) { Text("Show the words") }
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Button(onClick = { vm.startConfirm() }, modifier = Modifier.fillMaxWidth()) { Text("I wrote them down") }
     }
@@ -58,31 +63,28 @@ fun CreateWordsScreen(vm: AppViewModel) {
 @Composable
 fun CreateConfirmScreen(vm: AppViewModel, auth: Authenticator) {
     val positions = vm.confirmPositions
-    // Plain remember: typed words never go into saved instance state.
+    // Plain remember: picked words never go into saved instance state.
     val answers = remember(positions) { mutableStateListOf(*Array(positions.size) { "" }) }
+    var slot by remember(positions) { mutableStateOf(0) }
     var wrong by remember(positions) { mutableStateOf<List<Int>>(emptyList()) }
 
     Page("Check your backup", onBack = { vm.back() }) {
-        Text("Type these words from your paper backup.", color = Tokens.TextMuted)
+        Text("Pick these words from your paper backup.", color = Tokens.TextMuted)
         Spacer(Modifier.height(16.dp))
-        positions.forEachIndexed { i, pos ->
-            OutlinedTextField(
-                value = answers[i],
-                onValueChange = { answers[i] = it; wrong = wrong - pos },
-                label = { Text("Word #${pos + 1}") },
-                singleLine = true,
-                isError = pos in wrong,
-                supportingText = if (pos in wrong) ({ Text("Does not match word #${pos + 1}") }) else null,
-                keyboardOptions = SecretKeyboard,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
+        WordSlots(positions.map { "#${it + 1}" }, answers, slot) { slot = it }
+        if (wrong.isNotEmpty()) {
+            ErrorText("Does not match: " + wrong.joinToString(", ") { "word #${it + 1}" })
+        }
+        Spacer(Modifier.height(12.dp))
+        WordKeyboard(vm.wordPicker, enabled = !vm.busy) { word ->
+            answers[slot] = word
+            wrong = wrong - positions[slot]
+            slot = nextEmpty(answers, slot)
         }
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = { wrong = vm.confirmAndStore(answers.toList(), auth) },
-            enabled = !vm.busy && answers.all { it.isNotBlank() },
+            enabled = !vm.busy && answers.all { it.isNotEmpty() },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Check and store") }
         Text(
@@ -96,31 +98,52 @@ fun CreateConfirmScreen(vm: AppViewModel, auth: Authenticator) {
     }
 }
 
+/** The next empty slot after [from], wrapping; [from] itself when all are filled. */
+private fun nextEmpty(words: List<String>, from: Int): Int {
+    for (k in 1..words.size) {
+        val i = (from + k) % words.size
+        if (words[i].isEmpty()) return i
+    }
+    return from
+}
+
 @Composable
 fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
-    var text by remember { mutableStateOf("") }
-    val count = WordCheck.words(text).size
+    var length by remember { mutableStateOf(24) }
+    // Plain remember: picked words never go into saved instance state.
+    val words = remember(length) { mutableStateListOf(*Array(length) { "" }) }
+    var slot by remember(length) { mutableStateOf(0) }
 
     Page("Import account", onBack = { vm.back() }) {
         Text(
-            "Type your 12, 15, 18, 21 or 24 word recovery phrase, separated by spaces.",
+            "Pick each word of your recovery phrase with Bigner's keyboard below. " +
+                "The phone's keyboard and clipboard are not used.",
             color = Tokens.TextMuted,
         )
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            label = { Text("Recovery phrase") },
-            minLines = 4,
-            keyboardOptions = SecretKeyboard.copy(imeAction = ImeAction.Done),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-            supportingText = { Text("$count words") },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            WordPicker.PHRASE_LENGTHS.forEach { n ->
+                if (n == length) {
+                    Button(onClick = {}, modifier = Modifier.weight(1f)) { Text("$n") }
+                } else {
+                    OutlinedButton(onClick = { length = n }, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text("$n") }
+                }
+            }
+        }
+        Text("words", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(12.dp))
+        WordSlots(List(length) { "${it + 1}." }, words, slot) { slot = it }
+        Spacer(Modifier.height(12.dp))
+        Text("Word ${slot + 1}", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        WordKeyboard(vm.wordPicker, enabled = !vm.busy) { word ->
+            words[slot] = word
+            slot = nextEmpty(words, slot)
+        }
         Spacer(Modifier.height(12.dp))
         Button(
-            onClick = { vm.importPhrase(text, auth) },
-            enabled = !vm.busy && count > 0,
+            onClick = { vm.importPhrase(words.joinToString(" "), auth) },
+            enabled = !vm.busy && words.all { it.isNotEmpty() },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Import and store") }
         Text(

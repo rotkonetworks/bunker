@@ -65,6 +65,7 @@ every truncation and every single-bit mutation.
 fun coreVersion(): String
 fun generateMnemonic(): String                                   // 24 words
 fun validateMnemonic(phrase: String): String                     // normalised phrase
+fun bip39EnglishWords(): List<String>                            // the 2048 BIP39 English words, for the word picker
 fun deriveAddress(mnemonic: String, index: UInt): String         // EIP-55, m/44'/60'/0'/0/index
 fun masterFingerprint(mnemonic: String): String                  // 8 hex chars
 fun exportAccount(mnemonic: String, maxFragmentLen: UInt): UrEncoder          // ur:crypto-hdkey
