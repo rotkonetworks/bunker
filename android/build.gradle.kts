@@ -201,4 +201,15 @@ dependencies {
     implementation(libs.compose.material3)
     // JNA ships its native dispatch library inside the AAR.
     implementation(libs.jna) { artifact { type = "aar" } }
+    // Keystore unlock prompt (Apache-2.0); BiometricPrompt needs a FragmentActivity.
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment)
+    // Camera preview and frames for QR scanning (Apache-2.0).
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+    // QR encode and decode, pure Java, no Play Services (Apache-2.0).
+    implementation(libs.zxing.core)
+
+    testImplementation(libs.junit)
 }

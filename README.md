@@ -10,15 +10,32 @@ Bigner is an independent project. It is not affiliated with BNB Chain.
 
 ## Status
 
-Early skeleton. The app shell, theme and Rust core bridge are in place;
-accounts, scanning and signing are not built yet.
+Early, untested on devices. The app creates or imports one recovery phrase,
+stores it encrypted under an Android Keystore key, pairs with MetaMask and
+Rabby, and scans, reviews and signs BNB transfers and ERC-20 transfers and
+approvals.
 
-## Pairing with MetaMask and Rabby (coming)
+## Pairing with MetaMask and Rabby
 
-Bigner will pair with MetaMask and Rabby over QR codes using the
-ERC-4527 QR-hardware-wallet flow: export the account to the hot wallet once,
-then scan each unsigned transaction with Bigner and scan the signed result
-back.
+Bigner pairs over QR codes using the ERC-4527 QR-hardware-wallet flow. On the
+home screen choose "Connect to MetaMask / Rabby" and scan the code from the
+hot wallet (MetaMask: Add hardware wallet, then QR-based; Rabby works the same
+way). Then, for each transaction, scan the hot wallet's QR code with Bigner,
+check the review screen, approve, and scan the signature back.
+
+## How the recovery phrase is stored
+
+- AES-256-GCM, with a key generated inside the Android Keystore (StrongBox
+  when available, otherwise the TEE). The key never leaves secure hardware.
+- Every use needs a fresh authentication (timeout 0). On Android 11+ that is
+  a strong biometric or the screen lock; on Android 8-10 only a strong
+  biometric can unlock a per-use key.
+- The key is invalidated when a new biometric is enrolled or the screen lock
+  is removed, and works only while the phone is unlocked. If it is
+  invalidated, wipe Bigner and import the phrase again.
+- The ciphertext is in the app's no-backup directory, and backup is off.
+- Addresses and the pairing code are cached as public data, so viewing them
+  needs no unlock. Reading a transaction and signing it each ask once.
 
 ## Layout
 

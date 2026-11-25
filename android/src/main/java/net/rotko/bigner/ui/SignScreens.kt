@@ -1,0 +1,278 @@
+package net.rotko.bigner.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import net.rotko.bigner.AppViewModel
+import net.rotko.bigner.Authenticator
+import net.rotko.bigner.Screen
+import uniffi.bigner_core.BignerException
+import uniffi.bigner_core.FieldKind
+import uniffi.bigner_core.ReviewField
+import uniffi.bigner_core.UrDecoder
+
+/** What the scan screen shows. Written only on the main thread. */
+private sealed interface ScanState {
+    data object Waiting : ScanState
+    data class Progress(val received: Int, val total: Int) : ScanState
+    data class Refused(val message: String) : ScanState
+}
+
+/**
+ * Feeds camera strings to one [UrDecoder]. The analyzer thread calls [feed];
+ * results are posted to the main thread. After completion or a refusal it
+ * ignores frames until [restart], so the message stays on screen.
+ */
+private class ScanSession(private val post: (Runnable) -> Unit) {
+    private val decoder = UrDecoder()
+    private val lock = Any()
+    private var stopped = false
+    private var closed = false
+    /** Bumped by [restart]; posts from an older scan are dropped. */
+    private var generation = 0
+
+    var state by mutableStateOf<ScanState>(ScanState.Waiting)
+        private set
+    var result by mutableStateOf<ByteArray?>(null)
+        private set
+
+    fun feed(text: String) {
+        var gen = 0
+        val update: () -> Unit = synchronized(lock) {
+            if (stopped || closed) return
+            gen = generation
+            try {
+                val progress = decoder.receive(text)
+                if (progress.complete) {
+                    val cbor = decoder.result()?.cbor
+                    stopped = true
+                    if (cbor == null) {
+                        { state = ScanState.Refused("The QR code did not decode to a request.") }
+                    } else {
+                        { result = cbor }
+                    }
+                } else {
+                    val p = ScanState.Progress(progress.framesReceived.toInt(), progress.totalParts.toInt())
+                    ({ state = p })
+                }
+            } catch (e: BignerException) {
+                stopped = true
+                val message = e.message ?: "Not a transaction request."
+                ({ state = ScanState.Refused(message) })
+            }
+        }
+        post(Runnable { if (synchronized(lock) { gen == generation }) update() })
+    }
+
+    /** Main thread only. */
+    fun restart() {
+        synchronized(lock) {
+            if (closed) return
+            decoder.reset()
+            stopped = false
+            generation++
+        }
+        state = ScanState.Waiting
+    }
+
+    fun close() {
+        synchronized(lock) {
+            closed = true
+            decoder.close()
+        }
+    }
+}
+
+@Composable
+fun ScanScreen(vm: AppViewModel) {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    var asked by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        asked = true
+    }
+    LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
+
+    Page("Scan transaction", onBack = { vm.back() }) {
+        if (!granted) {
+            Text(
+                if (asked) "Bigner needs the camera to read transaction QR codes. Allow it to scan." else "Waiting for camera permission.",
+                color = Tokens.TextMuted,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Allow camera")
+            }
+            return@Page
+        }
+
+        val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
+        val session = remember { ScanSession { mainExecutor.execute(it) } }
+        DisposableEffect(session) { onDispose { session.close() } }
+        val cbor = session.result
+        LaunchedEffect(cbor) { if (cbor != null) vm.onScanned(cbor) }
+
+        Text("Point the camera at the QR code in MetaMask or Rabby.", color = Tokens.TextMuted)
+        Spacer(Modifier.height(12.dp))
+        QrScanner(
+            onText = session::feed,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
+        )
+        Spacer(Modifier.height(12.dp))
+        when (val s = session.state) {
+            ScanState.Waiting -> Text("Looking for a code...", color = Tokens.TextMuted)
+            is ScanState.Progress -> {
+                val total = s.total.coerceAtLeast(1)
+                Text("Received ${s.received.coerceAtMost(total)} of $total parts", color = Tokens.Text)
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (s.received.toFloat() / total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            is ScanState.Refused -> {
+                AlertBox("Cannot use this code", listOf(s.message))
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { session.restart() }, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
+    val review = vm.review
+    val refusal = vm.reviewRefusal
+
+    // Reading the request needs the phrase (the core checks the request is
+    // for this wallet), so ask once on arrival; a button retries.
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!asked && review == null && refusal == null) {
+            asked = true
+            vm.unlockReview(auth)
+        }
+    }
+
+    Page("Review", onBack = { vm.reject() }) {
+        when {
+            refusal != null -> {
+                AlertBox("Bigner will not sign this", listOf(refusal))
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+            }
+            review == null -> {
+                Text("Request scanned. Unlock to check it and show what it does.", color = Tokens.TextMuted)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { vm.unlockReview(auth) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Unlock and review")
+                }
+                ErrorText(vm.error)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Reject") }
+            }
+            else -> {
+                Text(review.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
+                Spacer(Modifier.height(4.dp))
+                Text("${review.chainName} (chain ${review.chainId})", color = Tokens.TextMuted)
+                Spacer(Modifier.height(16.dp))
+
+                if (review.warnings.isNotEmpty()) {
+                    AlertBox("Warning", review.warnings)
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                Card {
+                    FieldBlock("From", "Account ${review.accountIndex}", FieldKind.RAW)
+                    Mono(review.fromAddress)
+                    Spacer(Modifier.height(12.dp))
+                    review.fields.forEach { FieldView(it) }
+                    FieldBlock("Transaction type", review.txType, FieldKind.RAW)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Signing hash", color = Tokens.TextMuted, style = MaterialTheme.typography.labelSmall)
+                Text(review.signingHash, fontFamily = FontFamily.Monospace, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                review.requestId?.let {
+                    Text("Request $it", fontFamily = FontFamily.Monospace, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                }
+
+                ErrorText(vm.error)
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Reject") }
+                    Button(onClick = { vm.approve(auth) }, enabled = !vm.busy, modifier = Modifier.weight(1f).height(52.dp)) {
+                        Text("Approve")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldView(field: ReviewField) = FieldBlock(field.label, field.value, field.kind)
+
+@Composable
+private fun FieldBlock(label: String, value: String, kind: FieldKind) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Text(label, color = Tokens.TextMuted, style = MaterialTheme.typography.labelMedium)
+        when (kind) {
+            // Full address, wrapped, never elided.
+            FieldKind.ADDRESS -> Mono(value)
+            FieldKind.AMOUNT, FieldKind.TOKEN_AMOUNT ->
+                Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
+            else -> Text(value, color = Tokens.Text)
+        }
+    }
+}
+
+@Composable
+fun SignedScreen(vm: AppViewModel) {
+    val encoder = vm.signature
+    Page("Signed", onBack = null) {
+        if (encoder == null) {
+            Text("Nothing to show.", color = Tokens.TextMuted)
+        } else {
+            Text("Scan this with MetaMask or Rabby.", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(16.dp))
+            val animated = remember(encoder) { encoder.partCount() > 1u }
+            // Done closes the encoder before this screen leaves composition;
+            // a frame tick in between must not touch the freed object.
+            AnimatedUrSource(key = encoder, animated = animated, nextPart = { runCatching { encoder.nextPart() }.getOrNull() })
+        }
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = { vm.navigate(Screen.Home) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+    }
+}

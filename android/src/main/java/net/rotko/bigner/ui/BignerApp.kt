@@ -1,8 +1,8 @@
 package net.rotko.bigner.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,160 +23,182 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import net.rotko.bigner.AirGapStatus
-import net.rotko.bigner.BuildConfig
-import net.rotko.bigner.Core
-
-enum class Screen { Home, Create, Import, Scan, Settings }
+import net.rotko.bigner.AppViewModel
+import net.rotko.bigner.Authenticator
+import net.rotko.bigner.PublicAccount
+import net.rotko.bigner.Screen
+import net.rotko.bigner.SeedState
 
 @Composable
-fun BignerApp() {
-    var screen by rememberSaveable { mutableStateOf(Screen.Home) }
-    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+fun BignerApp(vm: AppViewModel, auth: Authenticator) {
+    BackHandler(enabled = vm.screen != Screen.Home) { vm.back() }
 
     Surface(color = Tokens.Background, contentColor = Tokens.Text, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            when (screen) {
-                Screen.Home -> HomeScreen(onNavigate = { screen = it })
-                Screen.Create -> StubScreen("Create account", "Generating a new seed phrase is not built yet.") { screen = Screen.Home }
-                Screen.Import -> StubScreen("Import account", "Importing an existing seed phrase is not built yet.") { screen = Screen.Home }
-                Screen.Scan -> StubScreen("Scan", "Scanning transaction QR codes from MetaMask or Rabby is not built yet.") { screen = Screen.Home }
-                Screen.Settings -> SettingsScreen { screen = Screen.Home }
+            if (vm.testnet) TestnetBadge()
+            Box(Modifier.weight(1f)) {
+                when (vm.screen) {
+                    Screen.Home -> HomeScreen(vm, auth)
+                    Screen.CreateWords -> CreateWordsScreen(vm)
+                    Screen.CreateConfirm -> CreateConfirmScreen(vm, auth)
+                    Screen.Import -> ImportScreen(vm, auth)
+                    Screen.SetupDone -> SetupDoneScreen(vm)
+                    Screen.Pairing -> PairingScreen(vm)
+                    Screen.Scan -> ScanScreen(vm)
+                    Screen.Review -> ReviewScreen(vm, auth)
+                    Screen.Signed -> SignedScreen(vm)
+                    Screen.Settings -> SettingsScreen(vm, auth)
+                    Screen.Reveal -> RevealScreen(vm)
+                    Screen.Wipe -> WipeScreen(vm)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HomeScreen(onNavigate: (Screen) -> Unit) {
+private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Bigner", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
                 Text("Cold signer for BNB Smart Chain", style = MaterialTheme.typography.bodyMedium, color = Tokens.TextMuted)
             }
-            TextButton(onClick = { onNavigate(Screen.Settings) }) { Text("About") }
+            TextButton(onClick = { vm.navigate(Screen.Settings) }) { Text("Settings") }
         }
         Spacer(Modifier.height(16.dp))
-        AirGapBanner()
-        Spacer(Modifier.height(24.dp))
 
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .border(1.dp, Tokens.Outline, RoundedCornerShape(12.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("No accounts yet", style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            AirGapBanner()
+            Spacer(Modifier.height(16.dp))
+            val account = vm.account
+            when {
+                vm.seedState == SeedState.None -> NoAccount(vm)
+                vm.seedState == SeedState.Invalidated -> {
+                    AlertBox(
+                        "Recovery phrase locked out",
+                        listOf(vm.error ?: "The keystore key was invalidated. Wipe Bigner and import your recovery phrase again."),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = { vm.navigate(Screen.Wipe) }, modifier = Modifier.fillMaxWidth()) { Text("Wipe") }
+                }
+                account == null -> {
+                    Card {
+                        Text("Account not loaded", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Unlock once to derive your addresses and pairing code.", color = Tokens.TextMuted)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { vm.rebuildAccount(auth) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                            Text("Unlock")
+                        }
+                    }
+                    ErrorText(vm.error)
+                }
+                else -> AccountCard(vm, account)
+            }
+        }
+
+        if (vm.seedState == SeedState.Ready) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = { vm.navigate(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Scan transaction") }
+        }
+    }
+}
+
+@Composable
+private fun NoAccount(vm: AppViewModel) {
+    Card {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("No account yet", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Create a new seed phrase or import one you already have.",
+                "Create a new recovery phrase or import one you already have.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Tokens.TextMuted,
             )
             Spacer(Modifier.height(20.dp))
-            Button(onClick = { onNavigate(Screen.Create) }, modifier = Modifier.fillMaxWidth()) { Text("Create account") }
+            Button(onClick = { vm.startCreate() }, modifier = Modifier.fillMaxWidth()) { Text("Create account") }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { onNavigate(Screen.Import) }, modifier = Modifier.fillMaxWidth()) { Text("Import account") }
+            OutlinedButton(onClick = { vm.navigate(Screen.Import) }, modifier = Modifier.fillMaxWidth()) { Text("Import account") }
         }
+    }
+    ErrorText(vm.error)
+}
 
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = { onNavigate(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Scan") }
+@Composable
+private fun AccountCard(vm: AppViewModel, account: PublicAccount) {
+    var selected by rememberSaveable { mutableStateOf(0) }
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    val index = selected.coerceIn(account.addresses.indices)
+    val address = account.addresses[index]
+
+    Card {
+        Text("Account $index", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("m/44'/60'/0'/0/$index", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(12.dp))
+        QrCode(address)
+        Spacer(Modifier.height(12.dp))
+        Mono(address)
+        Spacer(Modifier.height(4.dp))
+        Text("Wallet fingerprint ${account.fingerprint}", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = { showMore = !showMore }) { Text(if (showMore) "Show less" else "Show more addresses") }
+        if (showMore) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                account.addresses.forEachIndexed { i, a ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, if (i == index) Tokens.Yellow else Tokens.Outline, RoundedCornerShape(8.dp))
+                            .clickable { selected = i }
+                            .padding(10.dp),
+                    ) {
+                        Text("Account $i", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                        Mono(a)
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    OutlinedButton(onClick = { vm.navigate(Screen.Pairing) }, modifier = Modifier.fillMaxWidth()) {
+        Text("Connect to MetaMask / Rabby")
     }
 }
 
-/** Re-reads the radios every second while visible; no broadcasts, no permissions. */
 @Composable
-private fun AirGapBanner() {
-    val context = LocalContext.current
-    var status by remember { mutableStateOf(AirGapStatus.read(context)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000)
-            status = AirGapStatus.read(context)
+private fun PairingScreen(vm: AppViewModel) {
+    val account = vm.account
+    Page("Connect wallet", onBack = { vm.back() }) {
+        if (account == null) {
+            Text("Unlock your account on the home screen first.", color = Tokens.TextMuted)
+            return@Page
         }
-    }
-
-    val ok = status.isAirGapped
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(if (ok) Tokens.Surface else Tokens.ErrorContainer, RoundedCornerShape(12.dp))
-            .border(1.dp, if (ok) Tokens.Outline else Tokens.Error, RoundedCornerShape(12.dp))
-            .padding(14.dp),
-    ) {
-        if (ok) {
-            Text("Air-gapped", color = Tokens.Ok, fontWeight = FontWeight.SemiBold)
-            Text("Airplane mode on; Wi-Fi, Bluetooth and NFC off.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-        } else {
-            Text("Not air-gapped", color = Tokens.Error, fontWeight = FontWeight.SemiBold)
-            status.problems.forEach {
-                Text("- $it", color = Tokens.Text, style = MaterialTheme.typography.bodySmall)
-            }
+        Text("Show this code to your hot wallet. It holds only public keys.", color = Tokens.TextMuted)
+        Spacer(Modifier.height(16.dp))
+        AnimatedUrParts(account.exportParts)
+        Spacer(Modifier.height(16.dp))
+        Card {
+            Text("MetaMask", fontWeight = FontWeight.SemiBold)
+            Text("Account menu → Add hardware wallet → QR-based, then scan this code.", color = Tokens.TextMuted)
+            Spacer(Modifier.height(10.dp))
+            Text("Rabby", fontWeight = FontWeight.SemiBold)
+            Text("Add address → Hardware wallet → a QR-based wallet, then scan this code.", color = Tokens.TextMuted)
+            Spacer(Modifier.height(10.dp))
             Text(
-                "Turn on airplane mode and switch off every radio before using a seed.",
+                "Pick the addresses you want; each one maps to an account index here. Wallet fingerprint ${account.fingerprint}.",
                 color = Tokens.TextMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
-        }
-    }
-}
-
-@Composable
-private fun StubScreen(title: String, body: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        TextButton(onClick = onBack) { Text("Back") }
-        Spacer(Modifier.height(8.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        Text(body, color = Tokens.TextMuted)
-    }
-}
-
-@Composable
-private fun SettingsScreen(onBack: () -> Unit) {
-    val core = remember { Core.version() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        TextButton(onClick = onBack) { Text("Back") }
-        Spacer(Modifier.height(8.dp))
-        Text("About", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
-        InfoRow("App", BuildConfig.VERSION_NAME)
-        InfoRow("Core", core.getOrElse { "failed to load: ${it.message}" }, error = core.isFailure)
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "Bigner is an offline signer for BNB Smart Chain. It is an independent " +
-                "project and is not affiliated with BNB Chain.",
-            color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text("Licensed under Apache-2.0.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String, error: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(label, color = Tokens.TextMuted, modifier = Modifier.weight(1f))
-        Box(Modifier.weight(2f)) {
-            Text(value, color = if (error) Tokens.Error else Tokens.Text, fontFamily = FontFamily.Monospace)
         }
     }
 }
