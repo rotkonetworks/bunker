@@ -35,8 +35,8 @@ fun signRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean,
                 maxFragmentLen: UInt): UrEncoder                 // ur:eth-signature
 ```
 
-Every function that can fail throws `BignerException` (Rust `BignerError`).
-Each variant carries a user-facing `message`:
+Every function that can fail throws a subclass of `BignerException` (Rust
+`BignerError`, a flat error). `e.message` is the user-facing text:
 
 | Variant | Meaning |
 |---|---|
@@ -63,9 +63,10 @@ class UrEncoder {
 }
 ```
 
-`UrDecoder` accepts only `eth-sign-request` and is case-insensitive. It caps
-frames at 4096 chars, 1024 fragments and 96 KiB per message, and stops
-accepting frames after 4x the fragment count plus 64. Frames from a different
+`UrDecoder` accepts only `eth-sign-request` and is case-insensitive. Repeated
+reads of the same frame are ignored, so it is fine to feed every camera
+result. It caps frames at 4096 chars, 1024 fragments and 96 KiB per message,
+and stops accepting frames after 4x the fragment count plus 64 distinct ones. Frames from a different
 code are refused; call `reset()` to scan again.
 
 ## Records
@@ -113,3 +114,10 @@ and decimals come only from `display::token_info`.
 Inside the core, the phrase, seed and entropy are held in `Zeroizing`
 buffers. Strings crossing the FFI (the phrase passed in, the generated
 phrase returned) are JVM strings and cannot be wiped by Rust.
+
+## Test vectors
+
+`tests/vectors.rs` holds sign requests built the way MetaMask builds them
+(ethereumjs + Keystone's JS UR registry) and signatures from Python
+eth_account. `tests/xcheck/run.sh` regenerates them and checks Bigner's
+output with the JS libraries.

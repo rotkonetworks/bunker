@@ -93,6 +93,7 @@ pub fn sign_request(
     testnet: bool,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
+    let mnemonic = Zeroizing::new(mnemonic);
     let cbor = sign_request_cbor(&mnemonic, &request_cbor, testnet)?;
     Ok(Arc::new(UrEncoder::new(&cbor, request::UR_SIGNATURE, max_fragment_len)?))
 }

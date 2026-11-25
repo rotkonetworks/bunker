@@ -31,13 +31,13 @@ pub fn generate_mnemonic() -> Result<Zeroizing<String>> {
 /// Parse a typed phrase: case and extra whitespace are forgiven, wrong words
 /// and a bad checksum are not.
 pub fn parse_mnemonic(phrase: &str) -> Result<Mnemonic> {
-    let normalized = Zeroizing::new(
-        phrase
-            .split_whitespace()
-            .map(|w| w.to_lowercase())
-            .collect::<Vec<_>>()
-            .join(" "),
-    );
+    let mut normalized = Zeroizing::new(String::with_capacity(phrase.len()));
+    for w in phrase.split_whitespace() {
+        if !normalized.is_empty() {
+            normalized.push(' ');
+        }
+        normalized.extend(w.chars().flat_map(char::to_lowercase));
+    }
     let words = normalized.split(' ').count();
     if ![12, 15, 18, 21, 24].contains(&words) {
         return Err(BignerError::InvalidMnemonic {

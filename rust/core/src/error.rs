@@ -4,6 +4,7 @@
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+#[uniffi(flat_error)]
 pub enum BignerError {
     /// The recovery phrase is not a valid English BIP39 phrase.
     InvalidMnemonic { message: String },

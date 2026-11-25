@@ -22,7 +22,7 @@ pub struct DecodeProgress {
     pub complete: bool,
     /// UR type of the code being scanned, e.g. "eth-sign-request".
     pub ur_type: String,
-    /// Frames accepted so far (duplicates included).
+    /// Distinct frames accepted so far (repeated reads are not counted).
     pub frames_received: u32,
     /// Number of fragments the message was split into (1 for single-part).
     pub total_parts: u32,
@@ -41,6 +41,7 @@ struct DecState {
     total: u64,
     message_length: u64,
     frames: u32,
+    seen: std::collections::HashSet<u64>,
     decoder: ur::Decoder,
     result: Option<Vec<u8>>,
 }
@@ -122,6 +123,12 @@ impl UrDecoder {
         }
         let frame = frame.trim().to_ascii_lowercase();
         let (ty, seq) = parse_header(&frame)?;
+        // Bytewords payload: lowercase letters, two per byte, at least the
+        // 4-byte CRC. Checked here so the `ur` crate only sees sane input.
+        let payload = frame.rsplit('/').next().unwrap_or_default();
+        if payload.len() < 10 || payload.len() % 2 != 0 || !payload.bytes().all(|c| c.is_ascii_lowercase()) {
+            return Err(qr("This QR code is corrupt."));
+        }
         if !ACCEPTED.contains(&ty.as_str()) {
             return Err(qr(&format!(
                 "This QR code is a {ty}; Bigner reads only eth-sign-request codes from MetaMask or Rabby."
@@ -146,11 +153,15 @@ impl UrDecoder {
                 st.frames = 1;
                 st.result = Some(msg);
             }
-            Some((_, total)) => {
+            Some((seq_num, total)) => {
                 if st.ur_type.is_some() && st.total != total {
                     return Err(qr("This QR code belongs to a different request. Start the scan again."));
                 }
-                if st.frames as u64 >= total * 4 + 64 {
+                // The camera reads the same frame many times: ignore repeats.
+                if st.seen.contains(&seq_num) {
+                    return Ok(progress(&st, false));
+                }
+                if st.seen.len() as u64 >= total * 4 + 64 {
                     return Err(qr("Too many frames without completing; start the scan again."));
                 }
                 let (_, part) = ur::ur::decode(&frame).map_err(|_| qr("A QR frame is corrupt."))?;
@@ -164,6 +175,7 @@ impl UrDecoder {
                 st.ur_type = Some(ty);
                 st.total = total;
                 st.message_length = msg_len;
+                st.seen.insert(seq_num);
                 st.frames += 1;
                 if st.decoder.complete() {
                     let msg = st
@@ -302,6 +314,63 @@ mod tests {
         assert!(s.starts_with("ur:eth-sign-request/") && s.matches('/').count() == 1);
         let dec = UrDecoder::new();
         assert!(dec.receive(s).unwrap().complete);
+    }
+
+    #[test]
+    fn repeated_frames_do_not_exhaust() {
+        let msg: Vec<u8> = {
+            let mut w = cbor::Writer::new();
+            w.bytes(&[3u8; 300]);
+            w.0
+        };
+        let enc = UrEncoder::new(&msg, "eth-sign-request", 100).unwrap();
+        let first = enc.next_part().unwrap();
+        let dec = UrDecoder::new();
+        for _ in 0..500 {
+            assert!(!dec.receive(first.clone()).unwrap().complete);
+        }
+        let mut done = false;
+        for _ in 0..50 {
+            if dec.receive(enc.next_part().unwrap()).unwrap().complete {
+                done = true;
+                break;
+            }
+        }
+        assert!(done);
+    }
+
+    #[test]
+    fn no_panics_on_mutated_frames() {
+        let msg: Vec<u8> = {
+            let mut w = cbor::Writer::new();
+            w.bytes(&[5u8; 250]);
+            w.0
+        };
+        let multi = UrEncoder::new(&msg, "eth-sign-request", 100).unwrap();
+        let single = UrEncoder::new(&msg[..40], "eth-sign-request", 100).unwrap();
+        let mut frames: Vec<String> = (0..5).map(|_| multi.next_part().unwrap()).collect();
+        frames.push(single.next_part().unwrap());
+        let subst = ['a', 'z', '0', '/', '-', ':', 'é', ' ', 'q'];
+        for f in &frames {
+            let chars: Vec<char> = f.chars().collect();
+            for n in 0..chars.len() {
+                let _ = UrDecoder::new().receive(chars[..n].iter().collect());
+            }
+            for i in 0..chars.len() {
+                for c in subst {
+                    let mut m = chars.clone();
+                    m[i] = c;
+                    let d = UrDecoder::new();
+                    let _ = d.receive(m.iter().collect());
+                    let _ = d.receive(f.clone());
+                }
+            }
+        }
+        for h in ["1-1", "0-2", "3-2", "2-0", "1-", "-1", "99999999999-1"] {
+            let segs: Vec<&str> = frames[0].split('/').collect();
+            let p = format!("{}/{}/{}", segs[0], h, segs[2]);
+            let _ = UrDecoder::new().receive(p);
+        }
     }
 
     #[test]
