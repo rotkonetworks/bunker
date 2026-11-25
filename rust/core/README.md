@@ -102,6 +102,13 @@ result. It caps frames at 4096 chars, 1024 fragments and 96 KiB per message,
 and stops accepting frames after 4x the fragment count plus 64 distinct ones. Frames from a different
 code are refused; call `reset()` to scan again.
 
+Each multi-part frame's fountain header is checked before the `ur` crate
+sees it: the sequence number inside the part must equal the one in the UR
+text and be non-zero, and the part count, message length and message
+checksum must stay the same for the whole scan. The `ur` crate does not
+check the message checksum, so the decoder verifies the CRC-32 of the
+reassembled message itself; on a mismatch it throws and starts over.
+
 ## Records
 
 ```kotlin

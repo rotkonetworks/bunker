@@ -40,6 +40,8 @@ struct DecState {
     ur_type: Option<String>,
     total: u64,
     message_length: u64,
+    /// CRC-32 of the whole message, from the first part's header.
+    checksum: u32,
     frames: u32,
     seen: std::collections::HashSet<u64>,
     decoder: ur::Decoder,
@@ -90,17 +92,43 @@ fn parse_header(frame: &str) -> Result<(String, Option<(u64, u64)>)> {
     Ok((ty, seq))
 }
 
-/// Check the fountain part header before the `ur` crate sees it.
-fn check_part(cbor_bytes: &[u8], total: u64) -> Result<u64> {
+/// CRC-32/ISO-HDLC (the checksum BCR-2020-005 puts in every part header).
+pub(crate) fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
+/// The fields of a fountain part header that Bigner checks itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PartHeader {
+    msg_len: u64,
+    checksum: u32,
+}
+
+/// Check the fountain part header before the `ur` crate sees it: the CBOR
+/// sequence number must be the one in the UR text (and never 0, which the
+/// `ur` crate would underflow on), the part count must match, and the sizes
+/// must be the ones an encoder would choose.
+fn check_part(cbor_bytes: &[u8], header_seq: u64, total: u64) -> Result<PartHeader> {
     let v = cbor::decode(cbor_bytes).map_err(|_| qr("A QR frame is corrupt."))?;
     let Value::Array(items) = v else {
         return Err(qr("A QR frame is corrupt."));
     };
-    let [Value::Uint(_seq), Value::Uint(seq_len), Value::Uint(msg_len), Value::Uint(_crc), Value::Bytes(data)] =
+    let [Value::Uint(seq), Value::Uint(seq_len), Value::Uint(msg_len), Value::Uint(crc), Value::Bytes(data)] =
         items.as_slice()
     else {
         return Err(qr("A QR frame is corrupt."));
     };
+    if *seq == 0 || *seq != header_seq {
+        return Err(qr("A QR frame's part number does not match its header."));
+    }
+    let checksum = u32::try_from(*crc).map_err(|_| qr("A QR frame is corrupt."))?;
     let frag = data.len() as u64;
     if *seq_len != total || *seq_len > MAX_PARTS {
         return Err(qr("A QR frame's part count does not match."));
@@ -112,7 +140,7 @@ fn check_part(cbor_bytes: &[u8], total: u64) -> Result<u64> {
     if frag == 0 || frag * seq_len < *msg_len || frag * (seq_len - 1) >= *msg_len {
         return Err(qr("A QR frame's sizes are inconsistent."));
     }
-    Ok(*msg_len)
+    Ok(PartHeader { msg_len: *msg_len, checksum })
 }
 
 impl UrDecoder {
@@ -165,8 +193,8 @@ impl UrDecoder {
                     return Err(qr("Too many frames without completing; start the scan again."));
                 }
                 let (_, part) = ur::ur::decode(&frame).map_err(|_| qr("A QR frame is corrupt."))?;
-                let msg_len = check_part(&part, total)?;
-                if st.ur_type.is_some() && st.message_length != msg_len {
+                let h = check_part(&part, seq_num, total)?;
+                if st.ur_type.is_some() && (st.message_length != h.msg_len || st.checksum != h.checksum) {
                     return Err(qr("This QR code belongs to a different request. Start the scan again."));
                 }
                 st.decoder
@@ -174,15 +202,24 @@ impl UrDecoder {
                     .map_err(|_| qr("A QR frame does not fit with the others. Start the scan again."))?;
                 st.ur_type = Some(ty);
                 st.total = total;
-                st.message_length = msg_len;
+                st.message_length = h.msg_len;
+                st.checksum = h.checksum;
                 st.seen.insert(seq_num);
                 st.frames += 1;
                 if st.decoder.complete() {
-                    let msg = st
-                        .decoder
-                        .message()
-                        .map_err(|_| qr("The scanned QR message failed its checksum."))?
-                        .ok_or_else(|| qr("The scanned QR message is incomplete."))?;
+                    let msg = match st.decoder.message() {
+                        Ok(Some(m)) => m,
+                        Ok(None) => return Err(qr("The scanned QR message is incomplete.")),
+                        Err(_) => {
+                            *st = DecState::default();
+                            return Err(qr("The scanned QR message is corrupt (bad padding). Start the scan again."));
+                        }
+                    };
+                    // The fountain decoder does not check the message CRC.
+                    if msg.len() as u64 != st.message_length || crc32(&msg) != st.checksum {
+                        *st = DecState::default();
+                        return Err(qr("The scanned QR message failed its checksum. Start the scan again."));
+                    }
                     st.result = Some(msg);
                 }
             }
@@ -371,6 +408,169 @@ mod tests {
             let p = format!("{}/{}/{}", segs[0], h, segs[2]);
             let _ = UrDecoder::new().receive(p);
         }
+    }
+
+    /// A multi-part request split into raw parts: (header seq, decoded CBOR fields).
+    struct RawPart {
+        seq: u64,
+        seq_len: u64,
+        msg_len: u64,
+        crc: u64,
+        data: Vec<u8>,
+    }
+
+    fn raw_parts(msg: &[u8], frag: usize, n: usize) -> (u64, Vec<RawPart>) {
+        let mut enc = ur::Encoder::new(msg, frag, "eth-sign-request").unwrap();
+        let total = enc.fragment_count() as u64;
+        let parts = (0..n)
+            .map(|_| {
+                let (_, p) = ur::ur::decode(&enc.next_part().unwrap()).unwrap();
+                let Value::Array(items) = cbor::decode(&p).unwrap() else { panic!() };
+                let [Value::Uint(seq), Value::Uint(seq_len), Value::Uint(msg_len), Value::Uint(crc), Value::Bytes(data)] =
+                    items.as_slice()
+                else {
+                    panic!()
+                };
+                RawPart { seq: *seq, seq_len: *seq_len, msg_len: *msg_len, crc: *crc, data: data.clone() }
+            })
+            .collect();
+        (total, parts)
+    }
+
+    /// The UR text for a part, with the header numbers given separately.
+    fn frame(p: &RawPart, header_seq: u64, header_total: u64) -> String {
+        let mut w = cbor::Writer::new();
+        w.array(5).uint(p.seq).uint(p.seq_len).uint(p.msg_len).uint(p.crc).bytes(&p.data);
+        format!(
+            "ur:eth-sign-request/{header_seq}-{header_total}/{}",
+            ur::bytewords::encode(&w.0, ur::bytewords::Style::Minimal)
+        )
+    }
+
+    fn sample_message(len: usize) -> Vec<u8> {
+        let mut w = cbor::Writer::new();
+        w.bytes(&(0..len).map(|i| (i * 31 + 7) as u8).collect::<Vec<u8>>());
+        w.0
+    }
+
+    #[test]
+    fn crc32_check_value() {
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+        assert_eq!(crc32(b""), 0);
+        // The checksum the `ur` encoder writes into every part header.
+        let msg = sample_message(300);
+        let (_, parts) = raw_parts(&msg, 40, 1);
+        assert_eq!(parts[0].crc, u64::from(crc32(&msg)));
+    }
+
+    /// Reviewer PoC `crc`: a fragment whose data was altered (bytewords CRC
+    /// recomputed) used to complete into a different message.
+    #[test]
+    fn altered_fragment_fails_message_checksum() {
+        let msg = sample_message(100);
+        let (total, mut parts) = raw_parts(&msg, 40, 3);
+        assert_eq!(total, 3);
+        let last = parts[0].data.len() - 1;
+        parts[0].data[last] ^= 1;
+        let d = UrDecoder::new();
+        assert!(!d.receive(frame(&parts[0], 1, total)).unwrap().complete);
+        assert!(!d.receive(frame(&parts[1], 2, total)).unwrap().complete);
+        let e = d.receive(frame(&parts[2], 3, total)).unwrap_err();
+        assert!(e.message().contains("checksum"), "{e}");
+        assert!(d.result().is_none());
+        // The decoder was reset: the genuine parts now complete.
+        let (_, good) = raw_parts(&msg, 40, 3);
+        for (i, p) in good.iter().enumerate() {
+            d.receive(frame(p, i as u64 + 1, total)).unwrap();
+        }
+        assert_eq!(d.result().unwrap().cbor, msg);
+    }
+
+    /// Reviewer PoC `seq0`: a CBOR sequence number of 0 (the `ur` crate
+    /// computes `seq - 1`), and any CBOR seq that is not the header's.
+    #[test]
+    fn part_sequence_must_match_header() {
+        let msg = sample_message(100);
+        let (total, mut parts) = raw_parts(&msg, 40, 2);
+        parts[0].seq = 0;
+        let e = UrDecoder::new().receive(frame(&parts[0], 1, total)).unwrap_err();
+        assert!(e.message().contains("part number"), "{e}");
+        // Header says 2, CBOR says 1.
+        parts[0].seq = 1;
+        assert!(UrDecoder::new().receive(frame(&parts[0], 2, total)).is_err());
+        // A fountain part (seq > total) whose header claims a pure fragment.
+        let (_, more) = raw_parts(&msg, 40, 5);
+        assert!(UrDecoder::new().receive(frame(&more[4], 1, total)).is_err());
+        assert!(UrDecoder::new().receive(frame(&more[4], 5, total)).is_ok());
+    }
+
+    #[test]
+    fn header_fields_must_not_change_mid_scan() {
+        let msg = sample_message(100);
+        let (total, parts) = raw_parts(&msg, 40, 3);
+        let tweak = |f: &dyn Fn(&mut RawPart)| {
+            let d = UrDecoder::new();
+            d.receive(frame(&parts[0], 1, total)).unwrap();
+            let mut p = RawPart { data: parts[1].data.clone(), ..parts[1] };
+            f(&mut p);
+            d.receive(frame(&p, 2, total))
+        };
+        assert!(tweak(&|_| {}).is_ok());
+        assert!(tweak(&|p| p.crc ^= 1).is_err());
+        assert!(tweak(&|p| p.msg_len -= 1).is_err());
+        assert!(tweak(&|p| p.seq_len += 1).is_err());
+        assert!(tweak(&|p| p.crc = u64::from(u32::MAX) + 1).is_err());
+    }
+
+    /// Structured fuzz below the bytewords CRC: mutate decoded part fields,
+    /// re-encode and feed. Runs under `cargo test` (debug assertions on), so
+    /// any overflow or assert inside the `ur` crate fails the test. A message
+    /// that completes must be the one that was sent.
+    #[test]
+    fn fuzz_part_fields() {
+        let mut s: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut rnd = move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        };
+        for round in 0..400 {
+            let msg = sample_message(20 + (rnd() % 300) as usize);
+            let frag = 10 + (rnd() % 60) as usize;
+            let (total, mut parts) = raw_parts(&msg, frag, (total_hint(msg.len(), frag) * 3).max(4));
+            let d = UrDecoder::new();
+            for p in parts.iter_mut() {
+                let mut header_seq = p.seq;
+                let mut header_total = total;
+                if rnd() % 4 == 0 {
+                    match rnd() % 9 {
+                        0 => p.seq = rnd() % 4,
+                        1 => p.seq_len = rnd() % (total + 2),
+                        2 => p.msg_len = rnd() % (msg.len() as u64 + 2),
+                        3 => p.crc = rnd() % (1 << 33),
+                        4 => {
+                            let i = (rnd() as usize) % p.data.len();
+                            p.data[i] ^= 1 << (rnd() % 8);
+                        }
+                        5 => {
+                            p.data.pop();
+                        }
+                        6 => p.data.push(rnd() as u8),
+                        7 => header_seq = rnd() % 4,
+                        _ => header_total = rnd() % (total + 2),
+                    }
+                }
+                let _ = d.receive(frame(p, header_seq, header_total));
+                if let Some(r) = d.result() {
+                    assert_eq!(r.cbor, msg, "round {round}");
+                }
+            }
+        }
+    }
+
+    fn total_hint(len: usize, frag: usize) -> usize {
+        len.div_ceil(frag).max(1)
     }
 
     #[test]
