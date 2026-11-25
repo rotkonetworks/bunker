@@ -109,6 +109,8 @@ fn signature_of(case: &Case) -> Vec<u8> {
 }
 
 fn assert_case(case: &Case) {
+    let c = check(&unhex(case.cbor), &seed(), case.testnet).unwrap();
+    assert_recovers_to(&c, &request::sign_tx(&c).unwrap());
     let review = review_both(&unhex(case.cbor), case.testnet).unwrap();
     assert_eq!(review.signing_hash, format!("0x{}", case.hash));
     assert_eq!(review.from_address, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
@@ -535,12 +537,27 @@ fn no_panics_on_mutated_requests() {
                 let _ = review_both_internal(&seed, &acct, &m, case.testnet);
                 if let Ok(c) = check(&m, &seed, case.testnet) {
                     if request::build_review(&c).is_ok() {
-                        request::sign_tx(&c).unwrap();
+                        let sig = request::sign_tx(&c).unwrap();
+                        assert_recovers_to(&c, &sig);
                     }
                 }
             }
         }
     }
+}
+
+/// r || s || v must recover to the signing account: checks low-s and that
+/// `v` carries the right recovery id (35 + 2 * chainId offset for legacy).
+fn assert_recovers_to(c: &request::Checked, sig: &[u8; 65]) {
+    use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
+    let s = Signature::from_slice(&sig[..64]).unwrap();
+    assert_eq!(s.normalize_s(), s, "high s");
+    let recid = match c.tx.kind {
+        bigner_core::tx::TxKind::Legacy => sig[64] as u64 - 35 - 2 * c.tx.chain_id,
+        bigner_core::tx::TxKind::Eip1559 => sig[64] as u64,
+    };
+    let key = VerifyingKey::recover_from_prehash(&c.tx.signing_hash, &s, RecoveryId::from_byte(recid as u8).unwrap()).unwrap();
+    assert_eq!(keys::address_of(&key), c.from);
 }
 
 /// Prints Bigner's outputs as URs for checking with the JS libraries:
