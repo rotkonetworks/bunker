@@ -1,0 +1,11 @@
+/rust/target/
+/android/build/
+/build/
+/.gradle/
+/local.properties
+/android/src/main/jniLibs/
+/android/src/main/java/uniffi/
+*.jks
+keystore.properties
+.idea/
+*.iml
