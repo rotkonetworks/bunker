@@ -306,7 +306,7 @@ pub fn build_review(c: &Checked) -> Result<TxReview> {
             ],
         )
     } else {
-        let d = describe_call(&Call { chain_id: tx.chain_id, to, value: tx.value, data: &tx.data })?;
+        let d = describe_call(&Call { chain_id: tx.chain_id, from: c.from, to, value: tx.value, data: &tx.data })?;
         warnings.extend(d.warnings);
         let mut f = d.fields;
         f.push(ReviewField::new("BNB sent with call", bnb(&tx.value), FieldKind::Amount));

@@ -50,6 +50,18 @@ impl U256 {
         self.0[3] >> 63 == 1
     }
 
+    pub fn checked_add(&self, other: &U256) -> Option<U256> {
+        let mut out = [0u64; 4];
+        let mut carry = false;
+        for (i, o) in out.iter_mut().enumerate() {
+            let (a, c1) = self.0[i].overflowing_add(other.0[i]);
+            let (b, c2) = a.overflowing_add(carry as u64);
+            *o = b;
+            carry = c1 || c2;
+        }
+        (!carry).then_some(U256(out))
+    }
+
     pub fn checked_mul(&self, other: &U256) -> Option<U256> {
         let mut out = [0u128; 8];
         for i in 0..4 {
@@ -144,6 +156,12 @@ mod tests {
             U256::from_u64(21000).checked_mul(&U256::from_u64(3_000_000_000)),
             Some(U256::from_u64(63_000_000_000_000))
         );
+    }
+
+    #[test]
+    fn add_overflow() {
+        assert_eq!(U256::from_u64(u64::MAX).checked_add(&U256::from_u64(1)), Some(U256([0, 1, 0, 0])));
+        assert!(U256::MAX.checked_add(&U256::from_u64(1)).is_none());
     }
 
     #[test]

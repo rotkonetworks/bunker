@@ -1,11 +1,14 @@
 //! Strict Solidity ABI decoding of call arguments.
 //!
-//! Supported: `address`, `uintN`, `bool`, `bytesN`, dynamic `bytes`, and
-//! tuples of those (static or dynamic). Decoding is strict: every word must be
+//! Supported: `address`, `uintN`, `bool`, `bytesN`, dynamic `bytes`, tuples,
+//! dynamic arrays `T[]` and fixed arrays `T[N]` of those (static or dynamic). Decoding is strict: every word must be
 //! in range (zero high bytes for addresses and narrow uints, 0/1 for bool, zero
 //! padding for bytes) and the input must be exactly the canonical encoding of
 //! the decoded values, checked by re-encoding and comparing. That rules out
 //! trailing bytes, overlapping or out-of-order offsets and dirty padding.
+//! While decoding, every word and byte read is charged against the input
+//! length (a canonical encoding reads each byte exactly once), so offsets that
+//! point many values at the same bytes are refused before they can blow up.
 
 use crate::error::{BignerError, Result};
 use crate::uint::U256;
@@ -20,6 +23,10 @@ pub enum AbiType {
     FixedBytes(u8),
     Bytes,
     Tuple(Vec<AbiType>),
+    /// Dynamic array `T[]`.
+    Array(Box<AbiType>),
+    /// Fixed array `T[N]`, N >= 1.
+    FixedArray(Box<AbiType>, usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,9 +37,13 @@ pub enum AbiValue {
     FixedBytes(Vec<u8>),
     Bytes(Vec<u8>),
     Tuple(Vec<AbiValue>),
+    /// Elements of a dynamic array (encoded with a length word).
+    Array(Vec<AbiValue>),
+    /// Elements of a fixed array (encoded like a tuple).
+    FixedArray(Vec<AbiValue>),
 }
 
-const MAX_DEPTH: usize = 4;
+const MAX_DEPTH: usize = 8;
 
 fn err(m: &str) -> BignerError {
     BignerError::cannot_display(format!("Contract call arguments are not in the expected form: {m}."))
@@ -41,26 +52,46 @@ fn err(m: &str) -> BignerError {
 impl AbiType {
     fn is_dynamic(&self) -> bool {
         match self {
-            AbiType::Bytes => true,
+            AbiType::Bytes | AbiType::Array(_) => true,
             AbiType::Tuple(ts) => ts.iter().any(|t| t.is_dynamic()),
+            AbiType::FixedArray(t, _) => t.is_dynamic(),
             _ => false,
         }
     }
 
     /// Size of the head slot this type occupies inside its parent.
     fn head_size(&self) -> usize {
+        if self.is_dynamic() {
+            return 32;
+        }
         match self {
-            AbiType::Tuple(ts) if !self.is_dynamic() => ts.iter().map(|t| t.head_size()).sum(),
+            AbiType::Tuple(ts) => ts.iter().map(|t| t.head_size()).sum(),
+            AbiType::FixedArray(t, n) => t.head_size().saturating_mul(*n),
             _ => 32,
         }
     }
 }
 
-fn word(data: &[u8], at: usize) -> Result<&[u8; 32]> {
-    let end = at.checked_add(32).ok_or_else(|| err("offset overflow"))?;
-    data.get(at..end)
-        .and_then(|s| s.try_into().ok())
-        .ok_or_else(|| err("data too short"))
+struct Dec<'a> {
+    data: &'a [u8],
+    /// Bytes still allowed to be read; starts at `data.len()`.
+    budget: usize,
+}
+
+impl<'a> Dec<'a> {
+    fn charge(&mut self, n: usize) -> Result<()> {
+        self.budget = self.budget.checked_sub(n).ok_or_else(|| err("not the canonical encoding"))?;
+        Ok(())
+    }
+
+    fn word(&mut self, at: usize) -> Result<&'a [u8; 32]> {
+        self.charge(32)?;
+        let end = at.checked_add(32).ok_or_else(|| err("offset overflow"))?;
+        self.data
+            .get(at..end)
+            .and_then(|s| s.try_into().ok())
+            .ok_or_else(|| err("data too short"))
+    }
 }
 
 fn small(w: &[u8; 32], max: usize) -> Result<usize> {
@@ -76,37 +107,43 @@ fn small(w: &[u8; 32], max: usize) -> Result<usize> {
 
 /// Decode the arguments of `types` from `data` (calldata without selector).
 pub fn decode(types: &[AbiType], data: &[u8]) -> Result<Vec<AbiValue>> {
-    let values = decode_tuple(types, data, 0, 0)?;
+    let mut d = Dec { data, budget: data.len() };
+    let values = decode_seq(&mut d, types.iter(), 0, 0)?;
     if encode(&values) != data {
         return Err(err("not the canonical encoding"));
     }
     Ok(values)
 }
 
-fn decode_tuple(types: &[AbiType], data: &[u8], base: usize, depth: usize) -> Result<Vec<AbiValue>> {
+fn decode_seq<'t>(
+    d: &mut Dec,
+    types: impl Iterator<Item = &'t AbiType>,
+    base: usize,
+    depth: usize,
+) -> Result<Vec<AbiValue>> {
     if depth > MAX_DEPTH {
         return Err(err("nested too deep"));
     }
-    let mut out = Vec::with_capacity(types.len());
+    let mut out = Vec::new();
     let mut head = base;
     for t in types {
         if t.is_dynamic() {
-            let off = small(word(data, head)?, data.len())?;
+            let off = small(d.word(head)?, d.data.len())?;
             let at = base.checked_add(off).ok_or_else(|| err("offset overflow"))?;
-            out.push(decode_one(t, data, at, depth)?);
+            out.push(decode_one(d, t, at, depth)?);
             head += 32;
         } else {
-            out.push(decode_one(t, data, head, depth)?);
-            head += t.head_size();
+            out.push(decode_one(d, t, head, depth)?);
+            head = head.checked_add(t.head_size()).ok_or_else(|| err("offset overflow"))?;
         }
     }
     Ok(out)
 }
 
-fn decode_one(t: &AbiType, data: &[u8], at: usize, depth: usize) -> Result<AbiValue> {
+fn decode_one(d: &mut Dec, t: &AbiType, at: usize, depth: usize) -> Result<AbiValue> {
     match t {
         AbiType::Address => {
-            let w = word(data, at)?;
+            let w = d.word(at)?;
             if w[..12].iter().any(|&b| b != 0) {
                 return Err(err("address with non-zero high bytes"));
             }
@@ -118,7 +155,7 @@ fn decode_one(t: &AbiType, data: &[u8], at: usize, depth: usize) -> Result<AbiVa
             if *bits == 0 || bits % 8 != 0 || *bits > 256 {
                 return Err(err("bad integer width"));
             }
-            let w = word(data, at)?;
+            let w = d.word(at)?;
             let pad = 32 - (*bits as usize / 8);
             if w[..pad].iter().any(|&b| b != 0) {
                 return Err(err("integer out of range"));
@@ -126,7 +163,7 @@ fn decode_one(t: &AbiType, data: &[u8], at: usize, depth: usize) -> Result<AbiVa
             Ok(AbiValue::Uint(U256::from_be_slice(w).ok_or_else(|| err("int"))?))
         }
         AbiType::Bool => {
-            let w = word(data, at)?;
+            let w = d.word(at)?;
             if w[..31].iter().any(|&b| b != 0) || w[31] > 1 {
                 return Err(err("bool is not 0 or 1"));
             }
@@ -137,28 +174,43 @@ fn decode_one(t: &AbiType, data: &[u8], at: usize, depth: usize) -> Result<AbiVa
             if n == 0 || n > 32 {
                 return Err(err("bad bytes width"));
             }
-            let w = word(data, at)?;
+            let w = d.word(at)?;
             if w[n..].iter().any(|&b| b != 0) {
                 return Err(err("dirty padding"));
             }
             Ok(AbiValue::FixedBytes(w[..n].to_vec()))
         }
         AbiType::Bytes => {
-            let len = small(word(data, at)?, data.len())?;
+            let len = small(d.word(at)?, d.data.len())?;
+            d.charge(len)?;
             let start = at + 32;
-            let body = data
+            let body = d
+                .data
                 .get(start..start.checked_add(len).ok_or_else(|| err("length overflow"))?)
                 .ok_or_else(|| err("bytes run past the end"))?;
             Ok(AbiValue::Bytes(body.to_vec()))
         }
-        AbiType::Tuple(ts) => Ok(AbiValue::Tuple(decode_tuple(ts, data, at, depth + 1)?)),
+        AbiType::Tuple(ts) => Ok(AbiValue::Tuple(decode_seq(d, ts.iter(), at, depth + 1)?)),
+        AbiType::Array(t) => {
+            // Every element takes at least one word, so the length is bounded
+            // by the input size before anything is allocated.
+            let n = small(d.word(at)?, d.data.len() / 32)?;
+            let base = at.checked_add(32).ok_or_else(|| err("offset overflow"))?;
+            Ok(AbiValue::Array(decode_seq(d, std::iter::repeat_n(&**t, n), base, depth + 1)?))
+        }
+        AbiType::FixedArray(t, n) => {
+            if *n == 0 || *n > d.data.len() / 32 + 1 {
+                return Err(err("bad fixed array length"));
+            }
+            Ok(AbiValue::FixedArray(decode_seq(d, std::iter::repeat_n(&**t, *n), at, depth + 1)?))
+        }
     }
 }
 
 fn is_dynamic_value(v: &AbiValue) -> bool {
     match v {
-        AbiValue::Bytes(_) => true,
-        AbiValue::Tuple(vs) => vs.iter().any(is_dynamic_value),
+        AbiValue::Bytes(_) | AbiValue::Array(_) => true,
+        AbiValue::Tuple(vs) | AbiValue::FixedArray(vs) => vs.iter().any(is_dynamic_value),
         _ => false,
     }
 }
@@ -191,8 +243,8 @@ fn encode_static(v: &AbiValue) -> Vec<u8> {
         AbiValue::Uint(u) => w = u.to_be_bytes(),
         AbiValue::Bool(b) => w[31] = *b as u8,
         AbiValue::FixedBytes(b) => w[..b.len().min(32)].copy_from_slice(&b[..b.len().min(32)]),
-        AbiValue::Tuple(vs) => return encode(vs),
-        AbiValue::Bytes(_) => return encode_dynamic(v),
+        AbiValue::Tuple(vs) | AbiValue::FixedArray(vs) => return encode(vs),
+        AbiValue::Bytes(_) | AbiValue::Array(_) => return encode_dynamic(v),
     }
     w.to_vec()
 }
@@ -205,7 +257,12 @@ fn encode_dynamic(v: &AbiValue) -> Vec<u8> {
             out.resize(32 + b.len().div_ceil(32) * 32, 0);
             out
         }
-        AbiValue::Tuple(vs) => encode(vs),
+        AbiValue::Array(vs) => {
+            let mut out = U256::from_u64(vs.len() as u64).to_be_bytes().to_vec();
+            out.extend(encode(vs));
+            out
+        }
+        AbiValue::Tuple(vs) | AbiValue::FixedArray(vs) => encode(vs),
         other => encode_static(other),
     }
 }
@@ -266,5 +323,53 @@ mod tests {
         let last = bad.len() - 1;
         bad[last] = 1;
         assert!(decode(&types, &bad).is_err());
+    }
+
+    #[test]
+    fn arrays() {
+        let vals = vec![
+            AbiValue::Array(vec![AbiValue::Address([1; 20]), AbiValue::Address([2; 20])]),
+            AbiValue::Array(vec![]),
+            AbiValue::FixedArray(vec![AbiValue::Uint(U256::from_u64(5)), AbiValue::Uint(U256::from_u64(6))]),
+            AbiValue::Array(vec![AbiValue::Tuple(vec![AbiValue::Uint(U256::from_u64(1)), AbiValue::Bytes(vec![7; 3])])]),
+        ];
+        let types = [
+            AbiType::Array(Box::new(AbiType::Address)),
+            AbiType::Array(Box::new(AbiType::Uint(256))),
+            AbiType::FixedArray(Box::new(AbiType::Uint(256)), 2),
+            AbiType::Array(Box::new(AbiType::Tuple(vec![AbiType::Uint(256), AbiType::Bytes]))),
+        ];
+        let enc = encode(&vals);
+        assert_eq!(decode(&types, &enc).unwrap(), vals);
+        // Same bytes from Foundry: cast abi-encode "f(address[],uint256[])" "[0x01..,0x02..]" "[]"
+        let two = [AbiType::Array(Box::new(AbiType::Address)), AbiType::Array(Box::new(AbiType::Uint(256)))];
+        let mut want = w("40");
+        want.extend(w("a0"));
+        want.extend(w("02"));
+        want.extend(w(&"01".repeat(20)));
+        want.extend(w(&"02".repeat(20)));
+        want.extend(w("00"));
+        assert_eq!(encode(&vals[..2]), want);
+        assert_eq!(decode(&two, &want).unwrap(), vals[..2].to_vec());
+        // A length far beyond the data is refused before allocating.
+        let mut bomb = w("20");
+        bomb.extend(w("ffffffff"));
+        assert!(decode(&[AbiType::Array(Box::new(AbiType::Uint(256)))], &bomb).is_err());
+    }
+
+    #[test]
+    fn shared_offsets_are_refused_early() {
+        // bytes[] whose 64 element offsets all point at one 2 KiB body: the
+        // read budget stops it long before 64 copies are made.
+        let n = 64usize;
+        let mut d = w("20");
+        d.extend(w(&format!("{n:x}")));
+        for _ in 0..n {
+            d.extend(w(&format!("{:x}", n * 32)));
+        }
+        d.extend(w(&format!("{:x}", 2048)));
+        d.extend(vec![0u8; 2048]);
+        let t = [AbiType::Array(Box::new(AbiType::Bytes))];
+        assert!(decode(&t, &d).unwrap_err().message().contains("canonical"));
     }
 }

@@ -75,7 +75,8 @@ code are refused; call `reset()` to scan again.
 data class DecodeProgress(complete: Boolean, urType: String, framesReceived: UInt, totalParts: UInt)
 data class ScannedUr(urType: String, cbor: ByteArray)
 data class TxReview(
-    title: String,            // "Send BNB", "Send token", "Approve token spending", "Revoke token approval"
+    title: String,            // "Send BNB", "Send token", "Approve token spending", "Revoke token approval",
+                              // or an ERC-7730 descriptor's intent ("Swap", "Mint GM Token", ...)
     chainName: String, chainId: ULong,
     fromAddress: String, accountIndex: UInt,
     txType: String,           // "Legacy (EIP-155)" | "EIP-1559"
@@ -101,13 +102,117 @@ fee) and Nonce. Show them in order. Amounts are exact decimals.
 - Data types 2 and 3 (not supported yet). Typed transactions other than 0x02.
   Pre-EIP-155 legacy transactions. Non-empty access lists.
 - Non-canonical RLP, trailing bytes, unknown CBOR keys, oversize inputs.
-- Calldata other than strictly encoded ERC-20 `transfer` and `approve`.
-  Contract creation is refused too.
+- Calldata other than strictly encoded ERC-20 `transfer` and `approve`, or a
+  function of a vendored ERC-7730 descriptor that Bigner fully supports (see
+  below). Contract creation is refused too.
 
 Calldata goes through `display::HANDLERS`. Each handler says whether it knows
 `(chain, to, selector)` and renders a title plus fields. The ERC-20 handler is
-the first one, and an ERC-7730 handler can be appended later. Token symbols
-and decimals come only from `display::token_info`.
+first, the ERC-7730 handler (`erc7730.rs`) second. Token symbols and decimals
+come only from `display::token_info`.
+
+## ERC-7730 clear signing
+
+Descriptors from the clear-signing registry
+(github.com/ethereum/clear-signing-erc7730-registry, CC0) are vendored in
+`erc7730/descriptors/`, cut down to their chain 56 deployments.
+`erc7730/update.sh` regenerates them from the pinned registry commit
+(`7010e0b2ffb31d5f1b1f718e1bb61ccc4fdda1a5`); NOTICE records the source.
+They are compiled in and parsed once. The registry's descriptors use schema
+line 2 (line 1 is deprecated), and Bigner reads line 2 only.
+
+A call is matched by chain id 56, a deployment address, and a selector that
+Bigner computes itself as keccak256 of the type-only signature taken from the
+`display.formats` key. The descriptor's own selector strings are ignored. The
+arguments are decoded strictly by `abi.rs`, which re-encodes them and requires
+the same bytes. The title is the descriptor's `intent`. The fields are
+"Protocol" (descriptor owner, e.g. "Ondo Finance"), "Contract" (contract name
+and address), then the descriptor's fields in order.
+
+| Descriptor | Functions shown |
+|---|---|
+| Ondo GMTokenLimitOrder `0x96b5…5D48` | createBuy/SellOrderExactIn/Out, cancelOrder |
+| Ondo GMTokenManager `0x91f8…B299` | mintWithAttestation, redeemWithAttestation |
+| 1inch AggregationRouterV4 / V5 | swap |
+| 1inch AggregationRouterV6 | swap, cancelOrder, increaseEpoch |
+| KyberSwap MetaAggregationRouterV2 | swap |
+| Velora (ParaSwap) AugustusSwapper v5 | simpleSwap, simpleBuy, multiSwap, megaSwap, directUniV3Swap, swapOnUniswap(Fork), buyOnUniswap(Fork), swapOnZeroXv2/v4(WithPermit) |
+| Velora AugustusSwapper v6.2 | swapExactAmountIn/Out(Pro), …OnUniswapV2/V3, …InOnCurveV1/V2 |
+| Uniswap Permit2 | approve |
+
+The other functions in those files are refused. The unit test
+`erc7730::tests::support_matches_snapshot` pins this list.
+
+Supported:
+
+- **Paths:** calldata parameters (bare or `#.`), tuple members by name, array
+  elements by index (`.[i]`, negative counts from the end), and `@.value`,
+  `@.to`, `@.from`.
+- **Field groups:** a group with only a `path` is flattened.
+- **References:** `$ref` to `$.display.definitions.*`, plus
+  `$.metadata.constants.*` in address parameters.
+- **Formats:**
+  - `raw`.
+  - `addressName`: shows the full address. With `types: ["token"]`, a known
+    token's symbol is shown in front. An address listed in `senderAddress` is
+    shown as this account.
+  - `tokenAmount`:
+    - Token from `tokenPath` or `token`. An address listed in
+      `nativeCurrencyAddress` is shown in BNB.
+    - `threshold`/`message` are honoured.
+    - An unknown token shows the raw integer and the token contract address,
+      with a warning, never a symbol.
+  - `amount`: BNB, with `threshold`/`message`.
+  - `date` with `encoding: timestamp`, shown as UTC.
+  - `duration`: HH:MM:SS.
+  - `unit`: `base` and `decimals`.
+  - `enum`: from `$.metadata.enums`. A value outside the list is refused.
+- **Visibility:** `visible` absent, `always` and `optional` fields are shown.
+  `never` fields are hidden, but their path must still resolve against the
+  decoded call.
+
+Refused, for the whole transaction (never a partial view):
+
+- **Formats:** `calldata` (nested calls), `nftName`, `tokenTicker`, `chainId`,
+  `interoperableAddressName`, and any other format.
+- **Parameters:** unknown parameters, `chainId`/`chainIdPath` on
+  `tokenAmount`, `date` with `blockheight`, and `unit` with an SI `prefix`.
+- **Paths:** slices (`[a:b]`, `[-20:]`), iteration (`[]`), `$.`/`@.chainId`
+  roots, and paths that don't fit the signature.
+- **Field and group shapes:**
+  - A `tokenAmount` without a token address.
+  - `addressName` on a non-address.
+  - A shown field without a label or format.
+  - Constant `value` fields, `separator`, `encryption`, and rule-object
+    `visible`.
+  - Groups with a label or `iteration`.
+- **Signature types:** `int`, `string`, `fixed` and any type outside
+  address/bool/uintN/bytesN/bytes, tuples and arrays.
+- **Descriptors:** duplicate selectors in one descriptor, and a deployment
+  bound by two descriptors.
+- **Calldata:** anything that is not the canonical encoding, including
+  trailing bytes. 1inch API swaps carry a 4-byte tracking suffix after the
+  arguments, so they are refused.
+
+Not covered: the registry has no chain 56 deployment for WETH/WBNB
+wrap/unwrap, CoW Protocol, the Uniswap routers or PancakeSwap. The OKX DEX
+router descriptors were left out because every function in them reads
+addresses through byte slices. EIP-712 descriptors (e.g. `permit`) are not
+used, because typed data is not supported yet.
+
+## Tokens
+
+`display::token_info` is the only source of symbols and decimals. Every entry
+in `BSC_TOKENS` names its source:
+
+- BSC-USD (USDT), USDC, WBNB, BTCB and ETH.
+- Ondo Global Markets: USDon, AAPLon, ALBon, AMDon, COINon, ENLVon, GOOGLon,
+  MSFTon, NVDAon, QQQon, SLVon, SPYon and TSLAon. Source: Ondo's address page
+  and its linked token CSV.
+- xStocks: AAPLx, NVDAx and TSLAx. Source: the issuer's public API.
+
+Symbol and decimals were read from each contract on chain 56. Binance bStocks
+are not listed, because no issuer source for their addresses was found.
 
 ## Secrets
 
@@ -121,3 +226,11 @@ phrase returned) are JVM strings and cannot be wiped by Rust.
 (ethereumjs + Keystone's JS UR registry) and signatures from Python
 eth_account. `tests/xcheck/run.sh` regenerates them and checks Bigner's
 output with the JS libraries.
+
+`tests/erc7730.rs` renders `tests/erc7730_vectors.txt`. Its calldata comes from
+two sources outside this crate's encoder. Some are real transactions from the
+registry's own test files: Ondo's BSC mints, redeems and limit orders, plus
+1inch, KyberSwap, Velora and Permit2 calls replayed at the BSC address. The
+rest were encoded with Foundry's `cast calldata`. It also covers the
+refusals: wrong chain, wrong contract, unknown selector, unsupported format
+or path, a malformed tuple, and trailing calldata.

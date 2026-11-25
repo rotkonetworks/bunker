@@ -1,0 +1,66 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "Uniswap Permit2",
+    "contract": {
+      "deployments": [
+        {
+          "chainId": 56,
+          "address": "0x000000000022d473030f116ddee9f6b43ac78ba3"
+        }
+      ]
+    }
+  },
+  "metadata": {
+    "owner": "Uniswap",
+    "contractName": "Permit2",
+    "info": {
+      "url": "https://uniswap.org"
+    }
+  },
+  "display": {
+    "formats": {
+      "approve(address token, address spender, uint160 amount, uint48 expiration)": {
+        "intent": "Approve through Permit2",
+        "fields": [
+          {
+            "path": "spender",
+            "label": "Spender",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "contract",
+                "eoa"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            },
+            "visible": "always"
+          },
+          {
+            "path": "amount",
+            "label": "Amount",
+            "format": "tokenAmount",
+            "params": {
+              "tokenPath": "token",
+              "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+              "message": "Unlimited"
+            },
+            "visible": "always"
+          },
+          {
+            "path": "expiration",
+            "label": "Until",
+            "format": "date",
+            "params": {
+              "encoding": "timestamp"
+            },
+            "visible": "always"
+          }
+        ]
+      }
+    }
+  }
+}

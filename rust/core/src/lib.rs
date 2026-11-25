@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 pub mod abi;
 pub mod cbor;
 pub mod display;
+pub mod erc7730;
 pub mod error;
 pub mod keys;
 pub mod request;

@@ -25,6 +25,8 @@ sha3 = { version = "0.10", default-features = false }
 ur = "0.4.1"
 getrandom = { version = "0.2", features = ["std"] }
 zeroize = "1.8"
+# ERC-7730 descriptors (vendored JSON, parsed once).
+serde_json = "1"
 
 [dev-dependencies]
 hex = "0.4"

@@ -3,8 +3,8 @@
 //! The review is generic: a title plus labelled fields. Calldata goes through
 //! a list of handlers: the first one that recognises (chain, contract,
 //! selector) renders the fields; if none does, the transaction is refused.
-//! The built-in ERC-20 handler is the first; descriptor-driven handlers (such
-//! as ERC-7730) can be appended to [`HANDLERS`] without changing callers.
+//! The built-in ERC-20 handler is the first; the ERC-7730 descriptor handler
+//! ([`crate::erc7730`]) comes next.
 
 use crate::abi::{self, AbiType, AbiValue};
 use crate::error::{BignerError, Result};
@@ -48,6 +48,8 @@ pub struct CallDisplay {
 /// A contract call as seen by display handlers.
 pub struct Call<'a> {
     pub chain_id: u64,
+    /// The signing account (ERC-7730 `@.from`).
+    pub from: [u8; 20],
     pub to: [u8; 20],
     pub value: U256,
     /// Full calldata, selector included (at least 4 bytes).
@@ -72,7 +74,7 @@ pub trait CallHandler: Sync {
 }
 
 /// Handlers in priority order.
-pub static HANDLERS: &[&dyn CallHandler] = &[&Erc20Handler];
+pub static HANDLERS: &[&dyn CallHandler] = &[&Erc20Handler, &crate::erc7730::Erc7730Handler];
 
 pub fn describe_call(call: &Call) -> Result<CallDisplay> {
     if call.data.len() < 4 {
@@ -100,18 +102,44 @@ pub struct TokenInfo {
     pub decimals: u8,
 }
 
-/// BEP-20 tokens on BSC mainnet (chain 56). Addresses and decimals agree in
-/// Keystone firmware's token table (src/ui/gui_chain/multi/web3/gui_eth.c)
-/// and PancakeSwap's extended token list (tokens.pancakeswap.finance).
+/// BEP-20 tokens on BSC mainnet (chain 56). The first five: addresses and
+/// decimals agree in Keystone firmware's token table
+/// (src/ui/gui_chain/multi/web3/gui_eth.c) and PancakeSwap's extended token
+/// list (tokens.pancakeswap.finance). The rest carry their source inline.
 const BSC_TOKENS: &[([u8; 20], TokenInfo)] = &[
     (hex20("55d398326f99059ff775485246999027b3197955"), TokenInfo { symbol: "USDT", decimals: 18 }),
     (hex20("8ac76a51cc950d9822d68b83fe1ad97b32cd580d"), TokenInfo { symbol: "USDC", decimals: 18 }),
     (hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"), TokenInfo { symbol: "WBNB", decimals: 18 }),
     (hex20("7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c"), TokenInfo { symbol: "BTCB", decimals: 18 }),
     (hex20("2170ed0880ac9a755fd29b2688956bd959f933f8"), TokenInfo { symbol: "ETH", decimals: 18 }),
+    // Ondo Global Markets (Ondo Stocks) and USDon on BSC. Addresses: the BSC
+    // section of https://docs.ondo.finance/addresses (USDon directly; the
+    // stock tokens via its linked "Ondo GM Tokens" CSV, column "BSC Deployed
+    // Address"), fetched 2026-11-25. Symbol and decimals: symbol() and
+    // decimals() read from each contract on chain 56 the same day.
+    (hex20("1f8955e640cbd9abc3c3bb408c9e2e1f5f20dfe6"), TokenInfo { symbol: "USDon", decimals: 18 }),
+    (hex20("390a684ef9cade28a7ad0dfa61ab1eb3842618c4"), TokenInfo { symbol: "AAPLon", decimals: 18 }),
+    (hex20("0b790abd6594918de1022233b7cc79badb84d92a"), TokenInfo { symbol: "ALBon", decimals: 18 }),
+    (hex20("9f16e46c73b43bdb70861247d537bee4ea18f639"), TokenInfo { symbol: "AMDon", decimals: 18 }),
+    (hex20("f8589b526fdd65f7f301c605a6e04f0f1b4b3620"), TokenInfo { symbol: "COINon", decimals: 18 }),
+    (hex20("5a9d924fc336a5ec8cf3b1909aa660533b50b015"), TokenInfo { symbol: "ENLVon", decimals: 18 }),
+    (hex20("091fc7778e6932d4009b087b191d1ee3bac5729a"), TokenInfo { symbol: "GOOGLon", decimals: 18 }),
+    (hex20("6bfe75d1ad432050ea973c3a3dcd88f02e2444c3"), TokenInfo { symbol: "MSFTon", decimals: 18 }),
+    (hex20("a9ee28c80f960b889dfbd1902055218cba016f75"), TokenInfo { symbol: "NVDAon", decimals: 18 }),
+    (hex20("0cde6936d305d5b34667fc46425e852efd73559a"), TokenInfo { symbol: "QQQon", decimals: 18 }),
+    (hex20("8b872732b07be325a8803cdb480d9d20b6f8d11b"), TokenInfo { symbol: "SLVon", decimals: 18 }),
+    (hex20("6a708ead771238919d85930b5a0f10454e1c331a"), TokenInfo { symbol: "SPYon", decimals: 18 }),
+    (hex20("2494b603319d4d9f9715c9f4496d9e0364b59d93"), TokenInfo { symbol: "TSLAon", decimals: 18 }),
+    // xStocks (Backed) on BSC. Addresses: the issuer's public API,
+    // https://api.xstocks.fi/api/v2/public/assets/<symbol>, deployment entry
+    // with "network":"BinanceSmartChain","chainId":56, fetched 2026-11-25.
+    // Symbol and decimals: symbol() and decimals() on chain 56 the same day.
+    (hex20("9d275685dc284c8eb1c79f6aba7a63dc75ec890a"), TokenInfo { symbol: "AAPLx", decimals: 18 }),
+    (hex20("c845b2894dbddd03858fd2d643b4ef725fe0849d"), TokenInfo { symbol: "NVDAx", decimals: 18 }),
+    (hex20("8ad3c73f833d3f9a523ab01476625f269aeb7cf0"), TokenInfo { symbol: "TSLAx", decimals: 18 }),
 ];
 
-const fn hex20(s: &str) -> [u8; 20] {
+pub(crate) const fn hex20(s: &str) -> [u8; 20] {
     const fn nib(c: u8) -> u8 {
         match c {
             b'0'..=b'9' => c - b'0',
@@ -222,25 +250,25 @@ mod tests {
     fn transfer_known_token() {
         let usdt = hex20("55d398326f99059ff775485246999027b3197955");
         let data = call_data(TRANSFER, [0x11; 20], U256::from_u64(2_500_000_000_000_000_000));
-        let d = describe_call(&Call { chain_id: 56, to: usdt, value: U256::ZERO, data: &data }).unwrap();
+        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: usdt, value: U256::ZERO, data: &data }).unwrap();
         assert_eq!(d.title, "Send token");
         assert_eq!(d.fields[2].value, "2.5 USDT");
         assert!(d.fields[0].value.starts_with("USDT 0x55d398326f99059fF775485246999027B3197955"));
         // Same contract on testnet is unknown.
-        let d = describe_call(&Call { chain_id: 97, to: usdt, value: U256::ZERO, data: &data }).unwrap();
+        let d = describe_call(&Call { chain_id: 97, from: [0; 20], to: usdt, value: U256::ZERO, data: &data }).unwrap();
         assert_eq!(d.fields[2].value, "2500000000000000000 (raw units of an unknown token)");
     }
 
     #[test]
     fn approve_unlimited() {
         let data = call_data(APPROVE, [0x22; 20], U256::MAX);
-        let d = describe_call(&Call { chain_id: 56, to: [0x33; 20], value: U256::ZERO, data: &data }).unwrap();
+        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x33; 20], value: U256::ZERO, data: &data }).unwrap();
         assert_eq!(d.fields[2].value, "Unlimited");
         assert!(d.warnings[0].starts_with("Unlimited"));
         let mut half = [0u8; 32];
         half[0] = 0x80;
         let data = call_data(APPROVE, [0x22; 20], U256::from_be_slice(&half).unwrap());
-        let d = describe_call(&Call { chain_id: 56, to: [0x33; 20], value: U256::ZERO, data: &data }).unwrap();
+        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x33; 20], value: U256::ZERO, data: &data }).unwrap();
         assert_eq!(d.fields[2].value, "Unlimited");
     }
 
@@ -248,12 +276,22 @@ mod tests {
     fn strict_erc20() {
         let mut data = call_data(TRANSFER, [0x11; 20], U256::from_u64(1));
         data.push(0);
-        assert!(describe_call(&Call { chain_id: 56, to: [1; 20], value: U256::ZERO, data: &data }).is_err());
+        assert!(describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data }).is_err());
         let mut data = call_data(TRANSFER, [0x11; 20], U256::from_u64(1));
         data[4] = 1; // high address byte
-        assert!(describe_call(&Call { chain_id: 56, to: [1; 20], value: U256::ZERO, data: &data }).is_err());
+        assert!(describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data }).is_err());
         let data = [0xde, 0xad, 0xbe, 0xef, 0];
-        let e = describe_call(&Call { chain_id: 56, to: [1; 20], value: U256::ZERO, data: &data }).unwrap_err();
+        let e = describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data }).unwrap_err();
         assert!(matches!(e, BignerError::CannotDisplay { .. }));
+    }
+
+    #[test]
+    fn token_table_has_no_duplicates() {
+        for (i, (a, t)) in BSC_TOKENS.iter().enumerate() {
+            assert!(BSC_TOKENS[i + 1..].iter().all(|(b, u)| b != a && u.symbol != t.symbol), "{}", t.symbol);
+        }
+        let msft = hex20("6bfe75d1ad432050ea973c3a3dcd88f02e2444c3");
+        assert_eq!(token_info(56, &msft), Some(TokenInfo { symbol: "MSFTon", decimals: 18 }));
+        assert_eq!(token_info(97, &msft), None);
     }
 }

@@ -7,6 +7,34 @@ Third-party code ported into this repository is listed below with its
 original copyright and license.
 
 ------------------------------------------------------------------------------
+ERC-7730 clear-signing registry
+(https://github.com/ethereum/clear-signing-erc7730-registry), CC0-1.0
+
+Vendored data, from commit 7010e0b2ffb31d5f1b1f718e1bb61ccc4fdda1a5:
+
+- rust/core/erc7730/descriptors/*.json: copies of these calldata
+  descriptors under registry/:
+  - ondo-finance/calldata-GMTokenLimitOrder.json
+  - ondo-finance/calldata-GMTokenManager.json
+  - 1inch/calldata-AggregationRouterV4.json
+  - 1inch/calldata-AggregationRouterV5.json
+  - 1inch/calldata-AggregationRouterV6.json
+  - kyberswap/calldata-MetaAggregationRouterV2.json
+  - paraswap/calldata-AugustusSwapper-v5.json
+  - paraswap/calldata-AugustusSwapper-v6.2.json
+  - uniswap/calldata-Permit2.json
+  - 1inch/common-AggregationRouterV4.json and
+    1inch/common-AggregationRouterV6.json (their includes)
+  context.contract.deployments is cut down to chain 56, "includes" names
+  the flattened local file, and the JSON is re-indented; nothing else is
+  changed. rust/core/erc7730/update.sh regenerates them.
+- rust/core/tests/erc7730_vectors.txt (registry_* lines): calldata taken from
+  the rawTx fields of registry/*/testsv2/*.tests.json.
+
+The ERC-7730 interpreter (rust/core/src/erc7730.rs) is written from the
+specification text (specs/erc-7730.md in the registry). No code is copied.
+
+------------------------------------------------------------------------------
 Keystone 3 firmware (https://github.com/KeystoneHQ/keystone3-firmware), MIT
 
 Used in rust/core:
