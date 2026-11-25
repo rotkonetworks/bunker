@@ -266,3 +266,13 @@ fn refuses_trailing_calldata() {
     // A real 1inch API swap carries a 4-byte tracking suffix: refused too.
     assert!(refused("registry_1inch_v6_swap_with_suffix").contains("canonical"));
 }
+
+#[test]
+fn paraswap_megaswap_deep_nesting() {
+    // megaSwap nests tuples and arrays nine levels deep; the token out is
+    // data.path.[0].path.[-1].to.
+    let d = show("cast_paraswap5_megaswap_usdt_to_tslax");
+    assert_eq!(d.fields[2].value, "2000 USDT");
+    assert_eq!(d.fields[3].value, "7 TSLAx");
+    assert_eq!(d.fields[4].value, "0x4444444444444444444444444444444444444444");
+}

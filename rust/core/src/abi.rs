@@ -43,7 +43,9 @@ pub enum AbiValue {
     FixedArray(Vec<AbiValue>),
 }
 
-const MAX_DEPTH: usize = 8;
+/// Deepest nesting of tuples and arrays accepted. The read budget bounds the
+/// work; this bounds the recursion.
+pub const MAX_DEPTH: usize = 12;
 
 fn err(m: &str) -> BignerError {
     BignerError::cannot_display(format!("Contract call arguments are not in the expected form: {m}."))
@@ -56,6 +58,15 @@ impl AbiType {
             AbiType::Tuple(ts) => ts.iter().any(|t| t.is_dynamic()),
             AbiType::FixedArray(t, _) => t.is_dynamic(),
             _ => false,
+        }
+    }
+
+    /// Levels of tuple/array nesting (0 for an elementary type).
+    pub fn nesting(&self) -> usize {
+        match self {
+            AbiType::Tuple(ts) => 1 + ts.iter().map(AbiType::nesting).max().unwrap_or(0),
+            AbiType::Array(t) | AbiType::FixedArray(t, _) => 1 + t.nesting(),
+            _ => 0,
         }
     }
 
@@ -371,5 +382,21 @@ mod tests {
         d.extend(vec![0u8; 2048]);
         let t = [AbiType::Array(Box::new(AbiType::Bytes))];
         assert!(decode(&t, &d).unwrap_err().message().contains("canonical"));
+    }
+
+    #[test]
+    fn nesting_limit() {
+        let mut t = AbiType::Uint(256);
+        let mut v = AbiValue::Uint(U256::from_u64(1));
+        for _ in 0..MAX_DEPTH {
+            t = AbiType::Array(Box::new(t));
+            v = AbiValue::Array(vec![v]);
+        }
+        assert_eq!(t.nesting(), MAX_DEPTH);
+        let enc = encode(std::slice::from_ref(&v));
+        assert_eq!(decode(std::slice::from_ref(&t), &enc).unwrap(), vec![v.clone()]);
+        let t = AbiType::Array(Box::new(t));
+        let enc = encode(&[AbiValue::Array(vec![v])]);
+        assert!(decode(&[t], &enc).unwrap_err().message().contains("too deep"));
     }
 }

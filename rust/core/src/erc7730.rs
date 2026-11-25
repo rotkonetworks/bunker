@@ -318,7 +318,7 @@ impl SigParser<'_> {
         (self.i > start).then(|| String::from_utf8_lossy(&self.s[start..self.i]).into_owned())
     }
     fn params(&mut self, depth: usize) -> std::result::Result<Vec<Param>, String> {
-        if depth > 8 {
+        if depth > abi::MAX_DEPTH {
             return Err("tuples nested too deep".into());
         }
         self.eat(b'(')?;
@@ -781,6 +781,9 @@ fn compile_field(d: &Descriptor, f: &Function, field: &Value, prefix: Option<&st
 /// supports. `Ok` means calls to it can be shown (if the calldata decodes).
 fn compile(d: &Descriptor, f: &Function) -> std::result::Result<(Vec<AbiType>, Vec<FieldPlan>), String> {
     let types = f.params.iter().map(|p| p.ty.abi()).collect::<std::result::Result<Vec<_>, _>>()?;
+    if types.iter().any(|t| t.nesting() > abi::MAX_DEPTH) {
+        return Err("parameters are nested deeper than Bigner decodes".into());
+    }
     let spec = d
         .root
         .pointer("/display/formats")
