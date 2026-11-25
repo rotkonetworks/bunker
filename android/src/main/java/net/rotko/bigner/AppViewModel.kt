@@ -28,7 +28,8 @@ enum class SeedState { None, Ready, Invalidated }
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val vault = SeedVault(app)
-    private val cacheFile = AtomicFile(File(app.noBackupFilesDir, "public.v1.txt"))
+    private val cacheFile = AtomicFile(File(app.noBackupFilesDir, CACHE_FILE))
+    private val cacheMac = CacheMac()
     private val prefs = app.getSharedPreferences("bigner", Context.MODE_PRIVATE)
 
     var screen by mutableStateOf(Screen.Home)
@@ -54,6 +55,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Signing flow.
     private var scannedCbor: ByteArray? = null
     private var reviewTestnet = false
+    /** The account xpub the review was built from; signing must use the same one. */
+    private var reviewXpub: String? = null
     var review by mutableStateOf<TxReview?>(null)
         private set
     /** The core's refusal of the scanned request; no Approve button when set. */
@@ -232,7 +235,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runBusy {
             try {
                 val r = withContext(Dispatchers.Default) { uniffi.bigner_core.reviewSignRequestPublic(xpub, cbor, net) }
-                if (stillReviewing(cbor)) review = r
+                if (stillReviewing(cbor)) {
+                    reviewXpub = xpub
+                    review = r
+                }
             } catch (e: BignerException) {
                 if (stillReviewing(cbor)) reviewRefusal = e.message ?: "Bigner refused this request."
             }
@@ -242,10 +248,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun approve(auth: Authenticator) {
         val cbor = scannedCbor ?: return
         if (review == null) return
+        // The core refuses unless this is the seed's own account key, so a
+        // tampered cache cannot show one account and sign with another.
+        val xpub = reviewXpub ?: return
         val net = reviewTestnet
         runBusy {
             val encoder = withPhrase(auth, "Approve and sign", "Sign the transaction you just reviewed") { phrase ->
-                withContext(Dispatchers.Default) { uniffi.bigner_core.signRequest(phrase, cbor, net, MAX_FRAGMENT_LEN) }
+                withContext(Dispatchers.Default) { uniffi.bigner_core.signRequest(phrase, xpub, cbor, net, MAX_FRAGMENT_LEN) }
             }
             // Rejected or backed out while the prompt or signing ran: drop it.
             if (!stillReviewing(cbor)) {
@@ -266,6 +275,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearSigning() {
         scannedCbor = null
+        reviewXpub = null
         review = null
         reviewRefusal = null
         signature?.close()
@@ -277,6 +287,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun wipe() {
         vault.wipe()
         cacheFile.delete()
+        cacheMac.delete()
         account = null
         seedState = SeedState.None
         clearSigning()
@@ -320,13 +331,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return PublicAccount(fingerprint, addresses, parts, xpub)
     }
 
-    private fun loadCache(): PublicAccount? =
-        runCatching { cacheFile.readFully().toString(Charsets.UTF_8) }.getOrNull()?.let(PublicAccount::decode)
+    /**
+     * The cached public data, or null when it is missing, malformed or fails
+     * its MAC (also when the MAC key is gone). Null sends the user through the
+     * Unlock that rebuilds it.
+     */
+    private fun loadCache(): PublicAccount? {
+        // Caches before v3 had no MAC and lived in this file.
+        File(getApplication<Application>().noBackupFilesDir, LEGACY_CACHE_FILE).delete()
+        val mac = cacheMac.existing() ?: return null
+        val bytes = runCatching { cacheFile.readFully() }.getOrNull() ?: return null
+        return runCatching { PublicAccount.open(bytes, mac) }.getOrNull()
+    }
 
     private fun saveCache(public: PublicAccount) {
+        val sealed = PublicAccount.seal(public, cacheMac.forWriting())
         val out = cacheFile.startWrite()
         try {
-            out.write(PublicAccount.encode(public).toByteArray(Charsets.UTF_8))
+            out.write(sealed)
             cacheFile.finishWrite(out)
         } catch (e: Exception) {
             cacheFile.failWrite(out)
@@ -374,5 +396,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val MAX_FRAGMENT_LEN = 200u
         private const val PREF_TESTNET = "testnet"
+        private const val CACHE_FILE = "public.txt"
+        private const val LEGACY_CACHE_FILE = "public.v1.txt"
     }
 }

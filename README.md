@@ -39,6 +39,11 @@ check the review screen, approve, and scan the signature back.
 - Addresses, the pairing code and the account xpub are cached as public
   data, so viewing them and reviewing a transaction need no unlock. Only
   Approve asks, once, to decrypt the phrase and sign.
+- The cache carries an HMAC-SHA256 under a second Keystore key (no user
+  authentication, created when the cache is written). A cache that fails the
+  MAC is ignored and rebuilt by an unlock. Signing also checks that the
+  account xpub the review used belongs to the phrase, so an altered cache
+  cannot show one account and sign for another.
 
 ## Layout
 

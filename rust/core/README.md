@@ -19,9 +19,11 @@ The `uniffi-bindgen` binary is behind the `cli` feature (host only):
 3. Signing: feed every camera string to a `UrDecoder` until `complete`, then
    `review_sign_request_public(xpub, result.cbor, testnet)` (or
    `review_sign_request(phrase, ...)`) and show the `TxReview`. On approval
-   unlock the phrase and call `sign_request(phrase, result.cbor, testnet, 200)`
-   with the same bytes. Then loop the returned encoder's `next_part()`. The
-   phrase is needed only here, so there is one unlock per signature.
+   unlock the phrase and call
+   `sign_request(phrase, xpub, result.cbor, testnet, 200)` with the same
+   `xpub` string and the same bytes the review used. Then loop the returned
+   encoder's `next_part()`. The phrase is needed only here, so there is one
+   unlock per signature.
 
 `xpub` is `account_xpub(phrase)`, computed once when the phrase is stored and
 kept by the app. It is public data: the m/44'/60'/0' extended public key and
@@ -46,9 +48,14 @@ the same `TxReview`:
 - every display rule.
 
 With the phrase, the account key is derived from the seed first.
-`sign_request` still takes the phrase and redoes everything from the bytes.
-It runs the same public check, then derives the signing key and requires its
-address to equal the one the public check derived. `tests/vectors.rs` checks
+`sign_request` takes the phrase and the account xpub the review used, and
+redoes everything from the bytes. It first requires
+`AccountPub::from_seed(seed)` to equal the parsed xpub exactly (public key,
+chain code, depth, parent fingerprint, child number and master fingerprint),
+so a tampered cached xpub, which would change the review's "From" line,
+also stops the signature (`WrongAccount`). It then runs the same public check,
+derives the signing key and requires its address to equal the one the public
+check derived. `tests/vectors.rs` checks
 that both review functions agree, results and errors alike, on every vector,
 every truncation and every single-bit mutation.
 
@@ -64,8 +71,8 @@ fun exportAccount(mnemonic: String, maxFragmentLen: UInt): UrEncoder          //
 fun accountXpub(mnemonic: String): String                        // "[fp/44'/60'/0']xpub...", public
 fun reviewSignRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean): TxReview
 fun reviewSignRequestPublic(accountXpub: String, requestCbor: ByteArray, testnet: Boolean): TxReview
-fun signRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean,
-                maxFragmentLen: UInt): UrEncoder                 // ur:eth-signature
+fun signRequest(mnemonic: String, accountXpub: String, requestCbor: ByteArray,
+                testnet: Boolean, maxFragmentLen: UInt): UrEncoder  // ur:eth-signature
 ```
 
 Every function that can fail throws a subclass of `BignerException` (Rust
@@ -77,7 +84,7 @@ Every function that can fail throws a subclass of `BignerException` (Rust
 | `InvalidQr` | not a UR, wrong UR type, corrupt or mismatched frame |
 | `NotSupported` | typed data (EIP-712) or personal message: not supported yet |
 | `WrongChain` | request or transaction chain id isn't 56 (or 97 when `testnet`) |
-| `WrongAccount` | other path, other wallet fingerprint, or address mismatch |
+| `WrongAccount` | other path, other wallet fingerprint, address mismatch, or (signing) an account xpub that is not this seed's |
 | `CannotDisplay` | contract call/creation, access list or other content Bigner can't show |
 | `Malformed` | bad CBOR/RLP, trailing bytes, oversize, data-type mismatch, malformed account xpub |
 | `Internal` | randomness or derivation failure |

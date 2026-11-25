@@ -107,23 +107,37 @@ fn review_with_account(account: &keys::AccountPub, request_cbor: &[u8], testnet:
 }
 
 /// Sign the same request bytes that were reviewed. Every check and the review
-/// are redone from the bytes; nothing is cached. Returns the
-/// `ur:eth-signature` to show to the hot wallet.
+/// are redone from the bytes; nothing is cached. `account_xpub` is the account
+/// key the review used ([`review_sign_request_public`]): signing is refused
+/// unless it is exactly this seed's account key (public key, chain code,
+/// depth, parent fingerprint, child number and master fingerprint), so a
+/// tampered cached key can never change what the review showed (the "From"
+/// line) without also stopping the signature. Returns the `ur:eth-signature`
+/// to show to the hot wallet.
 #[uniffi::export]
 pub fn sign_request(
     mnemonic: String,
+    account_xpub: String,
     request_cbor: Vec<u8>,
     testnet: bool,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
     let mnemonic = Zeroizing::new(mnemonic);
-    let cbor = sign_request_cbor(&mnemonic, &request_cbor, testnet)?;
+    let cbor = sign_request_cbor(&mnemonic, &account_xpub, &request_cbor, testnet)?;
     Ok(Arc::new(UrEncoder::new(&cbor, request::UR_SIGNATURE, max_fragment_len)?))
 }
 
 /// Rust-side helper: the CBOR body of the `eth-signature` UR.
-pub fn sign_request_cbor(mnemonic: &str, request_cbor: &[u8], testnet: bool) -> Result<Vec<u8>> {
+pub fn sign_request_cbor(mnemonic: &str, account_xpub: &str, request_cbor: &[u8], testnet: bool) -> Result<Vec<u8>> {
+    let reviewed = keys::AccountPub::parse(account_xpub)?;
     let seed = keys::seed_from_phrase(mnemonic)?;
+    if keys::AccountPub::from_seed(&seed)? != reviewed {
+        return Err(BignerError::wrong_account(
+            "The account key the review used does not belong to this recovery phrase, so the review may have \
+             shown the wrong account. Nothing was signed. Unlock the account on the home screen to rebuild it, \
+             then scan again.",
+        ));
+    }
     let checked = request::check(request_cbor, &seed, testnet)?;
     request::build_review(&checked)?;
     let sig = request::sign_tx(&checked)?;

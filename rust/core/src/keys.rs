@@ -297,4 +297,28 @@ mod tests {
             assert!(AccountPub::parse(b).is_err(), "{b}");
         }
     }
+
+    /// Equality, which `sign_request` relies on, covers the key, the chain
+    /// code and the master fingerprint separately.
+    #[test]
+    fn account_pub_equality_is_exact() {
+        let seed = seed_from_phrase(ABANDON).unwrap();
+        let acct = AccountPub::from_seed(&seed).unwrap();
+        let other_fp = AccountPub { master_fingerprint: acct.master_fingerprint ^ 1, ..acct.clone() };
+        assert_ne!(acct, other_fp);
+        let mut attrs = acct.xpub.attrs().clone();
+        attrs.chain_code[0] ^= 1;
+        let other_cc = AccountPub { xpub: XPub::new(*acct.xpub.public_key(), attrs), ..acct.clone() };
+        assert_ne!(acct, other_cc);
+        let other_seed = seed_from_phrase("legal winner thank year wave sausage worth useful legal winner thank yellow").unwrap();
+        let other_key = AccountPub {
+            xpub: XPub::new(*AccountPub::from_seed(&other_seed).unwrap().xpub.public_key(), acct.xpub.attrs().clone()),
+            ..acct.clone()
+        };
+        assert_ne!(acct, other_key);
+        // All three still parse: only the comparison catches them.
+        for a in [&other_fp, &other_cc, &other_key] {
+            assert_eq!(&AccountPub::parse(&a.encode()).unwrap(), a);
+        }
+    }
 }

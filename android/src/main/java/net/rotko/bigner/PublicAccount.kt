@@ -20,8 +20,13 @@ data class PublicAccount(
 ) {
     companion object {
         const val ADDRESS_COUNT = 5
-        /** v2 added the account xpub; a v1 cache is refused and rebuilt by an unlock. */
-        private const val HEADER = "bigner-public-v2"
+        /**
+         * v2 added the account xpub, v3 the MAC line ([seal]). Older caches
+         * are refused and rebuilt by an unlock.
+         */
+        private const val HEADER = "bigner-public-v3"
+        private const val MAC_PREFIX = "mac="
+        private val MAC_LINE = Regex("^mac=[0-9a-f]{64}$")
         private val FINGERPRINT = Regex("^[0-9a-f]{8}$")
         private val ADDRESS = Regex("^0x[0-9a-fA-F]{40}$")
         private val UR_PART = Regex("^ur:crypto-hdkey/[0-9a-z/-]+$")
@@ -36,6 +41,32 @@ data class PublicAccount(
             account.addresses.forEach { append("addr=").append(it).append('\n') }
             account.exportParts.forEach { append("part=").append(it).append('\n') }
         }
+
+        /**
+         * The cache file: [encode]d text, then `mac=<hex HMAC-SHA256 of that text>`.
+         * [mac] is the keyed HMAC (a Keystore key on the device).
+         */
+        fun seal(account: PublicAccount, mac: (ByteArray) -> ByteArray): ByteArray {
+            val body = encode(account).toByteArray(Charsets.UTF_8)
+            return body + "$MAC_PREFIX${hex(mac(body))}\n".toByteArray(Charsets.UTF_8)
+        }
+
+        /** Inverse of [seal]; null on a missing or wrong MAC or a malformed body. */
+        fun open(file: ByteArray, mac: (ByteArray) -> ByteArray): PublicAccount? {
+            val text = runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(file)).toString() }.getOrNull()
+                ?: return null
+            if (!text.endsWith('\n')) return null
+            val cut = text.lastIndexOf('\n', text.length - 2) + 1
+            val macLine = text.substring(cut, text.length - 1)
+            if (!MAC_LINE.matches(macLine)) return null
+            val body = text.substring(0, cut).toByteArray(Charsets.UTF_8)
+            val want = hex(mac(body)).toByteArray(Charsets.US_ASCII)
+            val got = macLine.removePrefix(MAC_PREFIX).toByteArray(Charsets.US_ASCII)
+            if (!java.security.MessageDigest.isEqual(want, got)) return null
+            return decode(String(body, Charsets.UTF_8))
+        }
+
+        private fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
         /** Null for anything malformed; the caller re-derives after an unlock. */
         fun decode(text: String): PublicAccount? {

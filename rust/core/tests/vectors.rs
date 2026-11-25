@@ -94,7 +94,7 @@ fn review_both_internal(seed: &[u8; 64], acct: &keys::AccountPub, req: &[u8], te
 }
 
 fn signature_of(case: &Case) -> Vec<u8> {
-    let out = bigner_core::sign_request_cbor(MN, &unhex(case.cbor), case.testnet).unwrap();
+    let out = bigner_core::sign_request_cbor(MN, XPUB, &unhex(case.cbor), case.testnet).unwrap();
     // eth-signature: {1: 37(uuid), 2: bytes(65), 3: "Bigner"}
     let v = bigner_core::cbor::decode(&out).unwrap();
     let m = v.map_with_keys(&[1, 2, 3]).unwrap();
@@ -288,7 +288,7 @@ fn refuses_unknown_calldata_and_creation() {
     assert!(matches!(e, BignerError::CannotDisplay { .. }), "{e:?}");
     assert!(e.message().contains("contract call Bigner cannot show"));
     // Signing refuses too.
-    assert!(bigner_core::sign_request_cbor(MN, &req, false).is_err());
+    assert!(bigner_core::sign_request_cbor(MN, XPUB, &req, false).is_err());
 
     let tx = legacy_tx(&[], &[0x60, 0x80]);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
@@ -388,6 +388,33 @@ fn account_xpub_is_stable_and_public_review_matches() {
     assert!(matches!(e, BignerError::Malformed { .. }));
 }
 
+/// Reviewer PoCs `xpub` and `xpub2`: a cached account key from another wallet,
+/// or another wallet's key behind this wallet's fingerprint, changed the
+/// review's "From" line while signing still used this seed. Signing now takes
+/// the key the review used and refuses unless it is this seed's.
+#[test]
+fn signing_refuses_an_account_key_the_seed_does_not_have() {
+    const MN2: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let other = bigner_core::account_xpub(MN2.into()).unwrap();
+    let forged = format!("[73c5da0a/44'/60'/0']{}", &other[other.find(']').unwrap() + 1..]);
+    // Requests without an address (and one with this wallet's fingerprint),
+    // as the reviewer built them: the public review alone cannot tell.
+    let tx = legacy_tx(&[0x55; 20], &[]);
+    for (fp, key) in [(None, &other), (Some(0x73c5da0a), &forged)] {
+        let req = build_request(&tx, 1, 56, STD_PATH, fp, None);
+        let shown = bigner_core::review_sign_request_public(key.clone(), req.clone(), false).unwrap();
+        assert_ne!(shown.from_address, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
+        let e = bigner_core::sign_request_cbor(MN, key, &req, false).unwrap_err();
+        assert!(matches!(e, BignerError::WrongAccount { .. }), "{e:?}");
+        assert!(bigner_core::sign_request(MN.into(), key.clone(), req.clone(), false, 200).is_err());
+        // The genuine key signs the same request.
+        assert!(bigner_core::sign_request_cbor(MN, XPUB, &req, false).is_ok());
+    }
+    // A malformed key is refused before the seed is used.
+    let e = bigner_core::sign_request_cbor(MN, &XPUB.replace("xpub", "tpub"), &unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    assert!(matches!(e, BignerError::Malformed { .. }));
+}
+
 #[test]
 fn hdkey_export_layout() {
     let cbor = request::account_hdkey_cbor(&seed()).unwrap();
@@ -443,7 +470,7 @@ fn dump_for_js() {
     println!("HDKEY {}", enc.next_part().unwrap());
     println!("HDKEY_CBOR {}", hex(&request::account_hdkey_cbor(&seed()).unwrap()));
     for (name, case) in [("legacy56_native", &LEGACY_56_NATIVE), ("eip1559_56_usdt", &EIP1559_56_USDT), ("legacy97_approve", &LEGACY_97_APPROVE)] {
-        let enc = bigner_core::sign_request(MN.into(), unhex(case.cbor), case.testnet, 1000).unwrap();
+        let enc = bigner_core::sign_request(MN.into(), XPUB.into(), unhex(case.cbor), case.testnet, 1000).unwrap();
         println!("SIG {name} {}", enc.next_part().unwrap());
     }
 }
