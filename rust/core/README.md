@@ -10,6 +10,10 @@ The `uniffi-bindgen` binary is behind the `cli` feature (host only):
     cargo run -p bigner_core --features cli --bin uniffi-bindgen -- \
         generate --library target/debug/libbigner_core.so --language kotlin --out-dir <dir>
 
+The `bigner-tokenlist` maintainer tool is behind the `tools` feature (host
+only, see [Signed token list](#signed-token-list)). Neither feature is enabled
+for the Android library.
+
 ## Flow
 
 1. Setup: `generate_mnemonic()` or `validate_mnemonic(typed)`, then store the
@@ -24,6 +28,10 @@ The `uniffi-bindgen` binary is behind the `cli` feature (host only):
    `xpub` string and the same bytes the review used. Then loop the returned
    encoder's `next_part()`. The phrase is needed only here, so there is one
    unlock per signature.
+4. Token list (optional): a scan whose `urType` is `bigner-token-list` goes
+   to `verify_token_list(result.cbor)` and an import screen. The app keeps
+   the bytes and passes them to `review_sign_request_public_with_tokens` and
+   `sign_request_with_tokens` (the same bytes to both).
 
 `xpub` is `account_xpub(phrase)`, computed once when the phrase is stored and
 kept by the app. It is public data: the m/44'/60'/0' extended public key and
@@ -74,7 +82,14 @@ fun reviewSignRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean
 fun reviewSignRequestPublic(accountXpub: String, requestCbor: ByteArray, testnet: Boolean): TxReview
 fun signRequest(mnemonic: String, accountXpub: String, requestCbor: ByteArray,
                 testnet: Boolean, maxFragmentLen: UInt): UrEncoder  // ur:eth-signature
+fun verifyTokenList(tokenList: ByteArray): TokenListInfo         // a scanned ur:bigner-token-list
+fun reviewSignRequestPublicWithTokens(accountXpub: String, requestCbor: ByteArray, testnet: Boolean,
+                                      tokenList: ByteArray?): TxReview
+fun signRequestWithTokens(mnemonic: String, accountXpub: String, requestCbor: ByteArray, testnet: Boolean,
+                          tokenList: ByteArray?, maxFragmentLen: UInt): UrEncoder
 ```
+
+The functions without `WithTokens` are the `WithTokens` ones with no list.
 
 Every function that can fail throws a subclass of `BignerException` (Rust
 `BignerError`, a flat error). `e.message` is the user-facing text:
@@ -89,6 +104,7 @@ Every function that can fail throws a subclass of `BignerException` (Rust
 | `CannotDisplay` | contract call/creation, access list or other content Bigner can't show |
 | `Malformed` | bad CBOR/RLP, trailing bytes, oversize, data-type mismatch, malformed account xpub |
 | `Internal` | randomness or derivation failure |
+| `InvalidTokenList` | token list with a bad signature, format or chain, or a build without a token list key |
 
 ## Objects
 
@@ -104,9 +120,11 @@ class UrEncoder {
 }
 ```
 
-`UrDecoder` accepts only `eth-sign-request` and is case-insensitive. Repeated
+`UrDecoder` accepts only `eth-sign-request` and `bigner-token-list`, and is
+case-insensitive. Repeated
 reads of the same frame are ignored, so it is fine to feed every camera
-result. It caps frames at 4096 chars, 1024 fragments and 96 KiB per message,
+result. It caps frames at 4096 chars, and messages at 1024 fragments and 96 KiB
+(sign requests) or 2048 fragments and 512 KiB (token lists),
 and stops accepting frames after 4x the fragment count plus 64 distinct ones. Frames from a different
 code are refused; call `reset()` to scan again.
 
@@ -121,7 +139,9 @@ reassembled message itself; on a mismatch it throws and starts over.
 
 ```kotlin
 data class DecodeProgress(complete: Boolean, urType: String, framesReceived: UInt, totalParts: UInt)
-data class ScannedUr(urType: String, cbor: ByteArray)
+data class ScannedUr(urType: String, cbor: ByteArray)   // urType: "eth-sign-request" | "bigner-token-list"
+data class TokenListInfo(sequence: ULong, issuedAt: ULong, count: UInt, chainId: ULong,
+                         ignored: List<String>)          // entries that contradict built-in tokens
 data class TxReview(
     title: String,            // "Send BNB", "Send token", "Approve token spending", "Revoke token approval",
                               // or an ERC-7730 descriptor's intent ("Swap", "Mint GM Token", ...)
@@ -170,7 +190,7 @@ Warnings the core adds on its own (all in `warnings`):
 Calldata goes through `display::HANDLERS`. Each handler says whether it knows
 `(chain, to, selector)` and renders a title plus fields. The ERC-20 handler is
 first, the ERC-7730 handler (`erc7730.rs`) second. Token symbols and decimals
-come only from `display::token_info`.
+come only from `display::Tokens`, carried on each `Call`.
 
 ## ERC-7730 clear signing
 
@@ -283,8 +303,9 @@ used, because typed data is not supported yet.
 
 ## Tokens
 
-`display::token_info` is the only source of symbols and decimals. Every entry
-in `BSC_TOKENS` names its source:
+`display::Tokens` is the only source of symbols and decimals: the built-in
+table `BSC_TOKENS` first, then the signed token list, if the app passed one.
+Every entry in `BSC_TOKENS` names its source:
 
 - BSC-USD (USDT), USDC, WBNB, BTCB and ETH.
 - Ondo Global Markets: USDon, AAPLon, ALBon, AMDon, COINon, ENLVon, GOOGLon,
@@ -294,6 +315,112 @@ in `BSC_TOKENS` names its source:
 
 Symbol and decimals were read from each contract on chain 56. Binance bStocks
 are not listed, because no issuer source for their addresses was found.
+
+## Signed token list
+
+Tokens beyond `BSC_TOKENS` come from a list the maintainer signs offline. The
+phone scans it as `ur:bigner-token-list` and verifies it against a public key
+compiled into the app. Without that key nobody can add or relabel a token.
+
+### Format (`tokenlist.rs`)
+
+```text
+envelope = [ body: bstr, signature: bstr .size 64 ]
+body     = { 1: 1            ; format version
+             2: chain id     ; 56, or 97 for testnet
+             3: sequence     ; 1 ..= 2^63 - 1; every new list uses a higher one
+             4: issued at    ; unix seconds, shown only
+             5: [* entry] }  ; sorted by address, strictly ascending
+entry    = [ address: bstr .size 20, symbol: tstr, decimals: uint,
+             name: tstr, issuer: tstr ]
+```
+
+- **Signature:** Ed25519 over `"bigner-token-list-v1" || body`, checked with
+  `ed25519-dalek`'s `verify_strict` before the body is parsed.
+- **Encoding:** canonical CBOR only. Definite lengths, shortest-form
+  integers and lengths, and map keys 1 to 5 in order. Both the envelope and
+  the body must re-encode to the exact input bytes.
+- **Limits:** 5000 entries and 512 KiB.
+- **Symbols:** 1 to 16 characters from `A-Z a-z 0-9 . - _ + $`, with at least
+  one letter. "BNB" in any letter case is refused. No two symbols in a list
+  may be equal, letter case ignored.
+- **Names and issuers:** 1 to 64 printable ASCII characters, single spaces,
+  none at the ends.
+- **Other fields:** decimals at most 36, and no zero address.
+
+The list is refused as a whole if any of these rules fails.
+
+### Use in reviews
+
+The core keeps no list state. `review_sign_request_public_with_tokens` and
+`sign_request_with_tokens` both verify the bytes they are given on every
+call. They share one lookup (`display::Tokens`), so for the same inputs the
+review and the signing path build the same `TxReview`. A unit test checks
+this.
+
+- **Lookup order:** the built-in table first, then the list.
+- **Ignored entries:** a list entry is ignored if its address is in the
+  built-in table with another symbol or decimals, or if it uses a built-in
+  token's symbol (letter case ignored) at another address. A review that
+  touches an ignored entry gets a warning. Amounts are shown by symbol alone,
+  so a second "USDT" would read as the real one. `TokenListInfo.ignored`
+  lists these entries for the import screen, and the tool refuses to build a
+  list that has any.
+- **Labels:** a token from the list is shown as `2.5 FOO (token list #7)`.
+  Its token field reads `FOO 0x... (Foo Corp, issuer Example; token list #7)`.
+- **Chain:** a list for chain 56 is used only with testnet off, and a list for
+  chain 97 only with testnet on. Otherwise it is ignored.
+- **Failures:** a list that fails verification is an `InvalidTokenList` error
+  for both review and signing, never silently dropped.
+
+Rollback protection lives in the app. It stores the highest sequence it has
+accepted for each chain and refuses a lower one. Removing the list keeps
+that number, and only Wipe resets it.
+
+### Setting the key
+
+`TOKEN_LIST_PUBLIC_KEY` in `src/tokenlist.rs` ships as 32 zero bytes. With a
+zero key every list is refused with "Token list signing key not set in this
+build", and the zero key is never handed to the curve code. To enable lists,
+generate a key and replace that one constant with the line `keygen` prints:
+
+```rust
+pub const TOKEN_LIST_PUBLIC_KEY: [u8; 32] = [ /* 32 bytes from keygen */ ];
+```
+
+Tests sign with their own key, passed as a parameter to the internal
+`review_public_with_key` / `sign_with_key`. Neither is exported over the FFI,
+and there is no runtime setter.
+
+### Maintainer tool
+
+```sh
+cd rust
+# Once, on an offline machine. Writes the secret key (mode 0600, never
+# overwrites) and prints the public key and the constant to paste.
+cargo run --features tools --bin bigner-tokenlist -- keygen --out tokenlist.key
+
+# For each release of the list: a JSON array of
+# {"address": "0x...", "symbol": "...", "decimals": 18, "name": "...", "issuer": "..."}.
+cargo run --features tools --bin bigner-tokenlist -- build \
+    --entries tokens.json --sequence 8 --key tokenlist.key --out list.bin
+#   [--chain 97] [--issued-at <unix>] [--frames list.ur.txt] [--fragment 400]
+
+# Check a list against a public key.
+cargo run --features tools --bin bigner-tokenlist -- inspect --pubkey <hex> list.bin
+```
+
+`build` sorts the entries by address and checks mixed-case addresses as
+EIP-55. It refuses entries that the app would refuse or ignore. It then reads
+the signed list back under the matching public key, and writes `list.bin`
+plus `list.bin.ur.txt`: the UR frames, one per line. For a multi-part list
+these are the pure fragments followed by as many fountain frames. Show them as
+an animated QR in a loop, for example by rendering each line with `qrencode`.
+
+Size guide: 700 entries with 40-character names come to about 63 KB. At the
+default 400-byte fragment that is 158 parts (316 frames in the file).
+`tests/tokenlist_tool.rs` (run with `--features tools`) runs keygen, build and
+inspect, then feeds the frames to `UrDecoder`.
 
 ## Dependencies and advisories
 
