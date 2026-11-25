@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors ui/Tokens.kt for the resources that load before Compose. -->
+    <color name="bigner_background">#FF0B0E11</color>
+    <color name="bigner_yellow">#FFF0B90B</color>
+</resources>
