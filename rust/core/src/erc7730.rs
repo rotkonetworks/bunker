@@ -15,8 +15,12 @@
 //! - Formats: raw, addressName, tokenAmount, amount, date (timestamp), duration,
 //!   unit (no SI prefix), enum. calldata, nftName and the rest are refused.
 //! - `visible`: absent, "always" and "optional" fields are shown; "never"
-//!   fields are hidden but their path must still resolve. Rule objects are
-//!   refused.
+//!   fields are not shown as fields but their path must still resolve. Rule
+//!   objects are refused.
+//! - Every argument is on the review: each leaf of the decoded call that no
+//!   shown field covers (by its `path`, or a shown `tokenAmount`'s
+//!   `tokenPath`) is listed in [`CallDisplay::details`] by ABI name with a raw
+//!   value, and leaves named in [`FEE_NAMES`] add a warning when set.
 //! - Descriptor-internal references: `$ref` to `$.display.definitions.*`,
 //!   enum `$ref` to `$.metadata.enums.*`, and `$.metadata.constants.*` inside
 //!   `nativeCurrencyAddress`/`senderAddress`/`token`.

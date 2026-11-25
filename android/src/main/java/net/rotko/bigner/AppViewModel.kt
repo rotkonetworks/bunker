@@ -271,8 +271,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val xpub = reviewXpub ?: return
         val net = reviewTestnet
         runBusy {
-            val encoder = withPhrase(auth, "Approve and sign", "Sign the transaction you just reviewed") { phrase ->
-                withContext(Dispatchers.Default) { uniffi.bigner_core.signRequest(phrase, xpub, cbor, net, MAX_FRAGMENT_LEN) }
+            val encoder = try {
+                withPhrase(auth, "Approve and sign", "Sign the transaction you just reviewed") { phrase ->
+                    withContext(Dispatchers.Default) { uniffi.bigner_core.signRequest(phrase, xpub, cbor, net, MAX_FRAGMENT_LEN) }
+                }
+            } catch (e: BignerException.WrongAccount) {
+                // Only a cached xpub that is not this phrase's gets here: drop
+                // the cache, so the home screen offers the Unlock that rebuilds it.
+                if (account?.accountXpub == xpub) {
+                    cacheFile.delete()
+                    account = null
+                }
+                throw e
             }
             // Rejected or backed out while the prompt or signing ran: drop it.
             if (!stillReviewing(cbor)) {
