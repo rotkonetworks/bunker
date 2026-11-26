@@ -190,3 +190,31 @@ fn crate_made_24_word_set() {
     assert_eq!(w.first_address, bunker_core::derive_address(phrase.into(), 0).unwrap());
     assert_eq!(wallet_info(w.secret).unwrap().words, 24);
 }
+
+/// A share set made by the authors of this test with the real Banana Split
+/// web app (https://bs.parity.io, page version v0.3.0-9-gc8d11ea, saved
+/// locally and run in Chromium with the network emulated offline; its
+/// source was not read). Title "Bunker test split", 2 of 3, secret the
+/// public BIP39 test phrase "legal winner ... yellow", generated passphrase
+/// below. The QR codes were read from a screenshot with zbarimg.
+const REAL_TOOL_SHARES: [&str; 3] = [
+    "{\"v\":1,\"t\":\"Bunker test split\",\"r\":2,\"d\":\"8A0zUCO6u2SHPMQ3DvPstFFf5cYBQLBlnkOLYroYp2tDTRl53m84Yz0stJghUi7WruTnoqU8uhV+hyMCzFm3CXcvMdK7lGTOaiEyxqRwh+JuSF4T8uBGaQXfMViNVxbyJfA==\",\"n\":\"uYLY9GQqBFnWUijHFp1AFExOyZkTdRpO\"}",
+    "{\"v\":1,\"t\":\"Bunker test split\",\"r\":2,\"d\":\"8AoOY+7TL+mt3uDzLbQCqc0CpctuVObq9OGMfWpaMF51j0q7V9KQX6u8ZMPSLJPbHcYx7rvwj1vexNfBwsKzR/LlMfqk5VntUS0PJUf853UBD3VPZ1+KIk/oqpUO8Gh/6Pg==\",\"n\":\"uYLY9GQqBFnWUijHFp1AFExOyZkTdRpO\"}",
+    "{\"v\":1,\"t\":\"Bunker test split\",\"r\":2,\"d\":\"8Ac9M81pkn7WiPm/TAxA+2nlZdzbHBkLO3f1LW6Z+XUquc6MuRRoGhR5FCu33yDNzNE7TpzQ0IxKBL6AoR/LkAi/RYKBAh6MbE1JBRMcRsjAtnje2Zuq++HAdreOaZudv+A==\",\"n\":\"uYLY9GQqBFnWUijHFp1AFExOyZkTdRpO\"}",
+];
+const REAL_TOOL_PASSPHRASE: &str = "certainly-cosponsor-cubicle-clamp";
+
+#[test]
+fn share_set_from_the_real_banana_split_tool() {
+    let phrase = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    for pair in [[0, 1], [1, 2], [2, 0]] {
+        let r = BananaRestore::new();
+        let p = r.add_qr(REAL_TOOL_SHARES[pair[0]].into()).unwrap();
+        assert_eq!((p.title.as_str(), p.need), ("Bunker test split", 2));
+        assert!(r.add_qr(REAL_TOOL_SHARES[pair[1]].into()).unwrap().complete);
+        assert!(r.recover("certainly-cosponsor-cubicle-clam".into()).is_err());
+        let w = r.recover(REAL_TOOL_PASSPHRASE.into()).unwrap();
+        assert_eq!(w.first_address, bunker_core::derive_address(phrase.into(), 0).unwrap());
+        assert_eq!(wallet_recovery_phrase(w.secret).unwrap().join(" "), phrase);
+    }
+}
