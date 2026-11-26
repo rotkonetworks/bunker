@@ -264,7 +264,7 @@ fn feistel(
     extendable: bool,
     decrypt: bool,
 ) -> Result<Zeroizing<Vec<u8>>> {
-    if input.len() < MIN_STRENGTH_BYTES || input.len() % 2 != 0 {
+    if input.len() < MIN_STRENGTH_BYTES || !input.len().is_multiple_of(2) {
         return Err(invalid(
             "The master secret must be at least 16 bytes and an even number of bytes.",
         ));
@@ -501,7 +501,7 @@ impl Share {
         for k in 0..len * 8 {
             value[k / 8] |= (get_bit(padding + k) as u8) << (7 - k % 8);
         }
-        if len < MIN_STRENGTH_BYTES || len % 2 != 0 {
+        if len < MIN_STRENGTH_BYTES || !len.is_multiple_of(2) {
             return Err(invalid(
                 "Invalid share: the master secret length is not supported.",
             ));

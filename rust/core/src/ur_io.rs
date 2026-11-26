@@ -209,7 +209,7 @@ impl UrDecoder {
         // 4-byte CRC. Checked here so the `ur` crate only sees sane input.
         let payload = frame.rsplit('/').next().unwrap_or_default();
         if payload.len() < 10
-            || payload.len() % 2 != 0
+            || !payload.len().is_multiple_of(2)
             || !payload.bytes().all(|c| c.is_ascii_lowercase())
         {
             return Err(qr("This QR code is corrupt."));

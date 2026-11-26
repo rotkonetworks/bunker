@@ -524,7 +524,7 @@ fn elem_type(s: &str) -> Option<AbiType> {
     }
     if let Some(n) = s.strip_prefix("uint") {
         let bits: u16 = canonical_number(n)?.try_into().ok()?;
-        return (bits > 0 && bits <= 256 && bits % 8 == 0).then_some(AbiType::Uint(bits));
+        return (bits > 0 && bits <= 256 && bits.is_multiple_of(8)).then_some(AbiType::Uint(bits));
     }
     if let Some(n) = s.strip_prefix("bytes") {
         let len: u8 = canonical_number(n)?.try_into().ok()?;
@@ -872,7 +872,7 @@ fn decode_route(b: &[u8]) -> Result<Route> {
     let bad = || {
         refuse(format!("the swap route is {} bytes, not 20 + 23 bytes per pool for 1 to {MAX_ROUTE_HOPS} pools", b.len()))
     };
-    if b.len() < 43 || (b.len() - 20) % 23 != 0 {
+    if b.len() < 43 || !(b.len() - 20).is_multiple_of(23) {
         return Err(bad());
     }
     let hops = (b.len() - 20) / 23;
