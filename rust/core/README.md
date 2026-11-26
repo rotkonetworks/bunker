@@ -1,16 +1,16 @@
-# bigner_core
+# bunker_core
 
-Rust core of Bigner: seeds, keys, ERC-4527 QR messages, transaction decoding,
+Rust core of Bunker: seeds, keys, ERC-4527 QR messages, transaction decoding,
 review and signing. Exposed to Kotlin through uniffi 0.29 proc-macros
-(package `uniffi.bigner_core`, library `libbigner_core.so`). All exports are
+(package `uniffi.bunker_core`, library `libbunker_core.so`). All exports are
 synchronous.
 
 The `uniffi-bindgen` binary is behind the `cli` feature (host only):
 
-    cargo run -p bigner_core --features cli --bin uniffi-bindgen -- \
-        generate --library target/debug/libbigner_core.so --language kotlin --out-dir <dir>
+    cargo run -p bunker_core --features cli --bin uniffi-bindgen -- \
+        generate --library target/debug/libbunker_core.so --language kotlin --out-dir <dir>
 
-The `bigner-tokenlist` maintainer tool is behind the `tools` feature (host
+The `bunker-tokenlist` maintainer tool is behind the `tools` feature (host
 only, see [Signed token list](#signed-token-list)). Neither feature is enabled
 for the Android library.
 
@@ -28,7 +28,7 @@ for the Android library.
    `xpub` string and the same bytes the review used. Then loop the returned
    encoder's `next_part()`. The phrase is needed only here, so there is one
    unlock per signature.
-4. Token list (optional): a scan whose `urType` is `bigner-token-list` goes
+4. Token list (optional): a scan whose `urType` is `bunker-token-list` goes
    to `verify_token_list(result.cbor)` and an import screen. The app keeps
    the bytes and passes them to `review_sign_request_public_with_tokens` and
    `sign_request_with_tokens` (the same bytes to both).
@@ -83,7 +83,7 @@ fun reviewSignRequestPublic(accountXpub: String, requestCbor: ByteArray, testnet
 fun signRequest(mnemonic: String, accountXpub: String, requestCbor: ByteArray,
                 testnet: Boolean, maxFragmentLen: UInt): UrEncoder  // ur:eth-signature
 fun tokenListKeySet(): Boolean                                   // false: this build refuses every token list
-fun verifyTokenList(tokenList: ByteArray): TokenListInfo         // a scanned ur:bigner-token-list
+fun verifyTokenList(tokenList: ByteArray): TokenListInfo         // a scanned ur:bunker-token-list
 fun reviewSignRequestPublicWithTokens(accountXpub: String, requestCbor: ByteArray, testnet: Boolean,
                                       tokenList: ByteArray?): TxReview
 fun signRequestWithTokens(mnemonic: String, accountXpub: String, requestCbor: ByteArray, testnet: Boolean,
@@ -92,8 +92,8 @@ fun signRequestWithTokens(mnemonic: String, accountXpub: String, requestCbor: By
 
 The functions without `WithTokens` are the `WithTokens` ones with no list.
 
-Every function that can fail throws a subclass of `BignerException` (Rust
-`BignerError`, a flat error). `e.message` is the user-facing text:
+Every function that can fail throws a subclass of `BunkerException` (Rust
+`BunkerError`, a flat error). `e.message` is the user-facing text:
 
 | Variant | Meaning |
 |---|---|
@@ -102,7 +102,7 @@ Every function that can fail throws a subclass of `BignerException` (Rust
 | `NotSupported` | typed data (EIP-712) or personal message: not supported yet |
 | `WrongChain` | request or transaction chain id isn't 56 (or 97 when `testnet`) |
 | `WrongAccount` | other path, other wallet fingerprint, address mismatch, or (signing) an account xpub that is not this seed's |
-| `CannotDisplay` | contract call/creation, access list or other content Bigner can't show |
+| `CannotDisplay` | contract call/creation, access list or other content Bunker can't show |
 | `Malformed` | bad CBOR/RLP, trailing bytes, oversize, data-type mismatch, malformed account xpub |
 | `Internal` | randomness or derivation failure |
 | `InvalidTokenList` | token list with a bad signature, format or chain, or a build without a token list key |
@@ -121,7 +121,7 @@ class UrEncoder {
 }
 ```
 
-`UrDecoder` accepts only `eth-sign-request` and `bigner-token-list`, and is
+`UrDecoder` accepts only `eth-sign-request` and `bunker-token-list`, and is
 case-insensitive. Repeated
 reads of the same frame are ignored, so it is fine to feed every camera
 result. It caps frames at 4096 chars, and messages at 1024 fragments and 96 KiB
@@ -140,7 +140,7 @@ reassembled message itself; on a mismatch it throws and starts over.
 
 ```kotlin
 data class DecodeProgress(complete: Boolean, urType: String, framesReceived: UInt, totalParts: UInt)
-data class ScannedUr(urType: String, cbor: ByteArray)   // urType: "eth-sign-request" | "bigner-token-list"
+data class ScannedUr(urType: String, cbor: ByteArray)   // urType: "eth-sign-request" | "bunker-token-list"
 data class TokenListInfo(sequence: ULong, issuedAt: ULong, count: UInt, chainId: ULong,
                          ignored: List<String>)          // entries that contradict built-in tokens
 data class TxReview(
@@ -197,9 +197,9 @@ Warnings the core adds on its own (all in `warnings`):
 - Non-canonical RLP, trailing bytes, unknown CBOR keys, oversize inputs.
 - Calldata other than strictly encoded ERC-20 `transfer`, `approve`,
   `transferFrom`, `increaseAllowance` and `decreaseAllowance`, a function of
-  an ERC-7730 descriptor that Bigner fully supports (see below), a supported
+  an ERC-7730 descriptor that Bunker fully supports (see below), a supported
   multicall of one, or a PancakeSwap Universal Router `execute` whose every
-  command Bigner decodes (see [Universal Router](#pancakeswap-universal-router)).
+  command Bunker decodes (see [Universal Router](#pancakeswap-universal-router)).
   Contract creation is refused too.
 
 Calldata goes through `display::HANDLERS`, in this order: the ERC-20 handler
@@ -214,7 +214,7 @@ Token symbols and decimals come only from `display::Tokens`, carried on each
 Two sets of descriptors are compiled in:
 
 - Vendored from the registry, in `erc7730/descriptors/` (below).
-- Bigner's own, in `erc7730/local/`, dedicated to the public domain under
+- Bunker's own, in `erc7730/local/`, dedicated to the public domain under
   CC0 1.0 (`erc7730/local/LICENSE`) so they can be submitted to the registry.
   They use only standard ERC-7730 v2 syntax. `update.sh` never touches them.
 
@@ -224,10 +224,10 @@ Descriptors from the clear-signing registry
 `erc7730/update.sh` regenerates them from the pinned registry commit
 (`7010e0b2ffb31d5f1b1f718e1bb61ccc4fdda1a5`); NOTICE records the source.
 They are compiled in and parsed once. The registry's descriptors use schema
-line 2 (line 1 is deprecated), and Bigner reads line 2 only.
+line 2 (line 1 is deprecated), and Bunker reads line 2 only.
 
 A call is matched by chain id 56, a deployment address, and a selector that
-Bigner computes itself as keccak256 of the type-only signature taken from the
+Bunker computes itself as keccak256 of the type-only signature taken from the
 `display.formats` key. The descriptor's own selector strings are ignored. The
 arguments are decoded strictly by `abi.rs`, which re-encodes them and requires
 the same bytes. The title is the descriptor's `intent`. The fields are
@@ -245,7 +245,7 @@ and address), then the descriptor's fields in order.
 | Velora AugustusSwapper v6.2 | swapExactAmountIn/Out(Pro), …OnUniswapV2/V3, …InOnCurveV1/V2 |
 | Uniswap Permit2 | approve |
 
-Bigner's own descriptors (`erc7730/local/`):
+Bunker's own descriptors (`erc7730/local/`):
 
 | Descriptor | Deployment (chain 56) | Functions shown |
 |---|---|---|
@@ -295,7 +295,7 @@ of `FILES` in `erc7730.rs` repeats the source.
 - **Multicall:** `multicall(bytes[])` and `multicall(uint256 deadline,
   bytes[])` on the two v3 routers (`erc7730::MULTICALLS`) are shown only if
   there are 1 to 8 inner calls and each one is a function of the same
-  descriptor that Bigner fully shows. Nested multicalls, other functions
+  descriptor that Bunker fully shows. Nested multicalls, other functions
   (e.g. selfPermit, sweepTokenWithFee) and `multicall(bytes32, bytes[])` are
   refused. Each inner call is a numbered step: a "Step N of M" field with the
   intent, then its fields labelled "N. ...", its details labelled
@@ -353,7 +353,7 @@ Supported:
   `feePercent`, `partnerAndFee`, `feeReceivers`, `feeAmounts`, `networkFee`,
   `totalNetworkFee`) adds a warning when it is non-zero or non-empty, shown
   or not, e.g. "This transaction may pay a fee to 0x... (data.partner)".
-  `partnerAndFee` is shown raw; Bigner does not unpack it.
+  `partnerAndFee` is shown raw; Bunker does not unpack it.
 
 Refused, for the whole transaction (never a partial view):
 
@@ -389,7 +389,7 @@ found for V5 and V6, none for V4), when the arguments
   on 1inch or any other contract, is refused.
 
 Not covered: the registry has no chain 56 deployment for CoW Protocol or the
-Uniswap routers (WBNB and PancakeSwap are covered by Bigner's own
+Uniswap routers (WBNB and PancakeSwap are covered by Bunker's own
 descriptors). The OKX DEX
 router descriptors were left out because every function in them reads
 addresses through byte slices. EIP-712 descriptors (e.g. `permit`) are not
@@ -417,7 +417,7 @@ byte values only for PERMIT2_PERMIT (0x0a) and V3_SWAP_EXACT_IN (0x00). The
 others are the values in Uniswap's command table
 (https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands),
 of which PancakeSwap's router is a fork; that mapping is not published by
-PancakeSwap. Bigner accepts a byte on a deployment only where real chain-56
+PancakeSwap. Bunker accepts a byte on a deployment only where real chain-56
 `execute` calls to that deployment use it, decode strictly as the documented
 struct, and (on the Infinity router) the evidence transaction's receipt logs
 or balances show the documented effect:
@@ -467,7 +467,7 @@ checks each command.
 
 Refused: any command byte not accepted on that deployment (see the table),
 including INFI_SWAP (0x10; its Infinity
-action encoding is not published in a form Bigner may use), the stable-swap
+action encoding is not published in a form Bunker may use), the stable-swap
 commands, BALANCE_CHECK_ERC20, batch permits and transfers, position-manager
 calls and sub-plans; more than 8 commands; command and input counts that
 differ; inputs that are not the canonical encoding of the documented struct
@@ -493,7 +493,7 @@ are not listed, because no issuer source for their addresses was found.
 ## Signed token list
 
 Tokens beyond `BSC_TOKENS` come from a list the maintainer signs offline. The
-phone scans it as `ur:bigner-token-list` and verifies it against a public key
+phone scans it as `ur:bunker-token-list` and verifies it against a public key
 compiled into the app. Without that key nobody can add or relabel a token.
 
 ### Format (`tokenlist.rs`)
@@ -509,7 +509,7 @@ entry    = [ address: bstr .size 20, symbol: tstr, decimals: uint,
              name: tstr, issuer: tstr ]
 ```
 
-- **Signature:** Ed25519 over `"bigner-token-list-v1" || body`, checked with
+- **Signature:** Ed25519 over `"bunker-token-list-v1" || body`, checked with
   `ed25519-dalek`'s `verify_strict` before the body is parsed.
 - **Encoding:** canonical CBOR only. Definite lengths, shortest-form
   integers and lengths, and map keys 1 to 5 in order. Both the envelope and
@@ -572,16 +572,16 @@ and there is no runtime setter.
 cd rust
 # Once, on an offline machine. Writes the secret key (mode 0600, never
 # overwrites) and prints the public key and the constant to paste.
-cargo run --features tools --bin bigner-tokenlist -- keygen --out tokenlist.key
+cargo run --features tools --bin bunker-tokenlist -- keygen --out tokenlist.key
 
 # For each release of the list: a JSON array of
 # {"address": "0x...", "symbol": "...", "decimals": 18, "name": "...", "issuer": "..."}.
-cargo run --features tools --bin bigner-tokenlist -- build \
+cargo run --features tools --bin bunker-tokenlist -- build \
     --entries tokens.json --sequence 8 --key tokenlist.key --out list.bin
 #   [--chain 97] [--issued-at <unix>] [--frames list.ur.txt] [--fragment 400]
 
 # Check a list against a public key.
-cargo run --features tools --bin bigner-tokenlist -- inspect --pubkey <hex> list.bin
+cargo run --features tools --bin bunker-tokenlist -- inspect --pubkey <hex> list.bin
 ```
 
 `build` sorts the entries by address and checks mixed-case addresses as
@@ -601,7 +601,7 @@ inspect, then feeds the frames to `UrDecoder`.
 
 - RUSTSEC-2026-0387 (crypto-bigint, timing variability in operations meant
   to be constant-time; patched in crypto-bigint 0.7.6): k256 0.13 pulls in
-  crypto-bigint 0.5.5, for which there is no patched release. Bigner uses
+  crypto-bigint 0.5.5, for which there is no patched release. Bunker uses
   k256 0.14 and bip32 0.6, which resolve to crypto-bigint 0.7.11. The
   signature and xpub vectors in `tests/vectors.rs` (eth_account and the JS
   `hdkey`) pass unchanged on the new versions.
@@ -619,7 +619,7 @@ phrase returned) are JVM strings and cannot be wiped by Rust.
 
 `tests/vectors.rs` holds sign requests built the way MetaMask builds them
 (ethereumjs + Keystone's JS UR registry) and signatures from Python
-eth_account. `tests/xcheck/run.sh` regenerates them and checks Bigner's
+eth_account. `tests/xcheck/run.sh` regenerates them and checks Bunker's
 output with the JS libraries.
 
 `tests/pancakeswap.rs` renders `tests/pancakeswap_vectors.txt`: real chain-56

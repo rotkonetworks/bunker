@@ -117,9 +117,8 @@ These are the same values as `ui/Tokens.kt`. The `bunker_*` colour resources in
 | `#3B1A20` | `bunker_error_container` | `Tokens.ErrorContainer` | Warning banner fill |
 | `#2EBD85` | `bunker_ok` | `Tokens.Ok` | Bunkered check |
 
-No new Kotlin tokens were needed. If the rename pass wants names for the
-illustration roles, add these: `Tokens.Mound = SurfaceRaised`,
-`Tokens.Ground = Outline`, `Tokens.DoorOpen = YellowPressed`.
+No new Kotlin tokens were needed: the illustrations are drawables and take
+their colours from the `bunker_*` resources.
 
 ## Voice and tone
 
@@ -130,7 +129,7 @@ exclamation marks, no "military-grade", no "unhackable".
 
 | Screen | Line |
 |---|---|
-| Home, air-gap OK | **Keys bunkered.** Bunker sealed — airplane mode on; Wi-Fi, Bluetooth and NFC off. |
+| Home, air-gap OK | **Keys bunkered.** Bunker sealed — airplane mode on; Wi-Fi, Bluetooth and NFC off. ("Keys bunkered" only when a phrase is stored.) |
 | Home, air-gap warning | **Exposed: Wi-Fi is on.** Turn on airplane mode and switch off every radio before using a seed. (Name each radio the check found.) |
 | Onboarding / empty | Your keys stay bunkered. The recovery phrase never leaves this phone. |
 | Scan | Pass the transaction through the slot. |
@@ -144,21 +143,25 @@ exclamation marks, no "military-grade", no "unhackable".
 Drawables are in `android/src/main/res/drawable/` and are generated from
 `brand/svg/`.
 
-| Drawable | Size (dp) | Meant for |
+| Drawable | Size (dp) | Used in |
 |---|---|---|
 | `ic_launcher_foreground` / `_background` / `_monochrome` | 108 | Adaptive launcher icon (`mipmap-anydpi-v26/ic_launcher.xml`), including the Android 13 themed icon |
-| `bunker_mark` | 48 × 52 | App bar or home header logo, About |
-| `bunker_wordmark` | 204 × 40 | Text-only brand line (white; tint for other colours) |
-| `bunker_lockup` | 268 × 52 | Setup welcome screen, About |
-| `bunker_splash_icon` | 240 | `windowSplashScreenAnimatedIcon` (Android 12 SplashScreen); background `bunker_background` |
+| `bunker_mark` | 48 × 52 | Settings, About (40 dp tall) |
+| `bunker_wordmark` | 204 × 40 | Not used yet (white; tint for other colours) |
+| `bunker_lockup` | 268 × 52 | Home app bar, 28 dp tall (also the setup welcome, which is the empty Home) |
+| `bunker_splash_icon` | 240 | `windowSplashScreenAnimatedIcon` in `values-v31/themes.xml`, on `bunker_background` |
 | `bunker_ic_sealed` | 24 | `AirGapBanner` icon, OK state |
 | `bunker_ic_exposed` | 24 | `AirGapBanner` icon, warning state |
-| `bunker_header_sealed` | 240 × 140 | Home header when air-gapped |
-| `bunker_header_exposed` | 240 × 140 | Home header or full warning when not air-gapped |
-| `bunker_keys_bunkered` | 240 × 160 | Setup welcome / SetupDone / empty Home |
-| `bunker_scan` | 240 × 160 | Scan screen, above the camera or before the first frame |
-| `bunker_signed` | 240 × 160 | Signed screen, above the signature QR |
-| `bunker_wipe` | 240 × 160 | Wipe confirmation screen |
+| `bunker_header_sealed` | 240 × 140 | Home header (80 dp) when air-gapped and a phrase is stored |
+| `bunker_header_exposed` | 240 × 140 | Home header (80 dp) when not air-gapped and a phrase is stored |
+| `bunker_keys_bunkered` | 240 × 160 | Empty Home / setup welcome (96 dp), SetupDone (96 × 64 beside the text) |
+| `bunker_scan` | 240 × 160 | Scan screen, 96 × 64 beside the text above the camera |
+| `bunker_signed` | 240 × 160 | Signed screen, 96 × 64 beside the text above the signature QR |
+| `bunker_wipe` | 240 × 160 | Wipe confirmation screen (96 dp) |
+
+Illustrations are drawn with `Image(painterResource(...))` at a fixed height,
+never as a tinted `Icon`, and stay small so the review screen and the QR
+codes keep the space. The review screen has none.
 
 The 24 dp icons have their own simplified geometry. Do not scale the headers
 down to 24 dp. The sealed and exposed icons differ in silhouette (shut door

@@ -1,12 +1,14 @@
-# Bigner
+# Bunker
 
-Bigner is an air-gapped cold signer for BNB Smart Chain. It runs on an
+Cold signer for BNB Smart Chain.
+
+Bunker is an air-gapped cold signer for BNB Smart Chain. It runs on an
 offline Android phone that holds your seed. Transactions come in through the
 camera as QR codes, the phone decodes and shows what they do, and the
 signature goes back out as a QR code. The phone never needs a network
 connection, and the app does not request the INTERNET permission.
 
-Bigner is an independent project. It is not affiliated with BNB Chain.
+Bunker is an independent project. It is not affiliated with BNB Chain.
 
 ## Status
 
@@ -19,18 +21,18 @@ aggregator calls described in `rust/core/README.md`.
 
 ## Pairing with MetaMask and Rabby
 
-Bigner pairs over QR codes using the ERC-4527 QR-hardware-wallet flow. On the
+Bunker pairs over QR codes using the ERC-4527 QR-hardware-wallet flow. On the
 home screen choose "Connect to MetaMask / Rabby" and scan the code from the
 hot wallet (MetaMask: Add hardware wallet, then QR-based; Rabby works the same
-way). Then, for each transaction, scan the hot wallet's QR code with Bigner,
+way). Then, for each transaction, scan the hot wallet's QR code with Bunker,
 check the review screen, approve, and scan the signature back.
 
 ## Token lists
 
-Bigner knows a small built-in set of BEP-20 tokens. Any other token shows as
+Bunker knows a small built-in set of BEP-20 tokens. Any other token shows as
 its contract address and a raw amount. A signed token list adds more: the
 maintainer signs it offline and shows it as an animated QR code
-(`ur:bigner-token-list`). Bigner checks the signature against a public key
+(`ur:bunker-token-list`). Bunker checks the signature against a public key
 built into the app before importing anything.
 
 - Scan the list from the scan screen, or from Settings ("Scan a token list").
@@ -39,7 +41,7 @@ built into the app before importing anything.
 - Tokens from the list are marked "token list #N" on the review screen. A
   list entry can never relabel a built-in token: such entries are ignored,
   with a warning.
-- Bigner refuses a list older than the newest one it has accepted for that
+- Bunker refuses a list older than the newest one it has accepted for that
   chain. Removing the list in Settings keeps that record; only Wipe resets
   it. The record carries an HMAC under its own Keystore key.
 - Builds with no key set refuse every list. See
@@ -57,12 +59,12 @@ built into the app before importing anything.
   the screen lock is removed. It is created with "invalidated by biometric
   enrollment" set; on Android 11+, where the screen lock can also unlock it,
   Android may not apply that flag (not yet verified on devices). If the key
-  is invalidated, wipe Bigner and import the phrase again.
+  is invalidated, wipe Bunker and import the phrase again.
 - The ciphertext is in the app's no-backup directory, and backup is off.
-- Words are entered with Bigner's own keyboard, which only offers words from
+- Words are entered with Bunker's own keyboard, which only offers words from
   the BIP39 list: there is no text field, so the system keyboard, autofill
   and the clipboard never see the phrase. A newly created phrase stays
-  covered until you tap to show it, and is covered again whenever Bigner
+  covered until you tap to show it, and is covered again whenever Bunker
   leaves the screen.
 - Addresses, the pairing code and the account xpub are cached as public
   data, so viewing them and reviewing a transaction need no unlock. Only
@@ -75,9 +77,9 @@ built into the app before importing anything.
 
 ## Layout
 
-- `rust/core` - `bigner_core`: parsing, hashing and signing, exposed to
+- `rust/core` - `bunker_core`: parsing, hashing and signing, exposed to
   Kotlin through uniffi.
-- `android/` - the Kotlin + Jetpack Compose app (`net.rotko.bigner`).
+- `android/` - the Kotlin + Jetpack Compose app (`net.rotko.bunker`).
 
 ## Building
 
@@ -90,8 +92,8 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 cargo install cargo-ndk
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-./gradlew :android:assembleDebug     # android/build/outputs/apk/debug/android-debug.apk
-./gradlew :android:assembleRelease   # android/build/outputs/apk/release/android-release-unsigned.apk
+./gradlew :android:assembleDebug     # android/build/outputs/apk/debug/Bunker-debug.apk
+./gradlew :android:assembleRelease   # android/build/outputs/apk/release/Bunker.apk (unsigned without keystore.properties)
 ```
 
 The Gradle build compiles `rust/core` with cargo-ndk and generates the

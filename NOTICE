@@ -1,4 +1,4 @@
-Bigner
+Bunker
 Copyright 2026 Rotko Networks
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
@@ -35,10 +35,10 @@ The ERC-7730 interpreter (rust/core/src/erc7730.rs) is written from the
 specification text (specs/erc-7730.md in the registry). No code is copied.
 
 ------------------------------------------------------------------------------
-Bigner's own ERC-7730 descriptors, CC0-1.0
+Bunker's own ERC-7730 descriptors, CC0-1.0
 
 rust/core/erc7730/local/*.json (PancakeSwap v2 Router, v3 SwapRouter, Smart
-Router, WBNB) were written for Bigner and are dedicated to the public domain
+Router, WBNB) were written for Bunker and are dedicated to the public domain
 under CC0 1.0 Universal (rust/core/erc7730/local/LICENSE), the registry's
 licence, so they can be submitted to it. Their field layout follows the
 registry's Uniswap v2/v3 router and WETH descriptors (CC0) at the commit
@@ -81,7 +81,7 @@ transaction receipts (see rust/core/README.md).
 1inch Swap API trailing tag: facts used, no code
 
 1inch does not document the 4 bytes its Swap API appends after the ABI
-arguments. Bigner accepts exactly 4 such bytes on the 1inch routers based on
+arguments. Bunker accepts exactly 4 such bytes on the 1inch routers based on
 real chain-56 transactions (V5 and V6; no V4 sample was found) and on the
 AggregationRouterV6 source verified on Etherscan (licence field "-NA-", SPDX
 MIT header in the file), which never reads past its arguments. No code is

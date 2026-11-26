@@ -1,6 +1,6 @@
-# AGENTS.md - Bigner
+# AGENTS.md - Bunker
 
-Bigner is an air-gapped cold signer for BNB Smart Chain: an offline Android
+Bunker is an air-gapped cold signer for BNB Smart Chain: an offline Android
 phone that holds the seed, scans transactions from MetaMask or Rabby as QR
 codes (ERC-4527), shows what they do and returns signatures as QR codes.
 
@@ -21,5 +21,5 @@ codes (ERC-4527), shows what they do and returns signatures as QR codes.
 
 ## Layout
 
-- `rust/core` - `bigner_core`, uniffi 0.29 proc-macro FFI.
-- `android/` - Kotlin + Jetpack Compose app, `net.rotko.bigner`.
+- `rust/core` - `bunker_core`, uniffi 0.29 proc-macro FFI.
+- `android/` - Kotlin + Jetpack Compose app, `net.rotko.bunker`.
