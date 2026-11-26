@@ -35,6 +35,61 @@ The ERC-7730 interpreter (rust/core/src/erc7730.rs) is written from the
 specification text (specs/erc-7730.md in the registry). No code is copied.
 
 ------------------------------------------------------------------------------
+Bigner's own ERC-7730 descriptors, CC0-1.0
+
+rust/core/erc7730/local/*.json (PancakeSwap v2 Router, v3 SwapRouter, Smart
+Router, WBNB) were written for Bigner and are dedicated to the public domain
+under CC0 1.0 Universal (rust/core/erc7730/local/LICENSE), the registry's
+licence, so they can be submitted to it. Their field layout follows the
+registry's Uniswap v2/v3 router and WETH descriptors (CC0) at the commit
+above; no file is copied.
+
+------------------------------------------------------------------------------
+PancakeSwap: facts used, no code
+
+PancakeSwap's contracts and SDK packages are GPL; none of their code was
+read or copied. (The npm packages @pancakeswap/universal-router-sdk,
+smart-router, v3-sdk, v2-sdk, infinity-sdk, permit2-sdk and chains ship a
+GPL-3.0 LICENSE file, so they were not used; @pancakeswap/sdk, MIT, holds no
+addresses.) Facts taken from PancakeSwap's developer documentation, fetched
+2026-11-26:
+
+- https://developer.pancakeswap.finance/contracts/v2/addresses: v2 Router
+  (BSC) 0x10ED43C718714eb63d5aA57B78B54704E256024E.
+- https://developer.pancakeswap.finance/contracts/v3/addresses: SwapRouter (v3)
+  0x1b81D678ffb9C0263b24A97847620C99d213eB14 and Smart Router
+  0x13f4EA83D0bd40E75C8222255bc855a974568Dd4 (BSC).
+- https://developer.pancakeswap.finance/contracts/universal-router/addresses:
+  Infinity Universal Router 0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB and
+  v3 Universal Router 0x1A0A18AC4BECDDbd6389559687d1A73d8927E416 (BSC).
+- https://developer.pancakeswap.finance/contracts/infinity/guides/perform-a-swap:
+  the Universal Router command byte layout (allow-revert flag, 7-bit command),
+  the command names and input structs, and the values 0x0a (PERMIT2_PERMIT)
+  and 0x00 (V3_SWAP_EXACT_IN).
+
+The remaining command byte values used in rust/core/src/universal_router.rs
+are those of Uniswap's published command table
+(https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands),
+each confirmed against real chain-56 transactions to PancakeSwap's routers.
+Function selectors were computed from the signatures and checked in the
+deployed bytecode; recipient and amount placeholders were checked against
+transaction receipts (see rust/core/README.md).
+
+------------------------------------------------------------------------------
+1inch Swap API trailing tag: facts used, no code
+
+1inch does not document the 4 bytes its Swap API appends after the ABI
+arguments. Bigner accepts exactly 4 such bytes on the 1inch routers based on
+real chain-56 transactions and on the AggregationRouterV6 verified source
+(SPDX MIT header), which never reads past its arguments. No code is copied.
+
+------------------------------------------------------------------------------
+Clear-signing test data from BNB Smart Chain
+
+rust/core/tests/pancakeswap_vectors.txt (real_* lines): calldata, value and
+sender of public chain-56 transactions, fetched from a public RPC.
+
+------------------------------------------------------------------------------
 Keystone 3 firmware (https://github.com/KeystoneHQ/keystone3-firmware), MIT
 
 Used in rust/core:

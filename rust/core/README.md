@@ -145,7 +145,9 @@ data class TokenListInfo(sequence: ULong, issuedAt: ULong, count: UInt, chainId:
                          ignored: List<String>)          // entries that contradict built-in tokens
 data class TxReview(
     title: String,            // "Send BNB", "Send token", "Approve token spending", "Revoke token approval",
-                              // or an ERC-7730 descriptor's intent ("Swap", "Mint GM Token", ...)
+                              // "Move tokens with an allowance", "Increase/Decrease token allowance",
+                              // an ERC-7730 descriptor's intent ("Swap", "Mint GM Token", ...), or the
+                              // steps of a multicall or Universal Router call joined by " + "
     chainName: String, chainId: ULong,
     fromAddress: String, accountIndex: UInt,
     txType: String,           // "Legacy (EIP-155)" | "EIP-1559"
@@ -165,10 +167,16 @@ fee) and Nonce. Show them in order. Amounts are exact decimals.
 
 Warnings the core adds on its own (all in `warnings`):
 
-- ERC-20 `transfer`/`approve` on a contract that is not in the token list:
-  "Unknown contract: this may not be a token (it could be an NFT approval or
-  another contract). Only approve if you trust it." ERC-721
-  `approve(address,uint256)` has the same selector, so this comes first.
+- ERC-20 `transfer`/`approve`/`transferFrom`/`increaseAllowance`/
+  `decreaseAllowance` on a contract that is not in the token list: "Unknown
+  contract: this may not be a token (it could be an NFT approval or another
+  contract). Only approve if you trust it." ERC-721 `approve(address,uint256)`
+  and `transferFrom(address,address,uint256)` have the same selectors, so this
+  comes first.
+- `transferFrom` whose `from` is not the signing account (it spends an
+  allowance someone gave this account); `increaseAllowance` always says the
+  resulting total is not shown, plus the near-unlimited warning when it
+  applies.
 - Approvals of at least 2^255 show "Unlimited"; approvals of at least 2^128
   base units, or 10^15 whole tokens of a listed token, are shown with a
   near-unlimited warning.
@@ -187,16 +195,28 @@ Warnings the core adds on its own (all in `warnings`):
 - Data types 2 and 3 (not supported yet). Typed transactions other than 0x02.
   Pre-EIP-155 legacy transactions. Non-empty access lists.
 - Non-canonical RLP, trailing bytes, unknown CBOR keys, oversize inputs.
-- Calldata other than strictly encoded ERC-20 `transfer` and `approve`, or a
-  function of a vendored ERC-7730 descriptor that Bigner fully supports (see
-  below). Contract creation is refused too.
+- Calldata other than strictly encoded ERC-20 `transfer`, `approve`,
+  `transferFrom`, `increaseAllowance` and `decreaseAllowance`, a function of
+  an ERC-7730 descriptor that Bigner fully supports (see below), a supported
+  multicall of one, or a PancakeSwap Universal Router `execute` whose every
+  command Bigner decodes (see [Universal Router](#pancakeswap-universal-router)).
+  Contract creation is refused too.
 
-Calldata goes through `display::HANDLERS`. Each handler says whether it knows
-`(chain, to, selector)` and renders a title plus fields. The ERC-20 handler is
-first, the ERC-7730 handler (`erc7730.rs`) second. Token symbols and decimals
-come only from `display::Tokens`, carried on each `Call`.
+Calldata goes through `display::HANDLERS`, in this order: the ERC-20 handler
+(`display.rs`), the Universal Router handler (`universal_router.rs`), the
+multicall handler and the ERC-7730 handler (both `erc7730.rs`). Each handler
+says whether it knows `(chain, to, selector)` and renders a title plus fields.
+Token symbols and decimals come only from `display::Tokens`, carried on each
+`Call`.
 
 ## ERC-7730 clear signing
+
+Two sets of descriptors are compiled in:
+
+- Vendored from the registry, in `erc7730/descriptors/` (below).
+- Bigner's own, in `erc7730/local/`, dedicated to the public domain under
+  CC0 1.0 (`erc7730/local/LICENSE`) so they can be submitted to the registry.
+  They use only standard ERC-7730 v2 syntax. `update.sh` never touches them.
 
 Descriptors from the clear-signing registry
 (github.com/ethereum/clear-signing-erc7730-registry, CC0) are vendored in
@@ -224,6 +244,58 @@ and address), then the descriptor's fields in order.
 | Velora (ParaSwap) AugustusSwapper v5 | simpleSwap, simpleBuy, multiSwap, megaSwap, directUniV3Swap, swapOnUniswap(Fork), buyOnUniswap(Fork), swapOnZeroXv2/v4(WithPermit) |
 | Velora AugustusSwapper v6.2 | swapExactAmountIn/Out(Pro), …OnUniswapV2/V3, …InOnCurveV1/V2 |
 | Uniswap Permit2 | approve |
+
+Bigner's own descriptors (`erc7730/local/`):
+
+| Descriptor | Deployment (chain 56) | Functions shown |
+|---|---|---|
+| PancakeSwap v2 Router | `0x10ED…024E` | swapExactTokensForTokens, swapTokensForExactTokens, swapExactETHForTokens, swapTokensForExactETH, swapExactTokensForETH, swapETHForExactTokens, the three ...SupportingFeeOnTransferTokens swaps, addLiquidity, addLiquidityETH, removeLiquidity, removeLiquidityETH, removeLiquidityETHSupportingFeeOnTransferTokens, removeLiquidityWithPermit, removeLiquidityETHWithPermit, removeLiquidityETHWithPermitSupportingFeeOnTransferTokens |
+| PancakeSwap v3 SwapRouter | `0x1b81…eB14` | exactInputSingle, exactInput, exactOutputSingle, exactOutput (with deadline), unwrapWETH9, refundETH, sweepToken; `multicall(bytes[])` |
+| PancakeSwap Smart Router | `0x13f4…8Dd4` | exactInputSingle, exactInput, exactOutputSingle, exactOutput (no deadline), swapExactTokensForTokens, swapTokensForExactTokens (V2 style, no deadline), unwrapWETH9, refundETH, sweepToken, wrapETH; `multicall(bytes[])`, `multicall(uint256 deadline, bytes[])` |
+| WBNB | `0xbb4C…095c` | deposit, withdraw |
+
+Address sources: PancakeSwap's developer docs,
+https://developer.pancakeswap.finance/contracts/v2/addresses ("Periphery",
+BSC) and https://developer.pancakeswap.finance/contracts/v3/addresses
+("SwapRouter (v3)" and "Smart Router", BSC), fetched 2026-11-26; WBNB is the
+built-in token table's entry, and `WETH()`/`WETH9()` of all three routers
+return it. Each address has code on chain 56 (`eth_getCode`), and each
+selector above appears in its deployed bytecode. The comment on each entry
+of `FILES` in `erc7730.rs` repeats the source.
+
+- **Routes:** a V2 `address[] path` shows its first and last token as the
+  amounts' tokens, and every element (`path[0]`, `path[1]`, ...) in the
+  details. A v3 `bytes path` is `token (20 bytes) || fee (3 bytes) || token`
+  ...; the descriptors name its ends with the standard slices `path.[0:20]`
+  and `path.[-20:]`. Slices are accepted only on the parameters listed in
+  `erc7730::PACKED_PATHS`, where the route is decoded strictly: 20 + 23n
+  bytes with 1 <= n <= 8 pools, else the call is refused. The details show
+  the route in trading order, e.g. `USDT 0x55d3... -> 0.05% pool -> WBNB
+  0xbb4C...`. exactOutput routes are encoded output token first (checked on
+  chain: tx 0x77b5b29b... received the first token and paid the last), so the
+  descriptors take the received token from `[0:20]` and the paid one from
+  `[-20:]`, and the details say "encoded output token first".
+- **Recipients:** any `addressName` equal to the signing account reads
+  "(this account)". On the Smart Router, 0x...01 is the sender
+  (`senderAddress` in the descriptor) and 0x...02 the router; on the v3
+  SwapRouter, the zero address is the router. Either, or the router's own
+  address, reads "(router)" (`erc7730::ROUTER_SELF`). Checked from receipts
+  on chain 56: Smart Router tx 0xe60f87ad... (0x...01 paid the sender),
+  0x7ad10cf0... (0x...02 paid the router, then sweepToken), v3 SwapRouter
+  tx 0x872c3bd1... (zero recipient paid the router, then unwrapWETH9).
+- **Router balance:** on the Smart Router an `amountIn` of 0 in
+  exactInputSingle, exactInput and swapExactTokensForTokens swaps what the
+  router holds (receipts of tx 0xe7fe713c... and 0x5ced6275...); it reads
+  "everything the router holds of WBNB (amount 0)" (`erc7730::ROUTER_BALANCE_IF_ZERO`).
+- **Multicall:** `multicall(bytes[])` and `multicall(uint256 deadline,
+  bytes[])` on the two v3 routers (`erc7730::MULTICALLS`) are shown only if
+  there are 1 to 8 inner calls and each one is a function of the same
+  descriptor that Bigner fully shows. Nested multicalls, other functions
+  (e.g. selfPermit, sweepTokenWithFee) and `multicall(bytes32, bytes[])` are
+  refused. Each inner call is a numbered step: a "Step N of M" field with the
+  intent, then its fields labelled "N. ...", its details labelled
+  "Step N: ...", and its warnings prefixed "Step N:". The deadline, if any,
+  is shown once.
 
 The other functions in those files are refused. The unit test
 `erc7730::tests::support_matches_snapshot` pins this list.
@@ -264,7 +336,9 @@ Supported:
 - **Every argument is on the review.** Each leaf of the decoded arguments
   (array elements by index, an empty array as one entry) is either shown by a
   field (its `path`, or the `tokenPath` of a shown `tokenAmount`, whose token
-  the amount names) or listed in `details` with its ABI name, e.g.
+  the amount names, unless that token is an array element such as
+  `path.[0]`, which stays in the details with the rest of the route) or
+  listed in `details` with its ABI name, e.g.
   `data.partner` or `execution.desc.feeReceivers[0]` ("argument N" for an
   unnamed one), and a raw value: full EIP-55 addresses, decimal integers, hex
   bytes (a `bytes` value states its length and is cut after 128 bytes).
@@ -296,14 +370,98 @@ Refused, for the whole transaction (never a partial view):
 - **Descriptors:** duplicate selectors in one descriptor, and a deployment
   bound by two descriptors.
 - **Calldata:** anything that is not the canonical encoding, including
-  trailing bytes. 1inch API swaps carry a 4-byte tracking suffix after the
-  arguments, so they are refused.
+  trailing bytes, with one exception. Calldata from the 1inch Swap API ends
+  with 4 bytes after the ABI-encoded arguments. 1inch does not document them
+  (its docs and the router source were searched); the V6 router never reads
+  past its arguments, and real chain-56 swaps carry values such as
+  `4e5bdafc`, `2a6f45f2` and `854edd14`, repeated across transactions, so it
+  is a tag, not a timestamp or a length-prefixed field. On the vendored
+  1inch router deployments (V4, V5, V6; chain 56 only), when the arguments
+  are followed by exactly 4 bytes (an ABI encoding is whole 32-byte words,
+  so the split is unambiguous), those bytes are accepted and listed in the
+  details as "Extra data (1inch tracking)" in hex. Any other trailing data,
+  on 1inch or any other contract, is refused.
 
-Not covered: the registry has no chain 56 deployment for WETH/WBNB
-wrap/unwrap, CoW Protocol, the Uniswap routers or PancakeSwap. The OKX DEX
+Not covered: the registry has no chain 56 deployment for CoW Protocol or the
+Uniswap routers (WBNB and PancakeSwap are covered by Bigner's own
+descriptors). The OKX DEX
 router descriptors were left out because every function in them reads
 addresses through byte slices. EIP-712 descriptors (e.g. `permit`) are not
 used, because typed data is not supported yet.
+
+## PancakeSwap Universal Router
+
+`universal_router.rs` shows `execute(bytes commands, bytes[] inputs, uint256
+deadline)` (0x3593564c) and `execute(bytes commands, bytes[] inputs)`
+(0x24856bc3) on two deployments, both from
+https://developer.pancakeswap.finance/contracts/universal-router/addresses
+(fetched 2026-11-26) and with code on chain 56:
+
+- `0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB`, PancakeSwap Infinity Universal
+  Router (BSC row of "PancakeSwap Infinity Universal Router Addresses";
+  also listed on .../contracts/infinity/resources/addresses);
+- `0x1A0A18AC4BECDDbd6389559687d1A73d8927E416`, PancakeSwap v3 Universal
+  Router (BSC row of "PancakeSwap v3 Universal Router Addresses").
+
+Each command byte is an allow-revert flag (0x80) and a 7-bit command.
+PancakeSwap's guide
+(https://developer.pancakeswap.finance/contracts/infinity/guides/perform-a-swap)
+documents the command names and every input struct below, but publishes
+byte values only for PERMIT2_PERMIT (0x0a) and V3_SWAP_EXACT_IN (0x00). The
+others are the values in Uniswap's command table
+(https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands),
+of which PancakeSwap's router is a fork; each was confirmed on chain 56 from
+real `execute` calls that decode strictly as the documented struct and whose
+receipts show the documented effect:
+
+| Byte | Command | Input | Shown as |
+|---|---|---|---|
+| 0x00 | V3_SWAP_EXACT_IN | recipient, amountIn, amountOutMin, bytes path, payerIsUser | Pay, Receive at least, Recipient, Paid from, Pools; route in details |
+| 0x01 | V3_SWAP_EXACT_OUT | recipient, amountOut, amountInMax, bytes path, payerIsUser | Pay at most, Receive, ... (route encoded output first; tx 0x4f86a46a... received the first token) |
+| 0x02 | PERMIT2_TRANSFER_FROM | token, recipient, uint160 amount | Amount, From (this account, through Permit2), To |
+| 0x04 | SWEEP | token, recipient, uint160 amountMin | Token (all the router holds), At least, Recipient |
+| 0x05 | TRANSFER | token, recipient, value | Amount, From (the router), Recipient |
+| 0x06 | PAY_PORTION | token, recipient, bips | Share (bips / 100 %), Recipient; over 10000 refused |
+| 0x08 | V2_SWAP_EXACT_IN | recipient, amountIn, amountOutMin, address[] path, payerIsUser | as 0x00; path of 2 to 9 tokens |
+| 0x09 | V2_SWAP_EXACT_OUT | recipient, amountOut, amountInMax, address[] path, payerIsUser | as 0x01; `path[0]` is paid (tx 0x94539f54...) |
+| 0x0a | PERMIT2_PERMIT | ((token, uint160 amount, uint48 expiration, uint48 nonce), spender, sigDeadline), signature | Token, Allowance, Spender, Allowance expires, Signature valid until; nonce and signature in details |
+| 0x0b | WRAP_ETH | recipient, amount | Amount, WBNB to |
+| 0x0c | UNWRAP_WETH | recipient, amountMin | Amount (all the router holds), At least, BNB to |
+
+Placeholders, each confirmed from receipts on chain 56:
+
+- Recipient 0x...01 is the sender, shown as the account with "(this
+  account)"; 0x...02 is the router, "(router)" (tx 0x50c50845...: a V2 swap
+  to 0x...02 paid the router, a V3 swap to 0x...01 paid the sender; tx
+  0x3d5b6b3e...: WRAP_ETH to 0x...02 deposited for the router).
+- Amount 2^255 in WRAP_ETH, and in a swap paid by the router, is the
+  router's whole balance (tx 0x50c50845...: a V3 swap with it paid exactly
+  what the previous step left): "everything the router holds of USDT".
+- Token address 0 in SWEEP, TRANSFER and PAY_PORTION is BNB. This is
+  inferred, not read from a receipt (native transfers leave no log, and
+  public RPCs keep no old balances): single-command TRANSFERs of token 0
+  whose amount equals the BNB sent succeed (e.g. tx 0x591d6f29...) and the
+  router holds no BNB afterwards.
+
+Each command is a numbered step ("Step N of M", fields "N. ...", details
+"Step N: ..."). A step with the allow-revert flag reads "(allowed to fail)"
+and adds a warning. Warnings also cover: a recipient that is neither this
+account nor the router; PAY_PORTION to anyone but this account ("This may be
+a fee"); every PERMIT2_PERMIT (token, amount, spender and expiry of the
+allowance it sets), plus an unlimited allowance (2^160 - 1) and a spender
+other than this router; unknown tokens and near-unlimited amounts; and the
+two-argument `execute`, which has no deadline. Every leaf of every input is a
+field or a detail; `universal_router::tests::every_argument_is_on_the_review`
+checks each command.
+
+Refused: any other command byte, including INFI_SWAP (0x10; its Infinity
+action encoding is not published in a form Bigner may use), the stable-swap
+commands, BALANCE_CHECK_ERC20, batch permits and transfers, position-manager
+calls and sub-plans; more than 8 commands; command and input counts that
+differ; inputs that are not the canonical encoding of the documented struct
+(truncated, padded, dirty); malformed routes; and any chain but 56. In a
+sample of chain-56 traffic on 2026-11-26, INFI_SWAP was in about 40% of
+`execute` calls to the Infinity router, so those are refused.
 
 ## Tokens
 
@@ -452,10 +610,19 @@ phrase returned) are JVM strings and cannot be wiped by Rust.
 eth_account. `tests/xcheck/run.sh` regenerates them and checks Bigner's
 output with the JS libraries.
 
+`tests/pancakeswap.rs` renders `tests/pancakeswap_vectors.txt`: real chain-56
+transactions (each with its hash, block and sender) to the PancakeSwap
+routers, WBNB, BSC-USD and the 1inch routers, plus calls encoded with
+`cast calldata`. It also covers the refusals: unknown Universal Router
+commands (INFI_SWAP, stable swap), truncated inputs, malformed v3 routes,
+multicalls with an unknown, nested or short inner call or too many calls,
+trailing bytes on every contract but the 1inch routers, other lengths of
+trailing data on those, and other chains.
+
 `tests/erc7730.rs` renders `tests/erc7730_vectors.txt`. Its calldata comes from
 two sources outside this crate's encoder. Some are real transactions from the
 registry's own test files: Ondo's BSC mints, redeems and limit orders, plus
 1inch, KyberSwap, Velora and Permit2 calls replayed at the BSC address. The
 rest were encoded with Foundry's `cast calldata`. It also covers the
 refusals: wrong chain, wrong contract, unknown selector, unsupported format
-or path, a malformed tuple, and trailing calldata.
+or path, a malformed tuple, and trailing calldata (the 1inch tag aside).

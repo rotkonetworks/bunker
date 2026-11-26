@@ -12,8 +12,10 @@ Bigner is an independent project. It is not affiliated with BNB Chain.
 
 Early, untested on devices. The app creates or imports one recovery phrase,
 stores it encrypted under an Android Keystore key, pairs with MetaMask and
-Rabby, and scans, reviews and signs BNB transfers and ERC-20 transfers and
-approvals.
+Rabby, and scans, reviews and signs BNB transfers, ERC-20 transfers,
+approvals and allowance changes, WBNB wrapping, PancakeSwap swaps and
+liquidity (v2 Router, v3 SwapRouter, Smart Router, Universal Router) and the
+aggregator calls described in `rust/core/README.md`.
 
 ## Pairing with MetaMask and Rabby
 
