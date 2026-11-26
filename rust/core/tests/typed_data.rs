@@ -314,6 +314,10 @@ fn testnet_permit_and_message_are_accepted_with_testnet_on() {
     let sig = sign(&req, true).unwrap();
     assert_eq!(sig, sign(&request(b"hello testnet", 3, None), false).unwrap(), "the chain does not change a message signature");
     assert!(matches!(refused(&req, false), BunkerError::TestnetRequest { .. }));
+    // The message's own rules come first: an unreadable one is refused as
+    // such, not named a testnet request.
+    let e = refused(&request(&[0xff; 40], 3, Some(97)), false);
+    assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{e:?}");
     // A chain 56 message with Testnet on is the mainnet error.
     let e = refused(&request(b"hello", 3, Some(56)), true);
     assert!(matches!(e, BunkerError::MainnetRequest { .. }), "{e:?}");

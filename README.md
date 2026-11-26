@@ -182,7 +182,7 @@ written from scratch here.
   log never leaves the phone except as a QR code the user asks for. Clearing
   it is itself logged.
 - **Logging of online events.** Today Bunker shows the air-gap status
-  (radios, airplane mode) only while the app is open. Zigner records every
+  (airplane mode, Wi-Fi, Bluetooth, NFC) only while the app is open. Zigner records every
   time it finds the device online as a "device was online" event and keeps
   a sticky danger flag. The flag stays set, with a warning on the home
   screen, until the user acknowledges it, and the acknowledgement is logged

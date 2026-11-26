@@ -259,11 +259,12 @@ fn unsupported_chain(c: &dyn std::fmt::Display) -> BunkerError {
 /// or without the seed) and signing all run this on the raw request bytes.
 ///
 /// Order: the request decodes and names no chain other than 56 or 97; the
-/// payload decodes and its chain (transaction or typed-data domain) is 56 or
-/// 97 and agrees with the request's. Only then is the chain compared with the
-/// Testnet setting, so a 97 request with Testnet off is
-/// [`BunkerError::TestnetRequest`] (and 56 with it on
-/// [`BunkerError::MainnetRequest`]) before any account or display check.
+/// payload decodes (including the typed-data and message text rules) and its
+/// chain (transaction or typed-data domain) is 56 or 97 and agrees with the
+/// request's. Only then is the chain compared with the Testnet setting, so a
+/// 97 request with Testnet off is [`BunkerError::TestnetRequest`] (and 56 with
+/// it on [`BunkerError::MainnetRequest`]) before the account and path checks
+/// and the review.
 pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> Result<PublicChecked> {
     let request = parse_sign_request(cbor_bytes)?;
     // MetaMask's QR keyring sends no request chain id with typed data and

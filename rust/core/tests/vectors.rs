@@ -278,6 +278,25 @@ fn testnet_transfer_is_accepted_with_testnet_on() {
 }
 
 #[test]
+fn testnet_eip1559_token_transfer_is_accepted_with_testnet_on() {
+    // EIP1559_56_USDT with the chain id byte (0x02 || f86c || 38 ...) set to 97.
+    let mut tx = parse_sign_request(&unhex(EIP1559_56_USDT.cbor)).unwrap().sign_data;
+    assert_eq!(&tx[..4], &[0x02, 0xf8, 0x6c, 0x38]);
+    tx[3] = 0x61;
+    let req = build_request(&tx, 4, 97, STD_PATH, None, None);
+    let r = review_both(&req, true).unwrap();
+    assert_eq!((r.chain_id, r.is_testnet, r.tx_type.as_str()), (97, true, "EIP-1559"));
+    // USDT is a mainnet built-in: on chain 97 the contract is unknown.
+    assert_eq!(r.warnings[0], bunker_core::display::UNKNOWN_CONTRACT_WARNING);
+    assert!(r.fields.iter().any(|f| f.value.contains("raw units of an unknown token")), "{:?}", r.fields);
+    let c = check(&req, &seed(), true).unwrap();
+    let sig = request::sign_tx(&c).unwrap();
+    assert_recovers_to(&c, &sig);
+    assert!(sig[64] <= 1, "EIP-1559 v is the y parity: {}", sig[64]);
+    assert!(matches!(err_of(&req, false), BunkerError::TestnetRequest { .. }));
+}
+
+#[test]
 fn the_testnet_error_comes_after_decoding_and_before_the_rest() {
     // A chain 97 request for another wallet: the setting is named first.
     let req = build_request(&legacy_payload_97(), 1, 97, STD_PATH, Some(0xdeadbeef), None);

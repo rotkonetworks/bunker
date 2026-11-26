@@ -331,9 +331,10 @@ Warnings the core adds on its own (all in `warnings`):
   chain 97 request with `testnet = false` is `TestnetRequest`, and a valid
   chain 56 request with `testnet = true` is `MainnetRequest`. The app offers
   to flip the setting and review the same bytes again. Both are decided once
-  the request and its payload decode and the chain checks above pass, and
-  before the account, path and display checks. Undecodable bytes are
-  `Malformed`, never a testnet request.
+  the request and its payload decode (including the typed-data and message
+  text rules) and the chain checks above pass, and before the account and
+  path checks and the review. Undecodable bytes are `Malformed`, never a
+  testnet request.
 - Derivation paths other than `m/44'/60'/0'/0/i`, a source fingerprint that
   isn't this seed's, or an `address` that isn't the derived one.
 - Typed data (data type 2) and personal messages (data type 3) that fail the
