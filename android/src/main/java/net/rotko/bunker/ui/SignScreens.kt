@@ -39,6 +39,7 @@ import net.rotko.bunker.Screen
 import uniffi.bunker_core.BunkerException
 import uniffi.bunker_core.FieldKind
 import uniffi.bunker_core.ReviewField
+import uniffi.bunker_core.ReviewKind
 import uniffi.bunker_core.ScannedUr
 import uniffi.bunker_core.UrDecoder
 
@@ -207,9 +208,24 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                 OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Reject") }
             }
             else -> {
+                // Typed data and messages are not transactions: say so first,
+                // above the title, in the strongest colour.
+                review.notice?.let { notice ->
+                    AlertBox(
+                        when (review.kind) {
+                            ReviewKind.MESSAGE -> "Message signature, not a transaction"
+                            else -> "Off-chain signature, not a transaction"
+                        },
+                        listOf(notice),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
                 Text(review.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
                 Spacer(Modifier.height(4.dp))
-                Text("${review.chainName} (chain ${review.chainId})", color = Tokens.TextMuted)
+                Text(
+                    if (review.kind == ReviewKind.MESSAGE) review.chainName else "${review.chainName} (chain ${review.chainId})",
+                    color = Tokens.TextMuted,
+                )
                 Spacer(Modifier.height(16.dp))
 
                 if (review.warnings.isNotEmpty()) {
@@ -222,17 +238,21 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                     Mono(review.fromAddress)
                     Spacer(Modifier.height(12.dp))
                     review.fields.forEach { FieldView(it) }
-                    FieldBlock("Transaction type", review.txType, FieldKind.RAW)
+                    FieldBlock(if (review.kind == ReviewKind.TRANSACTION) "Transaction type" else "Signature type", review.txType, FieldKind.RAW)
                 }
-                // Every contract call argument is on this screen: what the
-                // fields above do not show is listed here, raw, by ABI name.
-                // Always expanded, never behind a tap.
+                // Every contract call argument (or typed-data member) is on
+                // this screen: what the fields above do not show is listed
+                // here, raw, by name. Always expanded, never behind a tap.
                 if (review.details.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Card {
                         Text("More details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Other arguments of this call, as raw values.",
+                            when (review.kind) {
+                                ReviewKind.TRANSACTION -> "Other arguments of this call, as raw values."
+                                ReviewKind.TYPED_DATA -> "Other members of the message and its domain, as raw values."
+                                ReviewKind.MESSAGE -> "About the message."
+                            },
                             color = Tokens.TextMuted,
                             style = MaterialTheme.typography.bodySmall,
                         )

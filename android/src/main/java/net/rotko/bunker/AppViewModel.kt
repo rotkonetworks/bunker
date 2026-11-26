@@ -589,7 +589,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val list = reviewTokenList
         runBusy {
             val encoder = try {
-                withSecret(auth, "Approve and sign", "Sign the transaction you just reviewed") { secret ->
+                withSecret(auth, "Approve and sign", "Sign what you just reviewed") { secret ->
                     withContext(Dispatchers.Default) {
                         uniffi.bunker_core.walletSignRequestWithTokens(secret, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
                     }
