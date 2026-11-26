@@ -21,6 +21,18 @@ approvals and allowance changes, WBNB wrapping, PancakeSwap swaps and
 liquidity (v2 Router, v3 SwapRouter, Smart Router, Universal Router) and the
 aggregator calls described in `rust/core/README.md`.
 
+It also signs two kinds of off-chain request, shown in full or refused:
+
+- EIP-712 typed data (MetaMask's `eth_signTypedData_v4`) on BNB Smart Chain:
+  EIP-2612 permits for any token, Permit2 approvals and transfers
+  (PancakeSwap's and Uniswap's Permit2), UniswapX orders and 1inch limit
+  orders. Bunker parses and hashes the typed data itself and shows every
+  member. The review starts with a warning that the signature sends nothing
+  now but can let someone move tokens later. Typed data it cannot show is
+  refused: "Bunker can't show this typed data, so it won't sign it."
+- Personal messages (`personal_sign`), only when they are readable text.
+  Hex blobs, hashes and transactions disguised as messages are refused.
+
 ## Pairing with MetaMask and Rabby
 
 Bunker pairs over QR codes using the ERC-4527 QR-hardware-wallet flow. On the

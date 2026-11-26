@@ -30,8 +30,20 @@ Vendored data, from commit 7010e0b2ffb31d5f1b1f718e1bb61ccc4fdda1a5:
   changed. rust/core/erc7730/update.sh regenerates them.
 - rust/core/tests/erc7730_vectors.txt (registry_* lines): calldata taken from
   the rawTx fields of registry/*/testsv2/*.tests.json.
+- rust/core/erc7730/descriptors/*eip712*.json: copies of these EIP-712
+  descriptors under registry/, with context.eip712.deployments cut down to
+  chain 56 in the same way:
+  - uniswap/eip712-uniswap-permit2.json
+  - uniswap/eip712-UniswapX-DutchOrder.json
+  - uniswap/eip712-UniswapX-ExclusiveDutchOrder.json
+  - uniswap/eip712-UniswapX-LimitOrder.json
+  - uniswap/eip712-uniswap-V2DutchOrder.json
+  - 1inch/eip712-1inch-limit-order.json
+  - 1inch/eip712-AggregationRouterV6.json
+  - uniswap/common-eip712-uniswap.json (their include)
 
-The ERC-7730 interpreter (rust/core/src/erc7730.rs) is written from the
+The ERC-7730 interpreters (rust/core/src/erc7730.rs for calldata,
+rust/core/src/typed_review.rs for EIP-712 messages) are written from the
 specification text (specs/erc-7730.md in the registry). No code is copied.
 
 ------------------------------------------------------------------------------
@@ -43,6 +55,14 @@ under CC0 1.0 Universal (rust/core/erc7730/local/LICENSE), the registry's
 licence, so they can be submitted to it. Their field layout follows the
 registry's Uniswap v2/v3 router and WETH descriptors (CC0) at the commit
 above; no file is copied.
+
+rust/core/erc7730/local/pancakeswap--eip712-Permit2.json binds PancakeSwap's
+Permit2 on chain 56 (0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768, BSC row of
+https://developer.pancakeswap.finance/contracts/permit2/addresses, fetched
+2026-11-26; its DOMAIN_SEPARATOR() read from a public chain-56 RPC equals the
+EIP-712 hash of the domain {name: "Permit2", chainId: 56, verifyingContract}).
+Its display section is copied from the registry's
+uniswap/eip712-uniswap-permit2.json (CC0) at the commit above.
 
 ------------------------------------------------------------------------------
 PancakeSwap: facts used, no code
@@ -165,6 +185,19 @@ Used in rust/core:
 - src/ui/gui_chain/multi/web3/gui_eth.c (ERC-20 token table, "// BSC"
   section): contract addresses and decimals of USDT (BSC-USD), USDC, WBNB,
   BTCB and ETH on BSC, in rust/core/src/display.rs (BSC_TOKENS).
+- rust/apps/ethereum/src/lib.rs (sign_personal_message,
+  sign_typed_data_message) at commit
+  bd06fe2e461a066c9f5861f5b182ed52aafa9130: the signature v convention for
+  personal messages and typed data (recid + 27). Re-implemented in
+  rust/core/src/request.rs (sign). No code is copied.
+
+Keystone's @keystonehq/base-eth-keyring 0.15.1 (npm, MIT, same licence
+and licensor): signTypedData and signPersonalMessage, the encoding of
+ERC-4527 typed-data and personal-message requests (sign-data the UTF-8 of
+JSON.stringify(typedData) with data type 2, or the message bytes with data
+type 3; no chain id; the account address; r || s || v returned as is).
+Facts only; rust/core/src/request.rs and eip712.rs parse that form. No code
+is copied.
 
 Copyright (c) Year YANSSIE HK LIMITED.
 
@@ -186,3 +219,20 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEAL
 Software: All Keystone associated files.
 License: MIT
 Licensor: YANSSIE HK LIMITED.
+
+------------------------------------------------------------------------------
+Typed-data and message test tools (not shipped)
+
+Read or run only to confirm formats and produce test vectors; no code from
+them is in Bunker:
+
+- @metamask/eth-qr-keyring 3.0.2 (ISC): read to confirm that MetaMask's
+  current QR keyring builds typed-data and personal-message requests as
+  Keystone's base-eth-keyring does (above).
+- @metamask/eth-sig-util 8.2.0 (ISC), ethers 6.17.0 (MIT), Python
+  eth_account 0.13.7 (MIT), @keystonehq/bc-ur-registry-eth 0.15.2 (ISC),
+  @ngraveio/bc-ur (MIT): run by rust/core/tests/xcheck/typed*.{js,py,sh} to
+  build the requests and compute the digests and signatures in
+  rust/core/tests/typed_vectors.txt, and to recover Bunker's signatures.
+- The EIP-712 specification's Mail example (CC0) in
+  rust/core/src/eip712.rs tests.

@@ -222,10 +222,10 @@ Every function that can fail throws a subclass of `BunkerException` (Rust
 |---|---|
 | `InvalidMnemonic` | wrong word, word count or checksum |
 | `InvalidQr` | not a UR, wrong UR type, corrupt or mismatched frame |
-| `NotSupported` | typed data (EIP-712) or personal message: not supported yet |
+| `NotSupported` | reserved (no longer used: typed data and personal messages are reviewed, see below) |
 | `WrongChain` | request or transaction chain id isn't 56 (or 97 when `testnet`) |
 | `WrongAccount` | other path, other wallet fingerprint, address mismatch, or (signing) an account xpub that is not this seed's |
-| `CannotDisplay` | contract call/creation, access list or other content Bunker can't show |
+| `CannotDisplay` | contract call/creation, access list, typed data or message, or other content Bunker can't show |
 | `Malformed` | bad CBOR/RLP, trailing bytes, oversize, data-type mismatch, malformed account xpub |
 | `Internal` | randomness or derivation failure |
 | `InvalidTokenList` | token list with a bad signature, format or chain, or a build without a token list key |
@@ -270,17 +270,24 @@ data class TxReview(
     title: String,            // "Send BNB", "Send token", "Approve token spending", "Revoke token approval",
                               // "Move tokens with an allowance", "Increase/Decrease token allowance",
                               // an ERC-7730 descriptor's intent ("Swap", "Mint GM Token", ...), or the
-                              // steps of a multicall or Universal Router call joined by " + "
-    chainName: String, chainId: ULong,
+                              // steps of a multicall or Universal Router call joined by " + ";
+                              // typed data: "Permit token spending", "Permit: revoke token
+                              // allowance" or a descriptor's intent; messages: "Sign message"
+    chainName: String, chainId: ULong, // messages: "Any chain (...)" and 0
     fromAddress: String, accountIndex: UInt,
-    txType: String,           // "Legacy (EIP-155)" | "EIP-1559"
+    txType: String,           // "Legacy (EIP-155)" | "EIP-1559" | "EIP-712 typed data" |
+                              // "Personal message (EIP-191)"
     fields: List<ReviewField>,
-    details: List<ReviewField>, // "More details": call arguments `fields` does not show
+    details: List<ReviewField>, // "More details": call arguments (or typed-data members) `fields` does not show
     warnings: List<String>,
-    signingHash: String,      // 0x keccak256 of the signed payload
-    requestId: String?)       // UUID
+    signingHash: String,      // 0x keccak256 of the signed payload (typed data: the EIP-712 digest;
+                              // messages: the EIP-191 personal-message hash)
+    requestId: String?,       // UUID
+    kind: ReviewKind,         // TRANSACTION, TYPED_DATA or MESSAGE
+    notice: String?)          // typed data and messages: the off-chain notice, shown first
 data class ReviewField(label: String, value: String, kind: FieldKind)
 enum class FieldKind { ADDRESS, AMOUNT, TOKEN_AMOUNT, RAW }
+enum class ReviewKind { TRANSACTION, TYPED_DATA, MESSAGE }
 ```
 
 `fields` lists the action's fields first (e.g. To, Amount, or Token, Spender,
@@ -315,7 +322,9 @@ Warnings the core adds on its own (all in `warnings`):
   transaction. A missing request chain id is also refused.
 - Derivation paths other than `m/44'/60'/0'/0/i`, a source fingerprint that
   isn't this seed's, or an `address` that isn't the derived one.
-- Data types 2 and 3 (not supported yet). Typed transactions other than 0x02.
+- Typed data (data type 2) and personal messages (data type 3) that fail the
+  rules in [Typed data](#typed-data-eip-712) and
+  [Personal messages](#personal-messages). Typed transactions other than 0x02.
   Pre-EIP-155 legacy transactions. Non-empty access lists.
 - Non-canonical RLP, trailing bytes, unknown CBOR keys, oversize inputs.
 - Calldata other than strictly encoded ERC-20 `transfer`, `approve`,
@@ -515,8 +524,8 @@ Not covered: the registry has no chain 56 deployment for CoW Protocol or the
 Uniswap routers (WBNB and PancakeSwap are covered by Bunker's own
 descriptors). The OKX DEX
 router descriptors were left out because every function in them reads
-addresses through byte slices. EIP-712 descriptors (e.g. `permit`) are not
-used, because typed data is not supported yet.
+addresses through byte slices. The registry's `eip712` descriptors are used
+for typed data, see [Typed data](#typed-data-eip-712).
 
 ## PancakeSwap Universal Router
 
@@ -597,6 +606,165 @@ differ; inputs that are not the canonical encoding of the documented struct
 (truncated, padded, dirty); malformed routes; and any chain but 56. In a
 sample of chain-56 traffic on 2026-11-26, INFI_SWAP was in about 40% of
 `execute` calls to the Infinity router, so those are refused.
+
+## Typed data (EIP-712)
+
+`eth-sign-request` data type 2. MetaMask's QR keyring sends the UTF-8 text of
+`JSON.stringify(typedData)` (the `eth_signTypedData_v4` document: `types`,
+`primaryType`, `domain`, `message`), the account `address`, and no chain id
+(Keystone's `@keystonehq/base-eth-keyring` 0.15.1, MIT, `signTypedData`;
+`@metamask/eth-qr-keyring` 3.0.2 does the same). `eip712.rs` parses and hashes
+it on the device; `typed_review.rs` decides what the review shows.
+
+**Chain.** The domain's `chainId` (a JSON integer, a decimal string or a `0x`
+string) must be 56, or 97 with `testnet`. A domain without `chainId`, or with
+another chain, is `WrongChain`. A request chain id is optional here; when it is
+present it must be the same chain.
+
+**Parsing** (`Malformed` otherwise):
+
+- At most 32 KiB, JSON nesting 16, 4096 JSON values, 24 types, 48 members per
+  type, 64 elements per array (and as a fixed array length), 4 array
+  dimensions, 512 leaves in domain and message together, names of 64
+  characters (`[A-Za-z_$][A-Za-z0-9_$]*`).
+- Strict JSON (`json.rs`): UTF-8 only, no byte order mark, nothing after the
+  document, no duplicate member names, no raw control characters or unpaired
+  surrogates in strings.
+- Exactly the top-level members `types`, `primaryType`, `domain`, `message`.
+- Types: each a non-empty list of `{"name", "type"}` objects; member types
+  are `address`, `bool`, `string`, `bytes`, `bytes1`..`bytes32`,
+  `uint8`..`uint256` and `int8`..`int256` in steps of 8, a defined struct, or
+  arrays of those (`T[]`, `T[n]`), written canonically. Refused: undefined
+  types, malformed types, a struct that refers to itself directly or not,
+  a struct that no path from the primary type uses, a struct name that reads
+  like an atomic type, `EIP712Domain` as the primary type or referenced by
+  another type.
+- `EIP712Domain` members only from `name` (string), `version` (string),
+  `chainId` (uint256), `verifyingContract` (address), `salt` (bytes32).
+- Values: the domain and every struct value have exactly their type's
+  members (none missing, none extra, no `null`). Integers are JSON integers
+  (no fraction or exponent), canonical decimal strings, or `0x` hex strings,
+  and must fit their type (`uintN` below 2^N, `intN` in its signed range).
+  Addresses are 20 bytes of hex, lower case, upper case or a valid EIP-55
+  checksum. `bytesN` has exactly N bytes; `bytes` is whole bytes of `0x` hex.
+  Strings must pass the printable rule (`text.rs`: no control characters
+  other than line feed and tab, no direction overrides, no zero-width or other
+  invisible characters, no private-use characters or noncharacters).
+
+**Hashing**: `encodeType` (the primary type, then every referenced struct
+sorted by name), `hashStruct`, `encodeData` with atomic values padded to 32
+bytes (negative integers in two's complement), `bytes` and `string` hashed,
+structs as their `hashStruct`, arrays as the keccak256 of their elements'
+encodings; the digest is `keccak256(0x19 0x01 || domainSeparator ||
+hashStruct(message))`. Checked against the EIP-712 Mail example and against
+MetaMask's eth-sig-util, ethers and eth_account (see
+[Test vectors](#test-vectors)).
+
+**Display.** All or nothing, as for contract calls. In order:
+
+1. Built-in EIP-2612 permit: the primary type's `encodeType` is exactly
+   `Permit(address owner,address spender,uint256 value,uint256 nonce,uint256
+   deadline)`, on any token: the domain's `verifyingContract`, which must be
+   present. Title "Permit token spending" ("Permit: revoke token allowance"
+   for a value of 0). Fields: Token (from `display::Tokens`, else "Unknown
+   token 0x..."), Owner, Spender, Allowance ("Unlimited" at 2^255 or more),
+   Valid until (a date, or "never expires (N)" past the year 9999), Permit
+   nonce. Warnings: the unknown-contract warning for a token outside the
+   token list; unlimited and near-unlimited permits (the same 2^128 and 10^15
+   whole-token rules as approvals); an owner that is not the signing account.
+2. ERC-7730 `eip712` descriptors. A descriptor applies only when the
+   domain's `chainId` and `verifyingContract` are one of its deployments, its
+   `context.eip712.domain` values (name, version) equal the domain's (a
+   difference is a refusal), and the `encodeType` of the message's primary
+   type, recomputed from the message's own `types`, equals the format key.
+   Each key is parsed and must re-encode to itself at load time; the
+   descriptor's own text is never trusted for the schema. Descriptors with
+   `domainSeparator`, `schemas` or other binding keys are refused. Fields:
+   "Protocol" (owner), "Contract" (name and verifying contract), then the
+   descriptor's fields. Supported: formats `raw`, `addressName`,
+   `tokenAmount`, `amount` (BNB), `date` (timestamp); paths of member names,
+   `[i]`, `[]` (one field per element, labelled "(1 of 2)"; a `tokenPath`
+   with `[]` takes the same element), `#.`, `@.to` (the verifying contract)
+   and `@.from` (the signing account); `visible` absent, `always`,
+   `optional`, `never`; groups with only `path` and `fields`. Anything else
+   refuses that format.
+3. Anything else is `CannotDisplay`: "Bunker can't show this typed data, so
+   it won't sign it." There is no raw-JSON fallback.
+
+| Descriptor | Deployment (chain 56) | Primary types shown |
+|---|---|---|
+| Uniswap Permit2 (registry) | `0x0000…78BA3` | PermitSingle, PermitBatch, PermitTransferFrom |
+| UniswapX Dutch, Exclusive Dutch, V2 Dutch, Limit orders (registry) | `0x0000…78BA3` | PermitWitnessTransferFrom (four witness types) |
+| 1inch Limit Order Protocol v2 (registry) | `0x1e38…6362` | Order |
+| 1inch Aggregation Router V6 (registry) | `0x1111…2A65` | Order |
+| PancakeSwap Permit2 (`erc7730/local/`, CC0) | `0x31c2…c768` | PermitSingle, PermitBatch, PermitTransferFrom |
+
+The registry descriptors come from the same pinned commit as the calldata
+ones and are regenerated by `update.sh` (deployments cut down to chain 56).
+PancakeSwap's Permit2 address is the BSC row of
+https://developer.pancakeswap.finance/contracts/permit2/addresses (fetched
+2026-11-26); its `DOMAIN_SEPARATOR()` on chain 56 returns the hash of
+`EIP712Domain{name: "Permit2", chainId: 56, verifyingContract}`
+(0x024cdb51...), as Uniswap's Permit2 does at its address (0x4142cc3c...).
+Its display section is the registry's Uniswap Permit2 one.
+
+Not covered: the registry's chain-56 permit descriptors (the 1INCH and
+Polkastarter tokens) add nothing over the built-in permit handler, and no
+built-in token has one; CoW Protocol and 0x have no chain-56 EIP-712
+deployment in the registry, and Ondo none at all; Safe transactions (their
+`data` is a nested call), Velora/ParaSwap orders, Porto and Flying Tulip
+were left out. DAI-style permits (`holder`, `allowed`) and any other type
+are refused.
+
+**Every member is on the review.** Each leaf of the message (array elements
+by index, an empty array as one entry) is shown by a field (its path, or the
+token of a shown `tokenAmount`) or listed in the details by path, e.g.
+`details[1].nonce` or `witness.info.reactor`. The domain's chain is the
+review's chain, its `verifyingContract` the Contract or Token field, and its
+other members are details (`domain.name`, `domain.version`, `domain.salt`).
+The details end with "Primary type", "Domain hash" and "Message hash", which
+a hot wallet can compare. `typed_review::tests::every_member_is_on_the_review`
+checks this for every format and the built-in permit.
+
+**The review**: `kind` TYPED_DATA, `txType` "EIP-712 typed data", the domain's
+chain, `signingHash` the digest, and `notice` first on the screen: "Off-chain
+signature. Signing this can let 0x... take tokens from this account later,
+without another approval or transaction." (naming the message's top-level
+`spender`; the permit names the token too), or, without a spender, "...
+Nothing is sent now, but this signature can be used later to move funds from
+this account, without another approval or transaction."
+
+## Personal messages
+
+`eth-sign-request` data type 3: `personal_sign`. MetaMask sends the message
+bytes, the address and no chain id. Bunker signs
+`keccak256("\x19Ethereum Signed Message:\n" || length || message)` only if
+it can show the message as text (`message.rs`); otherwise `CannotDisplay`:
+
+- not empty, at most 8 KiB, valid UTF-8, the printable rule above, not only
+  blank space;
+- not exactly 32 bytes, and not hex text of 32 bytes (a hash presented as a
+  message);
+- not starting with 0x19 (EIP-191 signed data), not an RLP list or a typed
+  transaction byte followed by one, and not hex text of any of these.
+
+There is no hex view and no blind signing. A request chain id, if present,
+must be this chain; the signature itself is not tied to a chain, so the
+review's chain reads "Any chain (a message signature is not tied to one)" with
+`chainId` 0. The field "Message" holds the text, the details its length,
+`kind` is MESSAGE, `txType` "Personal message (EIP-191)", and `notice`:
+"Message signature. Signing this can authorize a login or an off-chain action,
+such as an order or a permission, wherever this signature is accepted. Sign
+only a message you expect and understand."
+
+## Signatures for typed data and messages
+
+`ur:eth-signature` with r || s || v, low s, and v = 27 + recovery id: the
+`eth_signTypedData_v4` / `personal_sign` form that MetaMask's QR keyring
+returns to the dapp unchanged, and what Keystone firmware produces
+(`sign_typed_data_message`, `sign_personal_message`, see NOTICE). Signing goes
+through the same path as transactions: `sign_request` re-parses the bytes,
+rebuilds the review, and requires the reviewed account xpub to be the seed's.
 
 ## Tokens
 
@@ -761,3 +929,29 @@ registry's own test files: Ondo's BSC mints, redeems and limit orders, plus
 rest were encoded with Foundry's `cast calldata`. It also covers the
 refusals: wrong chain, wrong contract, unknown selector, unsupported format
 or path, a malformed tuple, and trailing calldata (the 1inch tag aside).
+
+`tests/typed_data.rs` covers typed data and personal messages with
+`tests/typed_vectors.txt`, made outside this crate by
+`tests/xcheck/typed.js`: sign requests built the way MetaMask's QR keyring
+builds them (`@metamask/eth-qr-keyring` 3.0.2 over Keystone's
+`EthSignRequest`: JSON text or message bytes, no chain id, the address) for a
+PancakeSwap Permit2 PermitSingle, a Uniswap Permit2 PermitBatch and
+PermitTransferFrom, two EIP-2612 permits (USDT, and an unknown token with
+unlimited value and deadline), a 1inch V6 order and a sign-in message, plus
+three documents Bunker hashes but will not show (the EIP-712 Mail example on
+chain 56, one with every member type, nested structs, negative integers and
+multi-dimensional arrays, and one with empty arrays). The digests are
+MetaMask's `@metamask/eth-sig-util` 8.2.0 (V4) and ethers 6.17.0, which agree;
+the signatures are eth-sig-util's for the same key, and Bunker's must match
+byte for byte. `tests/xcheck/typed_check.py` recomputes every digest and
+signature with Python eth_account 0.13.7 (run it on Python 3.12: eth_account
+fails to import on 3.14) and recovers the signer from Bunker's signatures;
+`tests/xcheck/typed_verify.js` decodes Bunker's `ur:eth-signature` with
+Keystone's registry and recovers it with eth-sig-util and ethers.
+`tests/xcheck/typed_run.sh` runs all three. The tests also cover the renders
+(Permit2, EIP-2612), the refusals (wrong, missing or mismatched chain,
+unknown primary type, another contract or domain name, an extra member or
+top-level member, a cyclic or unused type, an extra domain member, duplicate
+keys, out-of-range values, oversize documents, non-printable, 32-byte,
+0x19-prefixed and RLP messages), review/sign parity, and truncated and
+bit-flipped requests.
