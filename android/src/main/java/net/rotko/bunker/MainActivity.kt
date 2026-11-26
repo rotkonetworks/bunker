@@ -1,12 +1,12 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
-import net.rotko.bigner.ui.BignerApp
-import net.rotko.bigner.ui.BignerTheme
+import net.rotko.bunker.ui.BunkerApp
+import net.rotko.bunker.ui.BunkerTheme
 
 /** FragmentActivity because BiometricPrompt hosts itself in a fragment. */
 class MainActivity : FragmentActivity() {
@@ -18,7 +18,7 @@ class MainActivity : FragmentActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         val auth = Authenticator(this)
         setContent {
-            BignerTheme { BignerApp(vm, auth) }
+            BunkerTheme { BunkerApp(vm, auth) }
         }
     }
 

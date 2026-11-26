@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import net.rotko.bigner.AirGapStatus
+import net.rotko.bunker.AirGapStatus
 
 /** Scrolling page with an optional Back button and a title. */
 @Composable

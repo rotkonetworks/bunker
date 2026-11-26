@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 /**
  * Public data derived from the seed, cached so that viewing addresses or the
@@ -24,7 +24,7 @@ data class PublicAccount(
          * v2 added the account xpub, v3 the MAC line ([seal]). Older caches
          * are refused and rebuilt by an unlock.
          */
-        private const val HEADER = "bigner-public-v3"
+        private const val HEADER = "bunker-public-v3"
         private const val MAC_PREFIX = "mac="
         private val MAC_LINE = Regex("^mac=[0-9a-f]{64}$")
         private val FINGERPRINT = Regex("^[0-9a-f]{8}$")

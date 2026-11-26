@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -18,13 +18,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import net.rotko.bigner.AppViewModel
-import net.rotko.bigner.Authenticator
-import net.rotko.bigner.Screen
-import net.rotko.bigner.WordPicker
+import net.rotko.bunker.AppViewModel
+import net.rotko.bunker.Authenticator
+import net.rotko.bunker.Screen
+import net.rotko.bunker.WordPicker
 
 /*
- * Recovery phrase words are never typed into a text field: Bigner's own
+ * Recovery phrase words are never typed into a text field: Bunker's own
  * keyboard (WordKeyboard) picks them from the BIP39 list, so the system
  * keyboard, autofill and the clipboard never see them.
  */
@@ -45,7 +45,7 @@ fun CreateWordsScreen(vm: AppViewModel) {
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { vm.hideNewWords() }, modifier = Modifier.fillMaxWidth()) { Text("Hide the words") }
         } else {
-            // Hidden until asked for, and again whenever Bigner leaves the
+            // Hidden until asked for, and again whenever Bunker leaves the
             // screen (screen timeout, app switch).
             Card {
                 Text("The words are hidden", style = MaterialTheme.typography.titleMedium)
@@ -116,7 +116,7 @@ fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
 
     Page("Import account", onBack = { vm.back() }) {
         Text(
-            "Pick each word of your recovery phrase with Bigner's keyboard below. " +
+            "Pick each word of your recovery phrase with Bunker's keyboard below. " +
                 "The phone's keyboard and clipboard are not used.",
             color = Tokens.TextMuted,
         )

@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 /**
  * On-disk layout of the encrypted phrase:
@@ -13,7 +13,7 @@ class SeedBlob(val iv: ByteArray, val ciphertext: ByteArray) {
         const val GCM_TAG_BITS = 128
 
         /** Additional authenticated data: binds the ciphertext to its purpose and format. */
-        val AAD: ByteArray = "bigner-seed-v1".toByteArray(Charsets.US_ASCII)
+        val AAD: ByteArray = "bunker-seed-v1".toByteArray(Charsets.US_ASCII)
 
         fun decode(bytes: ByteArray): SeedBlob? {
             if (bytes.size < 2 || bytes[0] != VERSION) return null

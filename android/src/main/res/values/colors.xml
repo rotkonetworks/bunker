@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Mirrors ui/Tokens.kt for the resources that load before Compose. -->
-    <color name="bigner_background">#FF0B0E11</color>
-    <color name="bigner_yellow">#FFF0B90B</color>
-
-    <!-- Bunker brand palette (brand/README.md). Same values as ui/Tokens.kt;
-         the bunker_* drawables reference these. The bigner_* pair above goes
-         away in the rename pass. -->
+    <!-- Bunker brand palette (brand/README.md). Same values as ui/Tokens.kt,
+         for the theme, the splash screen and the bunker_* drawables, which
+         load outside Compose. -->
     <color name="bunker_yellow">#FFF0B90B</color>
     <color name="bunker_yellow_pressed">#FFC99A09</color>
     <color name="bunker_yellow_muted">#FF3A3016</color>

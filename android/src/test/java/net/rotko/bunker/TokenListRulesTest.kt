@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,12 +103,12 @@ class TokenListRulesTest {
         assertNull(TokenListState.open(TokenListState.encode(fresh).toByteArray(), mac))
         assertNull(TokenListState.open(byteArrayOf(), mac))
         // Malformed bodies.
-        assertNull(TokenListState.decode("bigner-tokenlist-state-v1\nchain1=5\n"))
-        assertNull(TokenListState.decode("bigner-tokenlist-state-v1\nchain56=0\n"))
-        assertNull(TokenListState.decode("bigner-tokenlist-state-v1\nchain56=-1\n"))
-        assertNull(TokenListState.decode("bigner-tokenlist-state-v1\nchain56=07\n"))
-        assertNull(TokenListState.decode("bigner-tokenlist-state-v1\nchain56=99999999999999999999\n"))
-        assertNull(TokenListState.decode("bigner-tokenlist-state-v1\nchain56=5\nchain56=6\n"))
-        assertNull(TokenListState.decode("bigner-tokenlist-state-v0\nchain56=5\n"))
+        assertNull(TokenListState.decode("bunker-tokenlist-state-v1\nchain1=5\n"))
+        assertNull(TokenListState.decode("bunker-tokenlist-state-v1\nchain56=0\n"))
+        assertNull(TokenListState.decode("bunker-tokenlist-state-v1\nchain56=-1\n"))
+        assertNull(TokenListState.decode("bunker-tokenlist-state-v1\nchain56=07\n"))
+        assertNull(TokenListState.decode("bunker-tokenlist-state-v1\nchain56=99999999999999999999\n"))
+        assertNull(TokenListState.decode("bunker-tokenlist-state-v1\nchain56=5\nchain56=6\n"))
+        assertNull(TokenListState.decode("bunker-tokenlist-state-v0\nchain56=5\n"))
     }
 }

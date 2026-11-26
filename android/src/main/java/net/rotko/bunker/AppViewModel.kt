@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 import android.app.Application
 import android.content.Context
@@ -11,10 +11,10 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import uniffi.bigner_core.BignerException
-import uniffi.bigner_core.TokenListInfo
-import uniffi.bigner_core.TxReview
-import uniffi.bigner_core.UrEncoder
+import uniffi.bunker_core.BunkerException
+import uniffi.bunker_core.TokenListInfo
+import uniffi.bunker_core.TxReview
+import uniffi.bunker_core.UrEncoder
 import java.io.File
 
 enum class Screen { Home, CreateWords, CreateConfirm, Import, SetupDone, Pairing, Scan, Review, Signed, Settings, Reveal, Wipe, TokenListImport }
@@ -37,7 +37,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val vault = SeedVault(app)
     private val cacheFile = AtomicFile(File(app.noBackupFilesDir, CACHE_FILE))
     private val cacheMac = CacheMac()
-    private val prefs = app.getSharedPreferences("bigner", Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences("bunker", Context.MODE_PRIVATE)
     private val tokenListStore = TokenListStore(app.noBackupFilesDir)
 
     var screen by mutableStateOf(Screen.Home)
@@ -64,7 +64,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** The built-in recovery phrase keyboard's word list, from the core. */
-    val wordPicker: WordPicker by lazy { WordPicker(uniffi.bigner_core.bip39EnglishWords()) }
+    val wordPicker: WordPicker by lazy { WordPicker(uniffi.bunker_core.bip39EnglishWords()) }
 
     // Signing flow.
     private var scannedCbor: ByteArray? = null
@@ -86,7 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var tokenListProblems by mutableStateOf<List<String>>(emptyList())
         private set
     /** False when this build has no token list key (every list is refused). */
-    val tokenListsEnabled: Boolean by lazy { runCatching { uniffi.bigner_core.tokenListKeySet() }.getOrDefault(false) }
+    val tokenListsEnabled: Boolean by lazy { runCatching { uniffi.bunker_core.tokenListKeySet() }.getOrDefault(false) }
     var pendingTokenList by mutableStateOf<PendingTokenList?>(null)
         private set
     /** Why the scanned token list cannot be imported; no Import button when set. */
@@ -153,8 +153,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startCreate() {
         error = null
         newWords = try {
-            WordCheck.words(uniffi.bigner_core.generateMnemonic())
-        } catch (e: BignerException) {
+            WordCheck.words(uniffi.bunker_core.generateMnemonic())
+        } catch (e: BunkerException) {
             error = e.message
             return
         }
@@ -176,8 +176,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun importPhrase(typed: String, auth: Authenticator) {
         error = null
         val phrase = try {
-            uniffi.bigner_core.validateMnemonic(typed)
-        } catch (e: BignerException) {
+            uniffi.bunker_core.validateMnemonic(typed)
+        } catch (e: BunkerException) {
             error = e.message
             return
         }
@@ -284,15 +284,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runBusy {
             try {
                 val r = withContext(Dispatchers.Default) {
-                    uniffi.bigner_core.reviewSignRequestPublicWithTokens(xpub, cbor, net, list)
+                    uniffi.bunker_core.reviewSignRequestPublicWithTokens(xpub, cbor, net, list)
                 }
                 if (stillReviewing(cbor)) {
                     reviewXpub = xpub
                     reviewTokenList = list
                     review = r
                 }
-            } catch (e: BignerException) {
-                if (stillReviewing(cbor)) reviewRefusal = e.message ?: "Bigner refused this request."
+            } catch (e: BunkerException) {
+                if (stillReviewing(cbor)) reviewRefusal = e.message ?: "Bunker refused this request."
             }
         }
     }
@@ -309,10 +309,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val encoder = try {
                 withPhrase(auth, "Approve and sign", "Sign the transaction you just reviewed") { phrase ->
                     withContext(Dispatchers.Default) {
-                        uniffi.bigner_core.signRequestWithTokens(phrase, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
+                        uniffi.bunker_core.signRequestWithTokens(phrase, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
                     }
                 }
-            } catch (e: BignerException.WrongAccount) {
+            } catch (e: BunkerException.WrongAccount) {
                 // Only a cached xpub that is not this phrase's gets here: drop
                 // the cache, so the home screen offers the Unlock that rebuilds it.
                 if (account?.accountXpub == xpub) {
@@ -362,13 +362,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val problems = mutableListOf<String>()
         if (state == null) {
             problems += "The token list record failed its integrity check, so no token list is used and none can " +
-                "be imported. Wipe Bigner to reset it."
+                "be imported. Wipe Bunker to reset it."
         }
         for (chain in TokenListState.CHAINS) {
             val bytes = tokenListStore.list(chain) ?: continue
             val info = try {
-                uniffi.bigner_core.verifyTokenList(bytes)
-            } catch (e: BignerException) {
+                uniffi.bunker_core.verifyTokenList(bytes)
+            } catch (e: BunkerException) {
                 problems += "The stored token list for chain $chain is not used: ${e.message}"
                 continue
             } catch (e: LinkageError) {
@@ -390,22 +390,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tokenListProblems = problems
     }
 
-    /** A complete ur:bigner-token-list came off the camera. */
+    /** A complete ur:bunker-token-list came off the camera. */
     private fun onTokenListScanned(bytes: ByteArray) {
         clearPendingTokenList()
         navigate(Screen.TokenListImport)
         runBusy {
             try {
                 pendingTokenList = withContext(Dispatchers.Default) { checkTokenList(bytes) }
-            } catch (e: BignerException) {
-                if (screen == Screen.TokenListImport) tokenListRefusal = e.message ?: "Bigner refused this token list."
+            } catch (e: BunkerException) {
+                if (screen == Screen.TokenListImport) tokenListRefusal = e.message ?: "Bunker refused this token list."
             }
         }
     }
 
     /** Verifies [bytes] with the core and applies the anti-rollback rule. */
     private fun checkTokenList(bytes: ByteArray): PendingTokenList {
-        val info = uniffi.bigner_core.verifyTokenList(bytes)
+        val info = uniffi.bunker_core.verifyTokenList(bytes)
         val chain = info.chainId.toLong()
         val decision = TokenListRules.decide(chain, info.sequence.toLong(), tokenListStore.state(), tokenLists[chain]?.info?.sequence?.toLong())
         return PendingTokenList(bytes, info, decision)
@@ -482,15 +482,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun derivePublic(phrase: String): PublicAccount {
-        val addresses = List(PublicAccount.ADDRESS_COUNT) { uniffi.bigner_core.deriveAddress(phrase, it.toUInt()) }
-        val fingerprint = uniffi.bigner_core.masterFingerprint(phrase).lowercase()
-        val parts = uniffi.bigner_core.exportAccount(phrase, MAX_FRAGMENT_LEN).use { enc ->
+        val addresses = List(PublicAccount.ADDRESS_COUNT) { uniffi.bunker_core.deriveAddress(phrase, it.toUInt()) }
+        val fingerprint = uniffi.bunker_core.masterFingerprint(phrase).lowercase()
+        val parts = uniffi.bunker_core.exportAccount(phrase, MAX_FRAGMENT_LEN).use { enc ->
             val n = enc.partCount().toInt()
             // Single part: one static QR. Multi-part: the n pure fragments
             // plus as many fountain parts, cycled on screen.
             List(if (n <= 1) 1 else 2 * n) { enc.nextPart() }
         }
-        val xpub = uniffi.bigner_core.accountXpub(phrase)
+        val xpub = uniffi.bunker_core.accountXpub(phrase)
         return PublicAccount(fingerprint, addresses, parts, xpub)
     }
 
@@ -536,7 +536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 error = e.message
             } catch (e: VaultException) {
                 error = e.message
-            } catch (e: BignerException) {
+            } catch (e: BunkerException) {
                 error = e.message
             } catch (e: java.security.GeneralSecurityException) {
                 error = "Keystore error: ${e.javaClass.simpleName}"
@@ -563,7 +563,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val MAX_FRAGMENT_LEN = 200u
         private const val PREF_TESTNET = "testnet"
-        const val UR_TOKEN_LIST = "bigner-token-list"
+        const val UR_TOKEN_LIST = "bunker-token-list"
         private const val CACHE_FILE = "public.txt"
         private const val LEGACY_CACHE_FILE = "public.v1.txt"
     }

@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,12 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import net.rotko.bigner.WordPicker
+import net.rotko.bunker.WordPicker
 
 private val KEY_ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
 /**
- * Bigner's own keyboard for recovery phrase words: letter keys (only those
+ * Bunker's own keyboard for recovery phrase words: letter keys (only those
  * that lead to a BIP39 word are enabled) and the matching words to pick.
  * No text field, so no IME, autofill or clipboard ever sees a word.
  * The letters typed so far live in plain `remember`, never saved state.

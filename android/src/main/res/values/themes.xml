@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Bigner" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/bigner_background</item>
-        <item name="android:statusBarColor">@color/bigner_background</item>
-        <item name="android:navigationBarColor">@color/bigner_background</item>
+    <style name="Theme.Bunker" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bunker_background</item>
+        <item name="android:statusBarColor">@color/bunker_background</item>
+        <item name="android:navigationBarColor">@color/bunker_background</item>
     </style>
 </resources>

@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -54,8 +54,8 @@ class CacheMac(private val keyAlias: String = KEY_ALIAS) {
 
     companion object {
         private const val KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "bigner.cache-mac.v1"
-        const val TOKEN_LIST_KEY_ALIAS = "bigner.tokenlist-mac.v1"
+        private const val KEY_ALIAS = "bunker.cache-mac.v1"
+        const val TOKEN_LIST_KEY_ALIAS = "bunker.tokenlist-mac.v1"
         private const val ALGORITHM = "HmacSHA256"
     }
 }

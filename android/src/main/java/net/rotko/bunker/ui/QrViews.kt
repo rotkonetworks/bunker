@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.delay
-import net.rotko.bigner.Qr
+import net.rotko.bunker.Qr
 
 /** Frame interval for animated UR codes. */
 const val UR_FRAME_MS = 200L

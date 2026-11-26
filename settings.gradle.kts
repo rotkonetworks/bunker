@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "bigner"
+rootProject.name = "bunker"
 include(":android")

@@ -24,7 +24,7 @@ val minSdkLevel = 26
 val rustAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
 // ---------------------------------------------------------------------------
-// Rust core (rust/core): cargo-ndk cross-builds libbigner_core.so per ABI,
+// Rust core (rust/core): cargo-ndk cross-builds libbunker_core.so per ABI,
 // and the crate's own uniffi-bindgen bin writes the Kotlin bindings.
 // Both land under android/build/generated and are wired into every variant.
 // ---------------------------------------------------------------------------
@@ -56,7 +56,7 @@ abstract class CargoNdkBuild @Inject constructor(private val execOps: ExecOperat
         abis.get().forEach { args += listOf("-t", it) }
         args += listOf("--platform", apiLevel.get().toString(), "-o", out.absolutePath)
         // --locked: build exactly the dependency versions in Cargo.lock.
-        args += listOf("build", "-p", "bigner_core", "--lib", "--locked")
+        args += listOf("build", "-p", "bunker_core", "--lib", "--locked")
         if (release.get()) args += "--release"
         execOps.exec {
             workingDir = workspace.get().asFile
@@ -89,13 +89,13 @@ abstract class UniffiKotlinBindings @Inject constructor(private val execOps: Exe
         val ws = workspace.get().asFile
         execOps.exec {
             workingDir = ws
-            commandLine(cargoBin.get(), "build", "-p", "bigner_core", "--lib", "--locked")
+            commandLine(cargoBin.get(), "build", "-p", "bunker_core", "--lib", "--locked")
         }
-        val lib = ws.resolve("target/debug/libbigner_core.so")
+        val lib = ws.resolve("target/debug/libbunker_core.so")
         execOps.exec {
             workingDir = ws
             commandLine(
-                cargoBin.get(), "run", "-p", "bigner_core", "--features", "cli", "--bin", "uniffi-bindgen", "--locked", "--",
+                cargoBin.get(), "run", "-p", "bunker_core", "--features", "cli", "--bin", "uniffi-bindgen", "--locked", "--",
                 "generate", "--library", lib.absolutePath,
                 "--language", "kotlin", "--no-format", "--out-dir", out.absolutePath,
             )
@@ -114,7 +114,7 @@ val rustInputs = files(
 
 val uniffiBindings = tasks.register<UniffiKotlinBindings>("uniffiBindings") {
     group = "rust"
-    description = "Generates Kotlin bindings for bigner_core."
+    description = "Generates Kotlin bindings for bunker_core."
     rustSources.from(rustInputs)
     workspace.set(rustDir)
     cargoBin.set(cargo)
@@ -122,12 +122,12 @@ val uniffiBindings = tasks.register<UniffiKotlinBindings>("uniffiBindings") {
 }
 
 android {
-    namespace = "net.rotko.bigner"
+    namespace = "net.rotko.bunker"
     compileSdk = 37
     ndkVersion = ndkVersionPinned
 
     defaultConfig {
-        applicationId = "net.rotko.bigner"
+        applicationId = "net.rotko.bunker"
         minSdk = minSdkLevel
         targetSdk = 36
         versionName = appVersionName
@@ -176,7 +176,7 @@ androidComponents {
         val name = variant.name.replaceFirstChar { it.uppercase() }
         val cargoNdk = tasks.register<CargoNdkBuild>("cargoNdk$name") {
             group = "rust"
-            description = "Builds bigner_core for ${variant.name} with cargo-ndk."
+            description = "Builds bunker_core for ${variant.name} with cargo-ndk."
             rustSources.from(rustInputs)
             workspace.set(rustDir)
             cargoBin.set(cargo)
@@ -210,7 +210,7 @@ dependencies {
     implementation(libs.camerax.lifecycle)
     // PreviewView only. camera-view depends on camera-video for its
     // CameraController video recording, which brings media3 (muxer,
-    // container, common) and full Guava; Bigner never records video.
+    // container, common) and full Guava; Bunker never records video.
     implementation(libs.camerax.view) {
         exclude(group = "androidx.camera", module = "camera-video")
     }

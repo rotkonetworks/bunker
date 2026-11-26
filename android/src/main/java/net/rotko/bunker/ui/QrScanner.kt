@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import android.util.Size
 import androidx.camera.core.CameraSelector
@@ -20,7 +20,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.PlanarYUVLuminanceSource
-import net.rotko.bigner.Qr
+import net.rotko.bunker.Qr
 import java.util.concurrent.Executors
 
 /**

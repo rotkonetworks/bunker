@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -32,14 +32,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import net.rotko.bigner.AppViewModel
-import net.rotko.bigner.Authenticator
-import net.rotko.bigner.Screen
-import uniffi.bigner_core.BignerException
-import uniffi.bigner_core.FieldKind
-import uniffi.bigner_core.ReviewField
-import uniffi.bigner_core.ScannedUr
-import uniffi.bigner_core.UrDecoder
+import net.rotko.bunker.AppViewModel
+import net.rotko.bunker.Authenticator
+import net.rotko.bunker.Screen
+import uniffi.bunker_core.BunkerException
+import uniffi.bunker_core.FieldKind
+import uniffi.bunker_core.ReviewField
+import uniffi.bunker_core.ScannedUr
+import uniffi.bunker_core.UrDecoder
 
 /** What the scan screen shows. Written only on the main thread. */
 private sealed interface ScanState {
@@ -85,7 +85,7 @@ private class ScanSession(private val post: (Runnable) -> Unit) {
                     val p = ScanState.Progress(progress.framesReceived.toInt(), progress.totalParts.toInt())
                     ({ state = p })
                 }
-            } catch (e: BignerException) {
+            } catch (e: BunkerException) {
                 stopped = true
                 val message = e.message ?: "Not a transaction request."
                 ({ state = ScanState.Refused(message) })
@@ -129,7 +129,7 @@ fun ScanScreen(vm: AppViewModel) {
     Page("Scan transaction", onBack = { vm.back() }) {
         if (!granted) {
             Text(
-                if (asked) "Bigner needs the camera to read transaction QR codes. Allow it to scan." else "Waiting for camera permission.",
+                if (asked) "Bunker needs the camera to read transaction QR codes. Allow it to scan." else "Waiting for camera permission.",
                 color = Tokens.TextMuted,
             )
             Spacer(Modifier.height(12.dp))
@@ -186,7 +186,7 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
     Page("Review", onBack = { vm.reject() }) {
         when {
             refusal != null -> {
-                AlertBox("Bigner will not sign this", listOf(refusal))
+                AlertBox("Bunker will not sign this", listOf(refusal))
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
             }

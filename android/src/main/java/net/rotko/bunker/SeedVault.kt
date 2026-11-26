@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 import android.content.Context
 import android.os.Build
@@ -29,11 +29,11 @@ sealed class VaultException(message: String, cause: Throwable? = null) : Excepti
 
     class KeyInvalidated(cause: Throwable?) : VaultException(
         "The key protecting your recovery phrase is no longer usable (for example the screen lock " +
-            "was removed or the biometrics changed). Wipe Bigner and import your recovery phrase again.",
+            "was removed or the biometrics changed). Wipe Bunker and import your recovery phrase again.",
         cause,
     )
 
-    class Corrupt : VaultException("The stored recovery phrase is unreadable. Wipe Bigner and import it again.")
+    class Corrupt : VaultException("The stored recovery phrase is unreadable. Wipe Bunker and import it again.")
 }
 
 /**
@@ -194,7 +194,7 @@ class SeedVault(context: Context) {
 
     private companion object {
         const val KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "bigner.seed.v1"
+        const val KEY_ALIAS = "bunker.seed.v1"
         const val SEED_FILE = "seed.v1.bin"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }

@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
@@ -31,14 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import net.rotko.bigner.AppViewModel
-import net.rotko.bigner.Authenticator
-import net.rotko.bigner.PublicAccount
-import net.rotko.bigner.Screen
-import net.rotko.bigner.SeedState
+import net.rotko.bunker.AppViewModel
+import net.rotko.bunker.Authenticator
+import net.rotko.bunker.PublicAccount
+import net.rotko.bunker.Screen
+import net.rotko.bunker.SeedState
 
 @Composable
-fun BignerApp(vm: AppViewModel, auth: Authenticator) {
+fun BunkerApp(vm: AppViewModel, auth: Authenticator) {
     BackHandler(enabled = vm.screen != Screen.Home) { vm.back() }
 
     Surface(color = Tokens.Background, contentColor = Tokens.Text, modifier = Modifier.fillMaxSize()) {
@@ -70,7 +70,7 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Bigner", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
+                Text("Bunker", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
                 Text("Cold signer for BNB Smart Chain", style = MaterialTheme.typography.bodyMedium, color = Tokens.TextMuted)
             }
             TextButton(onClick = { vm.navigate(Screen.Settings) }) { Text("Settings") }
@@ -86,7 +86,7 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
                 vm.seedState == SeedState.Invalidated -> {
                     AlertBox(
                         "Recovery phrase locked out",
-                        listOf(vm.error ?: "The keystore key was invalidated. Wipe Bigner and import your recovery phrase again."),
+                        listOf(vm.error ?: "The keystore key was invalidated. Wipe Bunker and import your recovery phrase again."),
                     )
                     Spacer(Modifier.height(12.dp))
                     OutlinedButton(onClick = { vm.navigate(Screen.Wipe) }, modifier = Modifier.fillMaxWidth()) { Text("Wipe") }

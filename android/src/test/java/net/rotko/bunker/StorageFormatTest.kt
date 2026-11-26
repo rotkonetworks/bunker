@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -27,7 +27,7 @@ class StorageFormatTest {
 
     @Test
     fun v1CacheWithoutXpubIsRefused() {
-        val v1 = "bigner-public-v1\nfp=73c5da0a\n" + account.addresses.joinToString("") { "addr=$it\n" } +
+        val v1 = "bunker-public-v1\nfp=73c5da0a\n" + account.addresses.joinToString("") { "addr=$it\n" } +
             "part=ur:crypto-hdkey/lpad\n"
         assertNull(PublicAccount.decode(v1))
     }
@@ -41,7 +41,7 @@ class StorageFormatTest {
     fun publicAccountRejectsTampering() {
         val text = PublicAccount.encode(account)
         assertNull(PublicAccount.decode(""))
-        assertNull(PublicAccount.decode(text.replace("bigner-public-v3", "bigner-public-v2")))
+        assertNull(PublicAccount.decode(text.replace("bunker-public-v3", "bunker-public-v2")))
         assertNull(PublicAccount.decode(text.replace("fp=73c5da0a", "fp=73c5da0")))
         assertNull(PublicAccount.decode(text.replace("0x9858", "0xZZ58")))
         assertNull(PublicAccount.decode(text.replace("ur:crypto-hdkey/1-2", "ur:eth-signature/1-2")))
@@ -100,7 +100,7 @@ class StorageFormatTest {
         assertNull(PublicAccount.open(byteArrayOf(), mac))
         assertNull(PublicAccount.open(byteArrayOf(0xff.toByte(), '\n'.code.toByte()), mac))
         // A v2 cache (no MAC) is refused even if a MAC line is appended for it.
-        val v2 = PublicAccount.encode(account).replace("bigner-public-v3", "bigner-public-v2").toByteArray()
+        val v2 = PublicAccount.encode(account).replace("bunker-public-v3", "bunker-public-v2").toByteArray()
         val v2mac = "mac=" + mac(v2).joinToString("") { "%02x".format(it.toInt() and 0xff) } + "\n"
         assertNull(PublicAccount.open(v2 + v2mac.toByteArray(), mac))
     }

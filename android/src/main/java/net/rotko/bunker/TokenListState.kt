@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 /**
  * Anti-rollback state for signed token lists: the highest sequence number
@@ -21,7 +21,7 @@ data class TokenListState(val highest: Map<Long, Long> = emptyMap()) {
         /** Chains a list can be for. */
         val CHAINS = listOf(56L, 97L)
 
-        private const val HEADER = "bigner-tokenlist-state-v1"
+        private const val HEADER = "bunker-tokenlist-state-v1"
         private const val MAC_PREFIX = "mac="
         private val MAC_LINE = Regex("^mac=[0-9a-f]{64}$")
         private val ENTRY = Regex("^chain(56|97)=([1-9][0-9]{0,18})$")

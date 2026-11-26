@@ -1,4 +1,4 @@
-package net.rotko.bigner
+package net.rotko.bunker
 
 /**
  * Logic of the built-in recovery phrase keyboard: the user taps letters and

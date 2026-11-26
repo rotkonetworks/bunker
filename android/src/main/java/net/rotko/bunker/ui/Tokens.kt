@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -29,7 +29,7 @@ object Tokens {
     val Ok = Color(0xFF2EBD85)
 }
 
-private val BignerScheme = darkColorScheme(
+private val BunkerScheme = darkColorScheme(
     primary = Tokens.Yellow,
     onPrimary = Tokens.OnYellow,
     primaryContainer = Tokens.YellowMuted,
@@ -54,6 +54,6 @@ private val BignerScheme = darkColorScheme(
 
 /** Dark-only: a signer has no reason to follow the system light theme. */
 @Composable
-fun BignerTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = BignerScheme, content = content)
+fun BunkerTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = BunkerScheme, content = content)
 }

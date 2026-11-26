@@ -1,4 +1,4 @@
-package net.rotko.bigner.ui
+package net.rotko.bunker.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,12 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import net.rotko.bigner.AppViewModel
-import net.rotko.bigner.Authenticator
-import net.rotko.bigner.BuildConfig
-import net.rotko.bigner.Core
-import net.rotko.bigner.Screen
-import net.rotko.bigner.SeedState
+import net.rotko.bunker.AppViewModel
+import net.rotko.bunker.Authenticator
+import net.rotko.bunker.BuildConfig
+import net.rotko.bunker.Core
+import net.rotko.bunker.Screen
+import net.rotko.bunker.SeedState
 
 private const val WIPE_WORD = "WIPE"
 
@@ -83,7 +83,7 @@ fun SettingsScreen(vm: AppViewModel, auth: Authenticator) {
         InfoRow("Core", core.getOrElse { "failed to load: ${it.message}" }, error = core.isFailure)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Bigner is an offline signer for BNB Smart Chain. It is an independent " +
+            "Bunker is an offline signer for BNB Smart Chain. It is an independent " +
                 "project and is not affiliated with BNB Chain.",
             color = Tokens.TextMuted,
             style = MaterialTheme.typography.bodyMedium,
