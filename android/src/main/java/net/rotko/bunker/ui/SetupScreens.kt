@@ -173,7 +173,7 @@ fun SetupDoneScreen(vm: AppViewModel) {
             R.drawable.bunker_keys_bunkered,
             "A key inside the bunker",
             "Your keys stay bunkered.",
-            "Your recovery phrase is stored encrypted on this phone.",
+            "Your wallet is stored encrypted on this phone.",
         )
         if (address != null) {
             Spacer(Modifier.height(16.dp))

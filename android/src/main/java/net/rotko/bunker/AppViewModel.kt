@@ -11,13 +11,29 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.bunker_core.BananaProgress
+import uniffi.bunker_core.BananaRestore
 import uniffi.bunker_core.BunkerException
+import uniffi.bunker_core.RecoveredWallet
+import uniffi.bunker_core.Slip39Progress
+import uniffi.bunker_core.Slip39Restore
 import uniffi.bunker_core.TokenListInfo
 import uniffi.bunker_core.TxReview
 import uniffi.bunker_core.UrEncoder
+import uniffi.bunker_core.WalletKind
 import java.io.File
 
-enum class Screen { Home, CreateWords, CreateConfirm, Import, SetupDone, Pairing, Scan, Review, Signed, Settings, Reveal, Wipe, TokenListImport }
+enum class Screen {
+    Home, CreateChoice, CreateWords, CreateConfirm, Slip39Setup, Slip39Shares, Slip39Confirm,
+    ImportChoice, Import, Slip39Restore, BananaRestore, RestoreConfirm, SetupDone,
+    Pairing, Scan, Review, Signed, Settings, Reveal, CheckBackup, Wipe, TokenListImport,
+}
+
+/** Where a recovered wallet came from, for the confirm screen's Back. */
+enum class RestoreSource { Slip39, Banana }
+
+/** Result of "Check my backup". */
+class BackupCheckResult(val ok: Boolean, val message: String)
 
 /** A stored token list that verified at load time. */
 class StoredTokenList(val bytes: ByteArray, val info: TokenListInfo)
@@ -65,6 +81,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The built-in recovery phrase keyboard's word list, from the core. */
     val wordPicker: WordPicker by lazy { WordPicker(uniffi.bunker_core.bip39EnglishWords()) }
+    /** The same keyboard for SLIP-39 shares (1024 words), also from the core. */
+    val slip39Picker: WordPicker by lazy {
+        WordPicker(uniffi.bunker_core.slip39EnglishWords(), WordPicker.SLIP39_WORD_COUNT)
+    }
+
+    // SLIP-39 create flow: the shares and the new wallet, held only until
+    // stored (or the flow is left). Never stored: shown once.
+    var newShares by mutableStateOf<List<List<String>>>(emptyList())
+        private set
+    var newSlip39Threshold by mutableStateOf(0)
+        private set
+    private var newSlip39: RecoveredWallet? = null
+    var shareIndex by mutableStateOf(0)
+        private set
+    var shareChecks by mutableStateOf<List<WordCheck.ShareWord>>(emptyList())
+        private set
+
+    // Restore flows: the core collects the shares; the recovered wallet
+    // waits on the confirm screen until stored.
+    private var slip39Restore: Slip39Restore? = null
+    var slip39Progress by mutableStateOf<Slip39Progress?>(null)
+        private set
+    /** Core-side collector for Banana Split QR shares; the scan screen feeds it from the camera thread. */
+    var bananaRestore: BananaRestore? = null
+        private set
+    var bananaProgress by mutableStateOf<BananaProgress?>(null)
+        private set
+    /** Bumped on "Start over", so the scanner forgets the last code it read. */
+    var bananaGeneration by mutableStateOf(0)
+        private set
+    var recovered by mutableStateOf<RecoveredWallet?>(null)
+        private set
+    var restoreSource by mutableStateOf(RestoreSource.Slip39)
+        private set
+
+    // Check my backup.
+    var checkPositions by mutableStateOf<List<Int>>(emptyList())
+        private set
+    var checkResult by mutableStateOf<BackupCheckResult?>(null)
+        private set
 
     // Signing flow.
     private var scannedCbor: ByteArray? = null
@@ -110,7 +166,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (from == to) return
         when (from) {
             Screen.Reveal -> revealedWords = emptyList()
-            Screen.CreateWords -> newWordsShown = false
+            Screen.CreateWords, Screen.Slip39Shares -> newWordsShown = false
+            Screen.RestoreConfirm -> if (to != Screen.SetupDone) dropRecovered()
+            Screen.CheckBackup -> clearCheck()
             Screen.Review -> if (to != Screen.Signed) clearSigning()
             Screen.Signed -> clearSigning()
             Screen.TokenListImport -> clearPendingTokenList()
@@ -122,8 +180,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (screen) {
             Screen.Home -> {}
             Screen.CreateConfirm -> navigate(Screen.CreateWords)
-            Screen.CreateWords, Screen.Import -> { dropNewPhrase(); navigate(Screen.Home) }
-            Screen.Reveal, Screen.Wipe, Screen.TokenListImport -> navigate(Screen.Settings)
+            Screen.CreateWords -> { dropNewPhrase(); navigate(Screen.CreateChoice) }
+            Screen.Slip39Setup -> navigate(Screen.CreateChoice)
+            Screen.Slip39Shares -> if (shareIndex > 0) previousShare() else { dropNewSlip39(); navigate(Screen.Slip39Setup) }
+            Screen.Slip39Confirm -> { shareIndex = newShares.size - 1; navigate(Screen.Slip39Shares) }
+            Screen.Import, Screen.Slip39Restore, Screen.BananaRestore -> { dropRestores(); navigate(Screen.ImportChoice) }
+            Screen.RestoreConfirm -> navigate(if (restoreSource == RestoreSource.Banana) Screen.BananaRestore else Screen.Slip39Restore)
+            Screen.Reveal, Screen.Wipe, Screen.TokenListImport, Screen.CheckBackup -> navigate(Screen.Settings)
+            Screen.CreateChoice, Screen.ImportChoice -> { dropNewPhrase(); dropNewSlip39(); dropRestores(); navigate(Screen.Home) }
             else -> navigate(Screen.Home)
         }
     }
@@ -131,12 +195,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** App left the foreground: hide the phrase if it is showing. */
     fun onBackground() {
         if (screen == Screen.Reveal) navigate(Screen.Settings)
+        // A recovered wallet waits for confirmation in memory only; drop it.
+        if (screen == Screen.RestoreConfirm) back()
         // The new phrase is not stored yet, so keep it, but covered.
         newWordsShown = false
     }
 
     fun showNewWords() {
-        if (screen == Screen.CreateWords) newWordsShown = true
+        if (screen == Screen.CreateWords || screen == Screen.Slip39Shares) newWordsShown = true
     }
 
     fun hideNewWords() {
@@ -169,19 +235,172 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Returns the wrong positions; on success goes on to store the phrase. */
     fun confirmAndStore(answers: List<String>, auth: Authenticator): List<Int> {
         val wrong = WordCheck.wrongPositions(newWords, confirmPositions, answers)
-        if (wrong.isEmpty()) store(newWords.joinToString(" "), auth)
+        if (wrong.isEmpty()) storeSecret(auth) { uniffi.bunker_core.bip39WalletSecret(newWords.joinToString(" ")) }
         return wrong
     }
 
     fun importPhrase(typed: String, auth: Authenticator) {
         error = null
-        val phrase = try {
-            uniffi.bunker_core.validateMnemonic(typed)
+        val secret = try {
+            uniffi.bunker_core.bip39WalletSecret(typed)
         } catch (e: BunkerException) {
             error = e.message
             return
         }
-        store(phrase, auth)
+        storeSecret(auth) { secret }
+    }
+
+    // ---- SLIP-39 create ----
+
+    /**
+     * Creates the wallet and its shares in the core. [passphrase] is
+     * printable ASCII (the keyboard offers nothing else), possibly empty.
+     */
+    fun startSlip39(threshold: Int, count: Int, passphrase: String) = runBusy {
+        dropNewSlip39()
+        val created = withContext(Dispatchers.Default) {
+            uniffi.bunker_core.slip39Create(threshold.toUByte(), count.toUByte(), passphrase)
+        }
+        if (screen != Screen.Slip39Setup) {
+            created.wallet.secret.fill(0)
+            return@runBusy
+        }
+        newSlip39 = created.wallet
+        newShares = created.shares.map { WordCheck.words(it) }
+        newSlip39Threshold = threshold
+        shareIndex = 0
+        navigate(Screen.Slip39Shares)
+    }
+
+    fun nextShare() {
+        newWordsShown = false
+        if (shareIndex < newShares.size - 1) {
+            shareIndex++
+        } else {
+            shareChecks = WordCheck.pickShareWords(newShares.size, newSlip39Threshold, newShares.first().size)
+            navigate(Screen.Slip39Confirm)
+        }
+    }
+
+    private fun previousShare() {
+        newWordsShown = false
+        if (shareIndex > 0) shareIndex--
+    }
+
+    /** Returns the wrong words; on success stores the new SLIP-39 wallet. */
+    fun confirmSharesAndStore(answers: List<String>, auth: Authenticator): List<WordCheck.ShareWord> {
+        val wrong = WordCheck.wrongShareWords(newShares, shareChecks, answers)
+        val wallet = newSlip39
+        if (wrong.isEmpty() && wallet != null) storeSecret(auth) { wallet.secret.copyOf() }
+        return wrong
+    }
+
+    private fun dropNewSlip39() {
+        newSlip39?.secret?.fill(0)
+        newSlip39 = null
+        newShares = emptyList()
+        shareChecks = emptyList()
+        shareIndex = 0
+        newWordsShown = false
+    }
+
+    // ---- SLIP-39 and Banana Split restore ----
+
+    fun startSlip39Restore() {
+        dropRestores()
+        slip39Restore = Slip39Restore()
+        slip39Progress = slip39Restore?.progress()
+        navigate(Screen.Slip39Restore)
+    }
+
+    /** Checks and adds one typed share; returns true when it was accepted. */
+    fun addSlip39Share(words: List<String>): Boolean {
+        error = null
+        val r = slip39Restore ?: return false
+        return try {
+            slip39Progress = r.addShare(words.joinToString(" "))
+            true
+        } catch (e: BunkerException) {
+            error = e.message
+            false
+        }
+    }
+
+    fun recoverSlip39(passphrase: String) {
+        val r = slip39Restore ?: return
+        runBusy {
+            val w = withContext(Dispatchers.Default) { r.recover(passphrase) }
+            if (screen != Screen.Slip39Restore) {
+                w.secret.fill(0)
+                return@runBusy
+            }
+            showRecovered(w, RestoreSource.Slip39)
+        }
+    }
+
+    fun resetSlip39Restore() {
+        error = null
+        slip39Restore?.reset()
+        slip39Progress = slip39Restore?.progress()
+    }
+
+    fun startBananaRestore() {
+        dropRestores()
+        bananaRestore = BananaRestore()
+        navigate(Screen.BananaRestore)
+    }
+
+    /** Main thread: the scan screen's latest progress from the core. */
+    fun onBananaProgress(p: BananaProgress?) {
+        bananaProgress = p
+    }
+
+    fun resetBananaRestore() {
+        error = null
+        bananaRestore?.reset()
+        bananaProgress = null
+        bananaGeneration++
+    }
+
+    fun recoverBanana(passphrase: String) {
+        val r = bananaRestore ?: return
+        runBusy {
+            // scrypt (N = 2^15): about a second.
+            val w = withContext(Dispatchers.Default) { r.recover(passphrase) }
+            if (screen != Screen.BananaRestore) {
+                w.secret.fill(0)
+                return@runBusy
+            }
+            showRecovered(w, RestoreSource.Banana)
+        }
+    }
+
+    private fun showRecovered(w: RecoveredWallet, source: RestoreSource) {
+        dropRecovered()
+        recovered = w
+        restoreSource = source
+        navigate(Screen.RestoreConfirm)
+    }
+
+    /** "This is my wallet": store the recovered wallet. */
+    fun storeRecovered(auth: Authenticator) {
+        val w = recovered ?: return
+        storeSecret(auth) { w.secret.copyOf() }
+    }
+
+    private fun dropRecovered() {
+        recovered?.secret?.fill(0)
+        recovered = null
+    }
+
+    private fun dropRestores() {
+        dropRecovered()
+        slip39Restore?.close()
+        slip39Restore = null
+        slip39Progress = null
+        bananaRestore?.close()
+        bananaRestore = null
+        bananaProgress = null
     }
 
     private fun dropNewPhrase() {
@@ -190,47 +409,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         confirmPositions = emptyList()
     }
 
-    private fun store(phrase: String, auth: Authenticator) = runBusy {
+    /**
+     * Encrypts and stores the wallet secret (the core's opaque encoding of
+     * the phrase or the SLIP-39 master secret) that [secretOf] returns; the
+     * copy is wiped afterwards.
+     */
+    private fun storeSecret(auth: Authenticator, secretOf: () -> ByteArray) = runBusy {
         // One seed per install; replacing it means Wipe first.
         if (vault.hasSeed()) {
-            error = "A recovery phrase is already stored. Wipe it first."
+            error = "A wallet is already stored. Wipe it first."
             return@runBusy
         }
-        val from = screen
-        val public = withContext(Dispatchers.Default) { derivePublic(phrase) }
-        if (screen != from) return@runBusy // user left while deriving
-        val cipher = vault.encryptCipher()
-        val authed = auth.authenticate(
-            cipher,
-            "Encrypt recovery phrase",
-            "Unlock to store the phrase in this phone's keystore",
-        )
-        val bytes = phrase.toByteArray(Charsets.UTF_8)
+        val secret = secretOf()
         try {
-            vault.store(authed, bytes)
+            val from = screen
+            val public = withContext(Dispatchers.Default) { derivePublic(secret) }
+            if (screen != from) return@runBusy // user left while deriving
+            val cipher = vault.encryptCipher()
+            val authed = auth.authenticate(
+                cipher,
+                "Encrypt wallet",
+                "Unlock to store the wallet in this phone's keystore",
+            )
+            vault.store(authed, secret)
+            saveCache(public)
+            account = public
+            seedState = SeedState.Ready
         } finally {
-            bytes.fill(0)
+            secret.fill(0)
         }
-        saveCache(public)
-        account = public
-        seedState = SeedState.Ready
         dropNewPhrase()
+        dropNewSlip39()
+        dropRestores()
         navigate(Screen.SetupDone)
     }
 
     // ---- unlocks ----
 
     /**
-     * Decrypts the phrase behind a prompt, hands it to [use] as a String (the
-     * FFI takes String) and wipes the byte copy. The String itself cannot be
-     * wiped; it becomes garbage as soon as [use] returns.
+     * Decrypts the wallet secret behind a prompt, hands it to [use] and wipes
+     * it afterwards. The core reads it as opaque bytes (it copies them and
+     * wipes its copy); it is never turned into a String here.
      */
-    private suspend fun <T> withPhrase(auth: Authenticator, title: String, subtitle: String, use: suspend (String) -> T): T {
+    private suspend fun <T> withSecret(auth: Authenticator, title: String, subtitle: String, use: suspend (ByteArray) -> T): T {
         val sealed = vault.openForDecrypt()
         val authed = auth.authenticate(sealed.cipher, title, subtitle)
         val bytes = sealed.decrypt(authed)
         try {
-            return use(String(bytes, Charsets.UTF_8))
+            return use(bytes)
         } finally {
             bytes.fill(0)
         }
@@ -238,18 +464,74 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Cache missing or unreadable: re-derive the public data once. */
     fun rebuildAccount(auth: Authenticator) = runBusy {
-        val public = withPhrase(auth, "Unlock account", "Derive your addresses and pairing code") { phrase ->
-            withContext(Dispatchers.Default) { derivePublic(phrase) }
+        val public = withSecret(auth, "Unlock account", "Derive your addresses and pairing code") { secret ->
+            withContext(Dispatchers.Default) { derivePublic(secret) }
         }
         saveCache(public)
         account = public
     }
 
+    /** BIP39 wallets only; Settings offers no button for a SLIP-39 wallet (the core refuses it too). */
     fun revealPhrase(auth: Authenticator) = runBusy {
-        val words = withPhrase(auth, "Show recovery phrase", "Make sure no one can see your screen") { WordCheck.words(it) }
+        val words = withSecret(auth, "Show recovery phrase", "Make sure no one can see your screen") {
+            uniffi.bunker_core.walletRecoveryPhrase(it)
+        }
         if (screen != Screen.Settings) return@runBusy
         revealedWords = words
         navigate(Screen.Reveal)
+    }
+
+    // ---- check my backup ----
+
+    fun startCheckBackup() {
+        val wallet = account?.wallet ?: return
+        clearCheck()
+        when (wallet.kind) {
+            WalletProfile.Kind.BIP39 -> checkPositions = WordCheck.pickPositions(wallet.words, CHECK_WORDS)
+            WalletProfile.Kind.SLIP39 -> {
+                slip39Restore = Slip39Restore()
+                slip39Progress = slip39Restore?.progress()
+            }
+        }
+        navigate(Screen.CheckBackup)
+    }
+
+    /** BIP39: compares the typed words with the stored phrase inside the core. */
+    fun checkWords(answers: List<String>, auth: Authenticator) {
+        val positions = checkPositions
+        runBusy {
+            val wrong = withSecret(auth, "Check your backup", "Compare the words with the stored wallet") { secret ->
+                withContext(Dispatchers.Default) {
+                    uniffi.bunker_core.walletCheckWords(secret, positions.map { it.toUInt() }, answers)
+                }
+            }
+            if (screen != Screen.CheckBackup) return@runBusy
+            checkResult = if (wrong.isEmpty()) {
+                BackupCheckResult(true, "All ${positions.size} words match your stored phrase.")
+            } else {
+                BackupCheckResult(false, "Does not match: " + wrong.joinToString(", ") { "word #${it.toInt() + 1}" })
+            }
+        }
+    }
+
+    /** SLIP-39: combines the entered shares and compares them with the stored wallet inside the core. */
+    fun checkShares(passphrase: String, auth: Authenticator) {
+        val r = slip39Restore ?: return
+        runBusy {
+            val result = withSecret(auth, "Check your backup", "Compare the shares with the stored wallet") { secret ->
+                withContext(Dispatchers.Default) { r.checkWallet(secret, passphrase) }
+            }
+            if (screen != Screen.CheckBackup) return@runBusy
+            checkResult = BackupCheckResult(result.matches, result.message)
+        }
+    }
+
+    private fun clearCheck() {
+        checkPositions = emptyList()
+        checkResult = null
+        slip39Restore?.close()
+        slip39Restore = null
+        slip39Progress = null
     }
 
     // ---- signing ----
@@ -307,9 +589,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val list = reviewTokenList
         runBusy {
             val encoder = try {
-                withPhrase(auth, "Approve and sign", "Sign the transaction you just reviewed") { phrase ->
+                withSecret(auth, "Approve and sign", "Sign the transaction you just reviewed") { secret ->
                     withContext(Dispatchers.Default) {
-                        uniffi.bunker_core.signRequestWithTokens(phrase, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
+                        uniffi.bunker_core.walletSignRequestWithTokens(secret, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
                     }
                 }
             } catch (e: BunkerException.WrongAccount) {
@@ -456,6 +738,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         clearSigning()
         revealedWords = emptyList()
         dropNewPhrase()
+        dropNewSlip39()
+        dropRestores()
+        clearCheck()
         navigate(Screen.Home)
     }
 
@@ -481,17 +766,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun derivePublic(phrase: String): PublicAccount {
-        val addresses = List(PublicAccount.ADDRESS_COUNT) { uniffi.bunker_core.deriveAddress(phrase, it.toUInt()) }
-        val fingerprint = uniffi.bunker_core.masterFingerprint(phrase).lowercase()
-        val parts = uniffi.bunker_core.exportAccount(phrase, MAX_FRAGMENT_LEN).use { enc ->
+    private fun derivePublic(secret: ByteArray): PublicAccount {
+        val addresses = List(PublicAccount.ADDRESS_COUNT) { uniffi.bunker_core.walletDeriveAddress(secret, it.toUInt()) }
+        val fingerprint = uniffi.bunker_core.walletMasterFingerprint(secret).lowercase()
+        val parts = uniffi.bunker_core.walletExportAccount(secret, MAX_FRAGMENT_LEN).use { enc ->
             val n = enc.partCount().toInt()
             // Single part: one static QR. Multi-part: the n pure fragments
             // plus as many fountain parts, cycled on screen.
             List(if (n <= 1) 1 else 2 * n) { enc.nextPart() }
         }
-        val xpub = uniffi.bunker_core.accountXpub(phrase)
-        return PublicAccount(fingerprint, addresses, parts, xpub)
+        val xpub = uniffi.bunker_core.walletAccountXpub(secret)
+        val info = uniffi.bunker_core.walletInfo(secret)
+        val kind = when (info.kind) {
+            WalletKind.BIP39 -> WalletProfile.Kind.BIP39
+            WalletKind.SLIP39 -> WalletProfile.Kind.SLIP39
+        }
+        return PublicAccount(fingerprint, addresses, parts, xpub, WalletProfile(kind, info.words.toInt(), info.backup))
     }
 
     /**
@@ -504,7 +794,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         File(getApplication<Application>().noBackupFilesDir, LEGACY_CACHE_FILE).delete()
         val mac = cacheMac.existing() ?: return null
         val bytes = runCatching { cacheFile.readFully() }.getOrNull() ?: return null
-        return runCatching { PublicAccount.open(bytes, mac) }.getOrNull()
+        // A cache without the wallet kind predates it: rebuilt by an unlock.
+        return runCatching { PublicAccount.open(bytes, mac) }.getOrNull()?.takeIf { it.wallet != null }
     }
 
     private fun saveCache(public: PublicAccount) {
@@ -558,10 +849,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         clearSigning()
         revealedWords = emptyList()
         dropNewPhrase()
+        dropNewSlip39()
+        dropRestores()
+        clearCheck()
     }
 
     companion object {
         const val MAX_FRAGMENT_LEN = 200u
+        /** Words asked for in "Check my backup" of a recovery phrase. */
+        const val CHECK_WORDS = 4
         private const val PREF_TESTNET = "testnet"
         const val UR_TOKEN_LIST = "bunker-token-list"
         private const val CACHE_FILE = "public.txt"

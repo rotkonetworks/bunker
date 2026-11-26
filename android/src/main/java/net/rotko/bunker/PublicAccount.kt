@@ -17,6 +17,8 @@ data class PublicAccount(
      * check and review a request without the seed.
      */
     val accountXpub: String,
+    /** Wallet kind and backup method, for Settings. Null only in caches that predate it. */
+    val wallet: WalletProfile? = null,
 ) {
     companion object {
         const val ADDRESS_COUNT = 5
@@ -30,6 +32,7 @@ data class PublicAccount(
         private val FINGERPRINT = Regex("^[0-9a-f]{8}$")
         private val ADDRESS = Regex("^0x[0-9a-fA-F]{40}$")
         private val UR_PART = Regex("^ur:crypto-hdkey/[0-9a-z/-]+$")
+        private val WORDS = Regex("^[1-9][0-9]?$")
         /** Key origin plus a base58 xpub (111 chars for a BIP 32 xpub). The core parses it strictly too. */
         private val XPUB = Regex("^\\[([0-9a-f]{8})/44'/60'/0'\\]xpub[1-9A-HJ-NP-Za-km-z]{107}$")
 
@@ -40,6 +43,11 @@ data class PublicAccount(
             append("xpub=").append(account.accountXpub).append('\n')
             account.addresses.forEach { append("addr=").append(it).append('\n') }
             account.exportParts.forEach { append("part=").append(it).append('\n') }
+            account.wallet?.let { w ->
+                append("kind=").append(w.kind.tag).append('\n')
+                append("words=").append(w.words).append('\n')
+                append("backup=").append(w.backup).append('\n')
+            }
         }
 
         /**
@@ -74,6 +82,9 @@ data class PublicAccount(
             if (lines.firstOrNull() != HEADER) return null
             var fp: String? = null
             var xpub: String? = null
+            var kind: WalletProfile.Kind? = null
+            var words: Int? = null
+            var backup: String? = null
             val addresses = mutableListOf<String>()
             val parts = mutableListOf<String>()
             for (line in lines.drop(1)) {
@@ -84,13 +95,56 @@ data class PublicAccount(
                     "xpub" -> if (xpub == null && XPUB.matches(value)) xpub = value else return null
                     "addr" -> if (ADDRESS.matches(value)) addresses += value else return null
                     "part" -> if (UR_PART.matches(value)) parts += value else return null
+                    "kind" -> kind = if (kind == null) WalletProfile.Kind.of(value) ?: return null else return null
+                    "words" -> words = if (words == null && WORDS.matches(value)) value.toInt() else return null
+                    "backup" -> backup = if (backup == null && WalletProfile.BACKUP.matches(value)) value else return null
                     else -> return null
                 }
             }
             if (fp == null || xpub == null || addresses.size != ADDRESS_COUNT || parts.isEmpty()) return null
             // The xpub's key origin must name the same wallet as the fingerprint.
             if (XPUB.find(xpub)?.groupValues?.get(1) != fp) return null
-            return PublicAccount(fp, addresses, parts, xpub)
+            // The wallet lines come all together or not at all.
+            val wallet = when {
+                kind == null && words == null && backup == null -> null
+                kind != null && words != null && backup != null && kind.wordCountOk(words) -> WalletProfile(kind, words, backup)
+                else -> return null
+            }
+            return PublicAccount(fp, addresses, parts, xpub, wallet)
         }
+    }
+}
+
+/**
+ * The stored wallet's kind and backup method, from the core's walletInfo:
+ * public, cached with the addresses so Settings can show it without an
+ * unlock.
+ */
+data class WalletProfile(
+    val kind: Kind,
+    /** Words of the BIP39 phrase, or of each SLIP-39 share. */
+    val words: Int,
+    /** "24-word recovery phrase", "SLIP-39 shares: any 2 of 3", ... */
+    val backup: String,
+) {
+    enum class Kind(val tag: String, private val wordCounts: Set<Int>) {
+        BIP39("bip39", setOf(12, 15, 18, 21, 24)),
+        SLIP39("slip39", setOf(20, 33, 59));
+
+        fun wordCountOk(n: Int): Boolean = n in wordCounts
+
+        companion object {
+            fun of(tag: String): Kind? = entries.firstOrNull { it.tag == tag }
+        }
+    }
+
+    init {
+        require(kind.wordCountOk(words)) { "bad word count $words for $kind" }
+        require(BACKUP.matches(backup)) { "bad backup text" }
+    }
+
+    companion object {
+        /** Printable ASCII, one line. */
+        val BACKUP = Regex("^[ -~]{1,120}$")
     }
 }

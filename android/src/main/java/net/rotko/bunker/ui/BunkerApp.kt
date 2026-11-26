@@ -52,9 +52,18 @@ fun BunkerApp(vm: AppViewModel, auth: Authenticator) {
             Box(Modifier.weight(1f)) {
                 when (vm.screen) {
                     Screen.Home -> HomeScreen(vm, auth)
+                    Screen.CreateChoice -> CreateChoiceScreen(vm)
                     Screen.CreateWords -> CreateWordsScreen(vm)
                     Screen.CreateConfirm -> CreateConfirmScreen(vm, auth)
+                    Screen.Slip39Setup -> Slip39SetupScreen(vm)
+                    Screen.Slip39Shares -> Slip39SharesScreen(vm)
+                    Screen.Slip39Confirm -> Slip39ConfirmScreen(vm, auth)
+                    Screen.ImportChoice -> ImportChoiceScreen(vm)
                     Screen.Import -> ImportScreen(vm, auth)
+                    Screen.Slip39Restore -> Slip39RestoreScreen(vm)
+                    Screen.BananaRestore -> BananaRestoreScreen(vm)
+                    Screen.RestoreConfirm -> RestoreConfirmScreen(vm, auth)
+                    Screen.CheckBackup -> CheckBackupScreen(vm, auth)
                     Screen.SetupDone -> SetupDoneScreen(vm)
                     Screen.Pairing -> PairingScreen(vm)
                     Screen.Scan -> ScanScreen(vm)
@@ -146,14 +155,14 @@ private fun NoAccount(vm: AppViewModel) {
             Text("Your keys stay bunkered.", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Create a new recovery phrase or import one you already have.",
+                "Create a new wallet, or import one from a recovery phrase, SLIP-39 shares or a Banana Split backup.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Tokens.TextMuted,
             )
             Spacer(Modifier.height(20.dp))
-            Button(onClick = { vm.startCreate() }, modifier = Modifier.fillMaxWidth()) { Text("Create account") }
+            Button(onClick = { vm.navigate(Screen.CreateChoice) }, modifier = Modifier.fillMaxWidth()) { Text("Create account") }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { vm.navigate(Screen.Import) }, modifier = Modifier.fillMaxWidth()) { Text("Import account") }
+            OutlinedButton(onClick = { vm.navigate(Screen.ImportChoice) }, modifier = Modifier.fillMaxWidth()) { Text("Import account") }
         }
     }
     ErrorText(vm.error)

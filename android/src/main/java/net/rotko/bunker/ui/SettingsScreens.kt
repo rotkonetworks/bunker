@@ -33,6 +33,7 @@ import net.rotko.bunker.Core
 import net.rotko.bunker.R
 import net.rotko.bunker.Screen
 import net.rotko.bunker.SeedState
+import net.rotko.bunker.WalletProfile
 
 private const val WIPE_WORD = "WIPE"
 
@@ -60,14 +61,44 @@ fun SettingsScreen(vm: AppViewModel, auth: Authenticator) {
         TokenListSettings(vm)
 
         Spacer(Modifier.height(24.dp))
-        Text("Recovery phrase", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Wallet backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
+        val wallet = vm.account?.wallet
+        if (wallet != null) {
+            InfoRow(
+                "Wallet",
+                when (wallet.kind) {
+                    WalletProfile.Kind.BIP39 -> "BIP39 recovery phrase"
+                    WalletProfile.Kind.SLIP39 -> "SLIP-39 shares"
+                },
+                mono = false,
+            )
+            InfoRow("Backup", wallet.backup, mono = false)
+        }
         if (keyStorage != null) InfoRow("Key storage", keyStorage, mono = false)
         if (vm.seedState == SeedState.Ready) {
-            OutlinedButton(onClick = { vm.revealPhrase(auth) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Show recovery phrase")
+            if (wallet?.kind == WalletProfile.Kind.SLIP39) {
+                Text(
+                    "Your SLIP-39 shares were shown once, when this wallet was created. Bunker does not store them " +
+                        "and cannot show them again. This wallet has no 24-word phrase.",
+                    color = Tokens.TextMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                OutlinedButton(onClick = { vm.revealPhrase(auth) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Show recovery phrase")
+                }
             }
             Spacer(Modifier.height(8.dp))
+            if (wallet != null) {
+                OutlinedButton(onClick = { vm.startCheckBackup() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Check my backup")
+                }
+                Spacer(Modifier.height(8.dp))
+            } else {
+                Text("Unlock on the home screen to see the backup type.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+            }
         }
         if (vm.seedState != SeedState.None || vm.account != null || vm.tokenLists.isNotEmpty() || vm.tokenListProblems.isNotEmpty()) {
             OutlinedButton(
@@ -117,10 +148,10 @@ fun WipeScreen(vm: AppViewModel) {
         Illustration(R.drawable.bunker_wipe, "The bunker door blown open", height = 96.dp)
         Spacer(Modifier.height(16.dp))
         AlertBox(
-            "This deletes your recovery phrase from this phone",
+            "This deletes your wallet from this phone",
             listOf(
-                "The encrypted phrase, its keystore key, the cached addresses and any token lists are deleted. " +
-                    "Without your written recovery phrase, funds on these addresses are lost.",
+                "The encrypted wallet, its keystore key, the cached addresses and any token lists are deleted. " +
+                    "Without your written backup (recovery phrase or shares), funds on these addresses are lost.",
             ),
         )
         Spacer(Modifier.height(16.dp))
