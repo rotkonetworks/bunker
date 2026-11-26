@@ -233,6 +233,46 @@ Supply chain:
 signed only when a `keystore.properties` file (with `storeFile`,
 `storePassword`, `keyAlias`, `keyPassword`) exists in the repository root.
 
+## Verify a release
+
+Releases are built by GitHub Actions from a `v*` tag
+([release.yml](.github/workflows/release.yml)). Each release has the APK
+(`Bunker-v<version>.apk`), `SHA256SUMS` and `SHA256SUMS.sig`, an ssh
+signature over `SHA256SUMS` by the release key.
+
+Put this line in a file named `allowed_signers`:
+
+```text
+release@rotko.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE0+JfF50nSlAguayT98Y72VbDlHpACf6m8s1gALvV5s
+```
+
+Then, in the directory with the three downloaded files:
+
+```sh
+ssh-keygen -Y verify -f allowed_signers -I release@rotko.net -n file \
+  -s SHA256SUMS.sig < SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+The first command must print `Good "file" signature for release@rotko.net`,
+the second `Bunker-v<version>.apk: OK`.
+
+The APK is signed with a certificate whose SHA-256 is:
+
+```text
+d728121670177cc1760883c755a692067b455faab015e0ba13c0a5d43031c340
+```
+
+Check it with `apksigner` from the Android SDK build-tools:
+
+```sh
+apksigner verify --print-certs Bunker-v<version>.apk
+```
+
+It must print `Signer #1 certificate SHA-256 digest:` followed by that
+value, and no other signer. Android keeps the certificate of an installed
+app, so an update signed with any other key will not install over it.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

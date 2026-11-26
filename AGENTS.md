@@ -23,3 +23,26 @@ codes (ERC-4527), shows what they do and returns signatures as QR codes.
 
 - `rust/core` - `bunker_core`, uniffi 0.29 proc-macro FFI.
 - `android/` - Kotlin + Jetpack Compose app, `net.rotko.bunker`.
+
+## Releasing
+
+The version is set in one place: `appVersionName` in
+`android/build.gradle.kts` (versionCode follows from it).
+
+1. Bump `appVersionName` (e.g. `0.2.0`), commit, push `master`, wait for CI.
+2. Tag and push the tag: `git tag -a v0.2.0 -m "Bunker 0.2.0"` then
+   `git push origin v0.2.0`. A pre-release tag carries a suffix
+   (`v0.2.0-rc1`); the part before `-` must still equal `appVersionName`.
+3. `.github/workflows/release.yml` checks the tag against `appVersionName`,
+   builds the release APK unsigned, signs it with apksigner
+   (`BUNKER_KEYSTORE_BASE64`, `BUNKER_KEY_ALIAS`, `BUNKER_KEYSTORE_PASSWORD`),
+   fails unless the certificate SHA-256 is the pinned one, writes
+   `SHA256SUMS` signed with `BUNKER_RELEASE_SSH_KEY` (`ssh-keygen -Y sign
+   -n file`, identity release@rotko.net) and publishes a GitHub Release
+   (pre-release when the tag contains `-`).
+4. F-Droid (foss.rotko.net) is updated by hand from the release APK, after
+   checking it as in README.md "Verify a release".
+
+CI (`.github/workflows/ci.yml`) runs rustfmt, clippy `-D warnings`
+(default, `cli`, `tools`), `cargo test` and the debug build with unit tests
+on Rust 1.100.0. Actions are pinned by commit SHA.
