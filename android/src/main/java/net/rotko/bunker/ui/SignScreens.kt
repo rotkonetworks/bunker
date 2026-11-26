@@ -193,9 +193,21 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
     Page("Review", onBack = { vm.reject() }) {
         when {
             refusal != null -> {
-                AlertBox("Bunker will not sign this", listOf(refusal))
+                val fix = vm.reviewTestnetFix
+                AlertBox(if (fix == null) "Bunker will not sign this" else "Wrong network setting", listOf(refusal))
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+                if (fix != null) {
+                    // Same scanned bytes, reviewed again under the other setting.
+                    Button(
+                        onClick = { vm.switchTestnetAndReview(fix) },
+                        enabled = !vm.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (fix) "Turn on Testnet" else "Turn off Testnet") }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+                } else {
+                    Button(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+                }
             }
             review == null -> {
                 Text("Checking the request...", color = Tokens.TextMuted)
@@ -208,6 +220,11 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                 OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Reject") }
             }
             else -> {
+                // Chain 97: the testnet banner above everything else.
+                if (review.isTestnet) {
+                    TestnetReviewBanner()
+                    Spacer(Modifier.height(16.dp))
+                }
                 // Typed data and messages are not transactions: say so first,
                 // above the title, in the strongest colour.
                 review.notice?.let { notice ->
@@ -223,7 +240,9 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                 Text(review.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (review.kind == ReviewKind.MESSAGE) review.chainName else "${review.chainName} (chain ${review.chainId})",
+                    // "BNB Smart Chain (56)", "BNB Smart Chain Testnet (97)"; a
+                    // message that names no chain has chain id 0 and says so.
+                    if (review.chainId == 0UL) review.chainName else "${review.chainName} (${review.chainId})",
                     color = Tokens.TextMuted,
                 )
                 Spacer(Modifier.height(16.dp))

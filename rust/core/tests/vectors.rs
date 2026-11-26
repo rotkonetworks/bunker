@@ -217,16 +217,80 @@ fn err_of(req: &[u8], testnet: bool) -> BunkerError {
 
 #[test]
 fn refuses_wrong_chain() {
-    // Mainnet request with testnet switched on, and vice versa.
-    assert!(matches!(err_of(&unhex(LEGACY_56_NATIVE.cbor), true), BunkerError::WrongChain { .. }));
-    assert!(matches!(err_of(&unhex(LEGACY_97_APPROVE.cbor), false), BunkerError::WrongChain { .. }));
-    // Request says 56, transaction says 97.
+    // A valid request for the other BSC chain than the Testnet setting: the
+    // distinct testnet/mainnet errors, so the app can offer the switch.
+    let e = err_of(&unhex(LEGACY_56_NATIVE.cbor), true);
+    assert!(matches!(e, BunkerError::MainnetRequest { .. }), "{e:?}");
+    assert_eq!(e.message(), request::MAINNET_REQUEST_MESSAGE);
+    let e = err_of(&unhex(LEGACY_97_APPROVE.cbor), false);
+    assert!(matches!(e, BunkerError::TestnetRequest { .. }), "{e:?}");
+    assert_eq!(e.message(), request::TESTNET_REQUEST_MESSAGE);
+    // Request and transaction disagree, either way, in either setting.
     let tx97 = parse_sign_request(&unhex(LEGACY_97_APPROVE.cbor)).unwrap().sign_data;
-    let req = build_request(&tx97, 1, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BunkerError::WrongChain { .. }));
-    // Ethereum mainnet.
-    let req = build_request(&legacy_payload(), 1, 1, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BunkerError::WrongChain { .. }));
+    for testnet in [false, true] {
+        let req = build_request(&tx97, 1, 56, STD_PATH, None, None);
+        assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }));
+        let req = build_request(&legacy_payload(), 1, 97, STD_PATH, None, None);
+        let e = err_of(&req, testnet);
+        assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
+        assert!(e.message().contains("transaction is for chain 56"), "{e}");
+    }
+    // Ethereum mainnet and Polygon, in the request or in the transaction:
+    // the normal refusal whatever the setting.
+    let mut tx1 = legacy_payload();
+    let n = tx1.len();
+    assert_eq!(&tx1[n - 3..], &[0x38, 0x80, 0x80]); // chain id 56, r = s = 0
+    for testnet in [false, true] {
+        for chain in [1u64, 137] {
+            let req = build_request(&legacy_payload(), 1, chain, STD_PATH, None, None);
+            assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }), "{chain}");
+        }
+        tx1[n - 3] = 0x01;
+        let req = build_request(&tx1, 1, 1, STD_PATH, None, None);
+        assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }));
+        let req = build_request(&tx1, 1, 56, STD_PATH, None, None);
+        assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }));
+    }
+}
+
+/// A chain 97 native transfer, as `legacy_payload` but on chain 97.
+fn legacy_payload_97() -> Vec<u8> {
+    let mut tx = legacy_payload();
+    let n = tx.len();
+    tx[n - 3] = 0x61;
+    tx
+}
+
+#[test]
+fn testnet_transfer_is_accepted_with_testnet_on() {
+    let req = build_request(&legacy_payload_97(), 1, 97, STD_PATH, None, None);
+    let r = review_both(&req, true).unwrap();
+    assert_eq!((r.chain_id, r.is_testnet, r.chain_name.as_str()), (97, true, "BNB Smart Chain Testnet"));
+    assert_eq!(r.title, "Send BNB");
+    assert_eq!(review_both_internal(&seed(), &keys::AccountPub::from_seed(&seed()).unwrap(), &req, true).unwrap(), r);
+    let c = check(&req, &seed(), true).unwrap();
+    let sig = request::sign_tx(&c).unwrap();
+    assert_recovers_to(&c, &sig);
+    assert!(sig[64] == 229 || sig[64] == 230, "EIP-155 v for chain 97: {}", sig[64]);
+    // The mainnet review of the same transfer says mainnet.
+    let m = review_both(&unhex(LEGACY_56_NATIVE.cbor), false).unwrap();
+    assert_eq!((m.chain_id, m.is_testnet, m.chain_name.as_str()), (56, false, "BNB Smart Chain"));
+}
+
+#[test]
+fn the_testnet_error_comes_after_decoding_and_before_the_rest() {
+    // A chain 97 request for another wallet: the setting is named first.
+    let req = build_request(&legacy_payload_97(), 1, 97, STD_PATH, Some(0xdeadbeef), None);
+    assert!(matches!(err_of(&req, false), BunkerError::TestnetRequest { .. }));
+    assert!(matches!(err_of(&req, true), BunkerError::WrongAccount { .. }));
+    // A path Bunker does not sign for, on chain 56 with Testnet on.
+    let req56 = build_request(&legacy_payload(), 1, 56, &[(44, true), (60, true), (0, true), (1, false), (0, false)], None, None);
+    assert!(matches!(err_of(&req56, true), BunkerError::MainnetRequest { .. }));
+    // Garbage naming chain 97 is malformed, not a testnet request.
+    let req = build_request(&[0xde, 0xad], 1, 97, STD_PATH, None, None);
+    assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
+    let req = build_request(&[0xde, 0xad], 4, 97, STD_PATH, None, None);
+    assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
 }
 
 #[test]
@@ -460,9 +524,11 @@ fn refuses_type_mismatch_and_other_tx_types() {
 fn account_xpub_is_stable_and_public_review_matches() {
     assert_eq!(bunker_core::account_xpub(MN.into()).unwrap(), XPUB);
     for case in [&LEGACY_56_NATIVE, &EIP1559_56_USDT, &LEGACY_97_APPROVE] {
-        // Both directions of the testnet switch: one review, one refusal.
-        review_both(&unhex(case.cbor), case.testnet).unwrap();
-        review_both(&unhex(case.cbor), !case.testnet).unwrap_err();
+        // Both directions of the testnet switch: one review, one testnet or
+        // mainnet error.
+        assert_eq!(review_both(&unhex(case.cbor), case.testnet).unwrap().is_testnet, case.testnet);
+        let e = review_both(&unhex(case.cbor), !case.testnet).unwrap_err();
+        assert!(matches!(e, BunkerError::TestnetRequest { .. } | BunkerError::MainnetRequest { .. }), "{e:?}");
     }
     // Another wallet's account key: the fingerprint check refuses.
     let other = bunker_core::account_xpub(

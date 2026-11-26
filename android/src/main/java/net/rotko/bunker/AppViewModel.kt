@@ -132,6 +132,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The core's refusal of the scanned request; no Approve button when set. */
     var reviewRefusal by mutableStateOf<String?>(null)
         private set
+    /**
+     * Set with [reviewRefusal] when the request is valid for the other BSC
+     * chain than the Testnet setting: the setting that would review it (true
+     * = turn Testnet on). The review screen offers [switchTestnetAndReview].
+     */
+    var reviewTestnetFix by mutableStateOf<Boolean?>(null)
+        private set
     var signature by mutableStateOf<UrEncoder?>(null)
         private set
 
@@ -574,9 +581,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     review = r
                 }
             } catch (e: BunkerException) {
-                if (stillReviewing(cbor)) reviewRefusal = e.message ?: "Bunker refused this request."
+                if (stillReviewing(cbor)) {
+                    reviewRefusal = e.message ?: "Bunker refused this request."
+                    reviewTestnetFix = when (e) {
+                        is BunkerException.TestnetRequest -> true
+                        is BunkerException.MainnetRequest -> false
+                        else -> null
+                    }
+                }
             }
         }
+    }
+
+    /**
+     * Flips the Testnet setting as the core asked and reviews the same
+     * scanned bytes again, so the request need not be scanned twice.
+     */
+    fun switchTestnetAndReview(on: Boolean) {
+        if (busy || scannedCbor == null || reviewTestnetFix != on) return
+        changeTestnet(on)
+        reviewTestnet = on
+        review = null
+        reviewRefusal = null
+        reviewTestnetFix = null
+        reviewXpub = null
+        reviewTokenList = null
+        loadReview()
     }
 
     fun approve(auth: Authenticator) {
@@ -626,6 +656,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         reviewTokenList = null
         review = null
         reviewRefusal = null
+        reviewTestnetFix = null
         signature?.close()
         signature = null
     }

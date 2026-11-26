@@ -136,6 +136,25 @@ fun TestnetBadge() {
     }
 }
 
+/** Top of a chain 97 review: not mainnet, not real funds. */
+@Composable
+fun TestnetReviewBanner() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Tokens.Error, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "TESTNET \u2014 BNB Smart Chain Testnet (chain 97). Not real funds.",
+            color = Tokens.Text,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
 /** Re-reads the radios every second while visible; no broadcasts, no permissions. */
 @Composable
 fun rememberAirGapStatus(): AirGapStatus {

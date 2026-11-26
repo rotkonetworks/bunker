@@ -39,6 +39,12 @@ pub fn expected_chain(testnet: bool) -> u64 {
     }
 }
 
+/// Whether Bunker signs for `chain_id` at all: BNB Smart Chain (56) or its
+/// testnet (97); which one depends on the Testnet setting.
+pub fn is_supported_chain(chain_id: u64) -> bool {
+    matches!(chain_id, MAINNET | TESTNET)
+}
+
 pub fn chain_name(chain_id: u64) -> &'static str {
     match chain_id {
         MAINNET => "BNB Smart Chain",
@@ -216,6 +222,10 @@ pub struct PublicChecked {
     pub payload: Payload,
     pub index: u32,
     pub from: [u8; 20],
+    /// The chain the request is for: the transaction's or the typed-data
+    /// domain's (equal to the request's when it names one), or the request's
+    /// for a personal message. None only for a message that names no chain.
+    pub chain_id: Option<u64>,
 }
 
 /// A request that passed every check, ready to review or sign.
@@ -225,52 +235,92 @@ pub struct Checked {
     pub index: u32,
     pub key: k256::ecdsa::SigningKey,
     pub from: [u8; 20],
+    /// As [`PublicChecked::chain_id`].
+    pub chain_id: Option<u64>,
+}
+
+/// Message of [`BunkerError::TestnetRequest`].
+pub const TESTNET_REQUEST_MESSAGE: &str =
+    "This is a BNB Smart Chain Testnet request (chain 97). Turn on Testnet in Settings to sign it.";
+/// Message of [`BunkerError::MainnetRequest`].
+pub const MAINNET_REQUEST_MESSAGE: &str =
+    "This is a BNB Smart Chain mainnet request (chain 56), but Testnet is on. Turn off Testnet in Settings to sign it.";
+
+fn unsupported_chain(c: &dyn std::fmt::Display) -> BunkerError {
+    BunkerError::wrong_chain(format!(
+        "The request is for chain {c} but Bunker signs only for {} (chain {MAINNET}) and {} (chain {TESTNET}, \
+         with Testnet on).",
+        chain_name(MAINNET),
+        chain_name(TESTNET)
+    ))
 }
 
 /// Every check that decides whether Bunker will touch a request. Review (with
 /// or without the seed) and signing all run this on the raw request bytes.
+///
+/// Order: the request decodes and names no chain other than 56 or 97; the
+/// payload decodes and its chain (transaction or typed-data domain) is 56 or
+/// 97 and agrees with the request's. Only then is the chain compared with the
+/// Testnet setting, so a 97 request with Testnet off is
+/// [`BunkerError::TestnetRequest`] (and 56 with it on
+/// [`BunkerError::MainnetRequest`]) before any account or display check.
 pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> Result<PublicChecked> {
     let request = parse_sign_request(cbor_bytes)?;
-    let expected = expected_chain(testnet);
-    let wrong_chain = |c: &dyn std::fmt::Display| {
-        BunkerError::wrong_chain(format!(
-            "The request is for chain {c} but Bunker signs only for {} (chain {expected}).",
-            chain_name(expected)
-        ))
-    };
     // MetaMask's QR keyring sends no request chain id with typed data and
-    // personal messages; when one is present it must still be this chain.
+    // personal messages; when one is present it must be 56 or 97.
     match request.chain_id {
-        Some(c) if c == expected => {}
-        Some(c) => return Err(wrong_chain(&c)),
+        Some(c) if is_supported_chain(c) => {}
+        Some(c) => return Err(unsupported_chain(&c)),
         None if matches!(request.data_type, 2 | 3) => {}
         None => return Err(BunkerError::wrong_chain("The request does not name a chain.")),
     }
-    let payload = match request.data_type {
+    let disagree = |what: &str, inner: u64, outer: u64| {
+        BunkerError::wrong_chain(format!("The request is for chain {outer} but the {what} is for chain {inner}."))
+    };
+    let (payload, chain_id) = match request.data_type {
         1 | 4 => {
             let tx = if request.data_type == 1 { tx::parse_legacy(&request.sign_data)? } else { tx::parse_typed(&request.sign_data)? };
-            tx::check_chain(&tx, expected)?;
-            Payload::Tx(tx)
+            tx::check_chain(&tx)?;
+            match request.chain_id {
+                Some(r) if r != tx.chain_id => return Err(disagree("transaction", tx.chain_id, r)),
+                _ => {}
+            }
+            let c = tx.chain_id;
+            (Payload::Tx(tx), Some(c))
         }
         2 => {
             let data = eip712::parse(&request.sign_data)?;
-            match data.domain.chain_id {
-                Some(c) if c == U256::from_u64(expected) => {}
-                Some(c) => return Err(wrong_chain(&c.to_dec_string())),
+            let c = match data.domain.chain_id {
+                Some(c) if c == U256::from_u64(MAINNET) => MAINNET,
+                Some(c) if c == U256::from_u64(TESTNET) => TESTNET,
+                Some(c) => return Err(unsupported_chain(&c.to_dec_string())),
                 None => {
                     return Err(BunkerError::wrong_chain(
                         "The typed data does not name a chain (no chainId in its domain), so it could be used on any chain.",
                     ))
                 }
+            };
+            match request.chain_id {
+                Some(r) if r != c => return Err(disagree("typed data", c, r)),
+                _ => {}
             }
-            Payload::Typed { data: Box::new(data), chain_id: expected }
+            (Payload::Typed { data: Box::new(data), chain_id: c }, Some(c))
         }
         3 => {
             let text = message::check(&request.sign_data)?;
-            Payload::Message { bytes: request.sign_data.clone(), text }
+            (Payload::Message { bytes: request.sign_data.clone(), text }, request.chain_id)
         }
         t => return Err(bad(&format!("unknown data type {t}"))),
     };
+    match chain_id {
+        Some(TESTNET) if !testnet => {
+            return Err(BunkerError::TestnetRequest { message: TESTNET_REQUEST_MESSAGE.into() })
+        }
+        Some(MAINNET) if testnet => {
+            return Err(BunkerError::MainnetRequest { message: MAINNET_REQUEST_MESSAGE.into() })
+        }
+        _ => {}
+    }
 
     let p = &request.path;
     if p.len() != 5 || p[..3] != ACCOUNT_PATH || p[3] != 0 || p[4] & HARDENED != 0 {
@@ -296,18 +346,18 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
             )));
         }
     }
-    Ok(PublicChecked { request, payload, index, from })
+    Ok(PublicChecked { request, payload, index, from, chain_id })
 }
 
 /// [`check_public`] with the account derived from the seed, plus the signing
 /// key, whose address must be the one the public check derived.
 pub fn check<S: AsRef<[u8]> + ?Sized>(cbor_bytes: &[u8], seed: &S, testnet: bool) -> Result<Checked> {
-    let PublicChecked { request, payload, index, from } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
+    let PublicChecked { request, payload, index, from, chain_id } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
     let key = keys::signing_key(seed, index)?;
     if keys::address_of(key.verifying_key()) != from {
         return Err(BunkerError::internal("Public and private key derivation disagree."));
     }
-    Ok(Checked { request, payload, index, key, from })
+    Ok(Checked { request, payload, index, key, from, chain_id })
 }
 
 // ---- review -----------------------------------------------------------------------
@@ -329,8 +379,13 @@ pub enum ReviewKind {
 pub struct TxReview {
     /// What the transaction does, e.g. "Send BNB", "Send token".
     pub title: String,
+    /// "BNB Smart Chain" (56) or "BNB Smart Chain Testnet" (97); for a
+    /// personal message that names no chain, [`MESSAGE_CHAIN_NAME`].
     pub chain_name: String,
+    /// 56 or 97; 0 for a personal message that names no chain.
     pub chain_id: u64,
+    /// True when `chain_id` is 97 (BNB Smart Chain Testnet).
+    pub is_testnet: bool,
     /// EIP-55 address of the signing account.
     pub from_address: String,
     /// i in m/44'/60'/0'/0/i.
@@ -387,17 +442,24 @@ pub fn build_review_public(c: &PublicChecked) -> Result<TxReview> {
 
 /// [`build_review`] with token symbols from `tokens`.
 pub fn build_review_with(c: &Checked, tokens: &Tokens) -> Result<TxReview> {
-    review_payload(&c.request, &c.payload, c.index, &c.from, tokens)
+    review_payload(&c.request, &c.payload, c.index, &c.from, c.chain_id, tokens)
 }
 
 pub fn build_review_public_with(c: &PublicChecked, tokens: &Tokens) -> Result<TxReview> {
-    review_payload(&c.request, &c.payload, c.index, &c.from, tokens)
+    review_payload(&c.request, &c.payload, c.index, &c.from, c.chain_id, tokens)
 }
 
-/// "Chain" of a message review: personal messages are not tied to one.
+/// "Chain" of a message review that names no chain: personal messages are not tied to one.
 pub const MESSAGE_CHAIN_NAME: &str = "Any chain (a message signature is not tied to one)";
 
-fn review_payload(request: &SignRequest, payload: &Payload, index: u32, from: &[u8; 20], tokens: &Tokens) -> Result<TxReview> {
+fn review_payload(
+    request: &SignRequest,
+    payload: &Payload,
+    index: u32,
+    from: &[u8; 20],
+    chain_id: Option<u64>,
+    tokens: &Tokens,
+) -> Result<TxReview> {
     let (title, chain_id, chain, tx_type, fields, details, warnings, kind, notice) = match payload {
         Payload::Tx(tx) => return review_of(request, tx, index, from, tokens),
         Payload::Typed { data, chain_id } => {
@@ -405,10 +467,12 @@ fn review_payload(request: &SignRequest, payload: &Payload, index: u32, from: &[
             let chain = chain_name(*chain_id).to_string();
             (d.title, *chain_id, chain, "EIP-712 typed data", d.fields, d.details, d.warnings, ReviewKind::TypedData, d.notice)
         }
+        // The chain the request names, if any. The signature itself is valid
+        // on any chain, which the notice says.
         Payload::Message { bytes, text } => (
             "Sign message".to_string(),
-            0,
-            MESSAGE_CHAIN_NAME.to_string(),
+            chain_id.unwrap_or(0),
+            chain_id.map_or(MESSAGE_CHAIN_NAME, chain_name).to_string(),
             "Personal message (EIP-191)",
             vec![ReviewField::new("Message", text.clone(), FieldKind::Raw)],
             vec![ReviewField::new("Message length", format!("{} bytes", bytes.len()), FieldKind::Raw)],
@@ -421,6 +485,7 @@ fn review_payload(request: &SignRequest, payload: &Payload, index: u32, from: &[
         title,
         chain_name: chain,
         chain_id,
+        is_testnet: chain_id == TESTNET,
         from_address: checksum_address(from),
         account_index: index,
         tx_type: tx_type.into(),
@@ -486,6 +551,7 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens
         title,
         chain_name: chain_name(tx.chain_id).into(),
         chain_id: tx.chain_id,
+        is_testnet: tx.chain_id == TESTNET,
         from_address: checksum_address(from),
         account_index: index,
         tx_type: match tx.kind {

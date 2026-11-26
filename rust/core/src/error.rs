@@ -15,6 +15,12 @@ pub enum BunkerError {
     NotSupported { message: String },
     /// The request or transaction is for another chain.
     WrongChain { message: String },
+    /// A valid BNB Smart Chain Testnet (chain 97) request while Testnet is
+    /// off in Settings. The app offers to turn Testnet on and review again.
+    TestnetRequest { message: String },
+    /// A valid BNB Smart Chain (chain 56) request while Testnet is on in
+    /// Settings. The app offers to turn Testnet off and review again.
+    MainnetRequest { message: String },
     /// The request is for another wallet, another account or another path.
     WrongAccount { message: String },
     /// The transaction is valid but Bunker cannot show what it does, so it
@@ -59,6 +65,8 @@ impl BunkerError {
             | Self::InvalidQr { message }
             | Self::NotSupported { message }
             | Self::WrongChain { message }
+            | Self::TestnetRequest { message }
+            | Self::MainnetRequest { message }
             | Self::WrongAccount { message }
             | Self::CannotDisplay { message }
             | Self::Malformed { message }

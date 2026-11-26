@@ -278,10 +278,46 @@ fn personal_message_renders() {
     assert_eq!(r.fields[0].label, "Message");
     assert!(r.fields[0].value.starts_with("Sign in to example.com\n\nURI: https://example.com\n"));
     assert!(r.notice.unwrap().contains("can authorize a login or an off-chain action"));
-    // The same message on testnet, and with a request chain id of this chain.
+    assert!(!r.is_testnet);
+    // A message that names no chain is fine in either Testnet setting.
     let text = r.fields[0].value.clone();
-    assert!(review(&request(text.as_bytes(), 3, None), true).is_ok());
-    assert!(review(&request(text.as_bytes(), 3, Some(56)), false).is_ok());
+    let t = review(&request(text.as_bytes(), 3, None), true).unwrap();
+    assert_eq!((t.chain_id, t.is_testnet, t.chain_name.as_str()), (0, false, bunker_core::request::MESSAGE_CHAIN_NAME));
+    // A request chain id of 56 or 97 names the chain.
+    let m = review(&request(text.as_bytes(), 3, Some(56)), false).unwrap();
+    assert_eq!((m.chain_id, m.is_testnet, m.chain_name.as_str()), (56, false, "BNB Smart Chain"));
+}
+
+#[test]
+fn testnet_permit_and_message_are_accepted_with_testnet_on() {
+    // An EIP-2612 permit on chain 97: the built-in tokens are mainnet-only,
+    // so the token is unknown and its amount raw.
+    let doc = permit("0x55d398326f99059fF775485246999027B3197955", ME, "1000000", "1", "97");
+    for chain in [None, Some(97)] {
+        let req = request(doc.as_bytes(), 2, chain);
+        let r = review(&req, true).unwrap();
+        assert_eq!((r.chain_id, r.is_testnet, r.chain_name.as_str()), (97, true, "BNB Smart Chain Testnet"));
+        assert_eq!(r.kind, ReviewKind::TypedData);
+        assert!(r.title.starts_with("Permit"), "{}", r.title);
+        assert!(fields(&r).iter().any(|(_, v)| v.contains("raw units")), "{:?}", fields(&r));
+        assert!(sign(&req, true).is_ok());
+        // With Testnet off: the testnet error, in review and signing alike.
+        let e = refused(&req, false);
+        assert!(matches!(e, BunkerError::TestnetRequest { .. }), "{e:?}");
+        assert_eq!(e.message(), bunker_core::request::TESTNET_REQUEST_MESSAGE);
+    }
+    // A personal message whose request names chain 97.
+    let req = request(b"hello testnet", 3, Some(97));
+    let r = review(&req, true).unwrap();
+    assert_eq!((r.chain_id, r.is_testnet, r.chain_name.as_str()), (97, true, "BNB Smart Chain Testnet"));
+    assert_eq!(r.kind, ReviewKind::Message);
+    let sig = sign(&req, true).unwrap();
+    assert_eq!(sig, sign(&request(b"hello testnet", 3, None), false).unwrap(), "the chain does not change a message signature");
+    assert!(matches!(refused(&req, false), BunkerError::TestnetRequest { .. }));
+    // A chain 56 message with Testnet on is the mainnet error.
+    let e = refused(&request(b"hello", 3, Some(56)), true);
+    assert!(matches!(e, BunkerError::MainnetRequest { .. }), "{e:?}");
+    assert_eq!(e.message(), bunker_core::request::MAINNET_REQUEST_MESSAGE);
 }
 
 // ---- refusals ---------------------------------------------------------------------------
@@ -289,15 +325,28 @@ fn personal_message_renders() {
 #[test]
 fn refuses_wrong_or_missing_chain() {
     let doc = document(&vector("eip2612_usdt"));
-    // Domain chain 1; testnet switched on; a request chain id that differs.
-    let other = doc.replace("\"chainId\":56", "\"chainId\":1");
-    assert!(matches!(refused(&request(other.as_bytes(), 2, None), false), BunkerError::WrongChain { .. }));
-    assert!(matches!(refused(&request(doc.as_bytes(), 2, None), true), BunkerError::WrongChain { .. }));
-    assert!(matches!(refused(&request(doc.as_bytes(), 2, Some(1)), false), BunkerError::WrongChain { .. }));
+    // Domain chain 1 or 137, or a request chain id of 1: refused in both settings.
+    for testnet in [false, true] {
+        for c in ["1", "137"] {
+            let other = doc.replace("\"chainId\":56", &format!("\"chainId\":{c}"));
+            assert!(matches!(refused(&request(other.as_bytes(), 2, None), testnet), BunkerError::WrongChain { .. }));
+        }
+        assert!(matches!(refused(&request(doc.as_bytes(), 2, Some(1)), testnet), BunkerError::WrongChain { .. }));
+    }
+    // Mainnet typed data with Testnet on: the mainnet error.
+    assert!(matches!(refused(&request(doc.as_bytes(), 2, None), true), BunkerError::MainnetRequest { .. }));
     assert!(review(&request(doc.as_bytes(), 2, Some(56)), false).is_ok());
     // Testnet typed data on testnet is fine.
     let t = doc.replace("\"chainId\":56", "\"chainId\":97");
     assert_eq!(review(&request(t.as_bytes(), 2, None), true).unwrap().chain_id, 97);
+    // The request and the domain disagree, either way, in either setting:
+    // not a testnet/mainnet prompt, a refusal.
+    for testnet in [false, true] {
+        let e = refused(&request(doc.as_bytes(), 2, Some(97)), testnet);
+        assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
+        assert!(e.message().contains("typed data is for chain 56"), "{e}");
+        assert!(matches!(refused(&request(t.as_bytes(), 2, Some(56)), testnet), BunkerError::WrongChain { .. }));
+    }
     // No chainId in the domain at all.
     let none = permit("0x55d398326f99059fF775485246999027B3197955", ME, "1", "1", "56")
         .replace(r#"{"name":"chainId","type":"uint256"},"#, "")
@@ -306,7 +355,11 @@ fn refuses_wrong_or_missing_chain() {
     assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
     assert!(e.message().contains("does not name a chain"));
     // A message with another request chain id.
-    assert!(matches!(refused(&request(b"hello", 3, Some(1)), false), BunkerError::WrongChain { .. }));
+    for testnet in [false, true] {
+        for c in [1, 137] {
+            assert!(matches!(refused(&request(b"hello", 3, Some(c)), testnet), BunkerError::WrongChain { .. }));
+        }
+    }
 }
 
 #[test]

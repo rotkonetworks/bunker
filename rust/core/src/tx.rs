@@ -129,12 +129,16 @@ impl Tx {
     }
 }
 
-/// Make sure the chain id in the transaction is the one expected.
-pub fn check_chain(tx: &Tx, expected: u64) -> Result<()> {
-    if tx.chain_id != expected {
+/// Make sure the transaction is for a chain Bunker signs for: 56 or 97
+/// (which of the two is the caller's check, against the Testnet setting).
+pub fn check_chain(tx: &Tx) -> Result<()> {
+    if !crate::request::is_supported_chain(tx.chain_id) {
         return Err(BunkerError::wrong_chain(format!(
-            "The transaction is for chain {} but Bunker signs only for chain {expected}.",
-            tx.chain_id
+            "The transaction is for chain {} but Bunker signs only for chain {} (BNB Smart Chain) and chain {} \
+             (BNB Smart Chain Testnet, with Testnet on).",
+            tx.chain_id,
+            crate::request::MAINNET,
+            crate::request::TESTNET
         )));
     }
     Ok(())

@@ -223,7 +223,9 @@ Every function that can fail throws a subclass of `BunkerException` (Rust
 | `InvalidMnemonic` | wrong word, word count or checksum |
 | `InvalidQr` | not a UR, wrong UR type, corrupt or mismatched frame |
 | `NotSupported` | reserved (no longer used: typed data and personal messages are reviewed, see below) |
-| `WrongChain` | request or transaction chain id isn't 56 (or 97 when `testnet`) |
+| `WrongChain` | request, transaction or typed-data domain chain id isn't 56 or 97, or they disagree |
+| `TestnetRequest` | a valid chain 97 request with `testnet = false`: "This is a BNB Smart Chain Testnet request (chain 97). Turn on Testnet in Settings to sign it." |
+| `MainnetRequest` | a valid chain 56 request with `testnet = true`: "This is a BNB Smart Chain mainnet request (chain 56), but Testnet is on. Turn off Testnet in Settings to sign it." |
 | `WrongAccount` | other path, other wallet fingerprint, address mismatch, or (signing) an account xpub that is not this seed's |
 | `CannotDisplay` | contract call/creation, access list, typed data or message, or other content Bunker can't show |
 | `Malformed` | bad CBOR/RLP, trailing bytes, oversize, data-type mismatch, malformed account xpub |
@@ -273,7 +275,10 @@ data class TxReview(
                               // steps of a multicall or Universal Router call joined by " + ";
                               // typed data: "Permit token spending", "Permit: revoke token
                               // allowance" or a descriptor's intent; messages: "Sign message"
-    chainName: String, chainId: ULong, // messages: "Any chain (...)" and 0
+    chainName: String,        // "BNB Smart Chain" | "BNB Smart Chain Testnet";
+                              // a message that names no chain: "Any chain (...)"
+    chainId: ULong,           // 56 | 97; a message that names no chain: 0
+    isTestnet: Boolean,       // chainId == 97: show the testnet banner
     fromAddress: String, accountIndex: UInt,
     txType: String,           // "Legacy (EIP-155)" | "EIP-1559" | "EIP-712 typed data" |
                               // "Personal message (EIP-191)"
@@ -318,8 +323,17 @@ Warnings the core adds on its own (all in `warnings`):
 
 ## What is refused
 
-- Chain id other than 56 (97 with `testnet = true`) in the request or the
-  transaction. A missing request chain id is also refused.
+- Chain id other than 56 or 97 in the request, the transaction or the
+  typed-data domain, or a request chain id that differs from the
+  transaction's or the domain's (`WrongChain`). A missing request chain id is
+  also refused for transactions.
+- A request for the BSC chain the `testnet` setting doesn't select. A valid
+  chain 97 request with `testnet = false` is `TestnetRequest`, and a valid
+  chain 56 request with `testnet = true` is `MainnetRequest`. The app offers
+  to flip the setting and review the same bytes again. Both are decided once
+  the request and its payload decode and the chain checks above pass, and
+  before the account, path and display checks. Undecodable bytes are
+  `Malformed`, never a testnet request.
 - Derivation paths other than `m/44'/60'/0'/0/i`, a source fingerprint that
   isn't this seed's, or an `address` that isn't the derived one.
 - Typed data (data type 2) and personal messages (data type 3) that fail the
@@ -619,7 +633,8 @@ string"). MetaMask's QR keyring sends the UTF-8 text of
 it on the device; `typed_review.rs` decides what the review shows.
 
 **Chain.** The domain's `chainId` (a JSON integer, a decimal string or a `0x`
-string) must be 56, or 97 with `testnet`. A domain without `chainId`, or with
+string) must be 56 or 97, and match the `testnet` setting (otherwise
+`TestnetRequest` / `MainnetRequest`). A domain without `chainId`, or with
 another chain, is `WrongChain`. A request chain id is optional here; when it is
 present it must be the same chain. (ERC-4527's CDDL gives `chain-id` a
 default of 1; MetaMask and Keystone's keyrings omit it for typed data and
@@ -771,9 +786,12 @@ it can show the message as text (`message.rs`); otherwise `CannotDisplay`:
   transaction byte followed by one, and not hex text of any of these.
 
 There is no hex view and no blind signing. A request chain id, if present,
-must be this chain; the signature itself is not tied to a chain, so the
-review's chain reads "Any chain (a message signature is not tied to one)" with
-`chainId` 0. The field "Message" holds the text, the details its length,
+must be 56 or 97 and match the `testnet` setting (otherwise
+`TestnetRequest` / `MainnetRequest`). The review then names that chain
+(`chainId` 56 or 97, `isTestnet` for 97), although the signature itself is
+not tied to a chain. With no request chain id, as MetaMask sends, the review's
+chain reads "Any chain (a message signature is not tied to one)" with
+`chainId` 0 and `isTestnet` false, whatever the setting. The field "Message" holds the text, the details its length,
 `kind` is MESSAGE, `txType` "Personal message (EIP-191)", and `notice`:
 "Message signature. Signing this can authorize a login or an off-chain action,
 such as an order or a permission, wherever this signature is accepted. Sign

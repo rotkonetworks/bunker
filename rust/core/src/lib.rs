@@ -94,7 +94,10 @@ pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrE
 
 /// Decode and check a scanned `eth-sign-request` (the `cbor` of a complete
 /// [`ScannedUr`]) and describe it. Refuses anything it cannot show.
-/// `testnet` = false accepts chain 56 only; true accepts chain 97 only.
+/// `testnet` = false accepts chain 56 only; true accepts chain 97 only. A
+/// valid request for the other of the two is [`BunkerError::TestnetRequest`]
+/// or [`BunkerError::MainnetRequest`], so the app can offer to flip the
+/// setting and review the same bytes again; any other chain is `WrongChain`.
 #[uniffi::export]
 pub fn review_sign_request(mnemonic: String, request_cbor: Vec<u8>, testnet: bool) -> Result<TxReview> {
     let mnemonic = Zeroizing::new(mnemonic);
@@ -379,9 +382,18 @@ mod token_list_tests {
         let r = review(&req97, true, Some(&testnet_list)).unwrap();
         assert_eq!(r, signed(&req97, true, Some(&testnet_list)).unwrap());
         assert_eq!(r.fields[2].value, "2.5 FOO (token list #3)");
+        assert!(r.is_testnet);
         let r = review(&req97, true, Some(&mainnet_list)).unwrap();
         assert_eq!(r, signed(&req97, true, Some(&mainnet_list)).unwrap());
         assert_eq!(r.fields[2].value, "2500000 (raw units of an unknown token)");
+        assert_eq!(r.warnings[0], display::UNKNOWN_CONTRACT_WARNING);
+        // The wrong setting is the same testnet/mainnet error in both.
+        let e = review(&req97, false, Some(&testnet_list)).unwrap_err();
+        assert!(matches!(e, BunkerError::TestnetRequest { .. }), "{e:?}");
+        assert_eq!(signed(&req97, false, Some(&testnet_list)).unwrap_err(), e);
+        let e = review(&req, true, Some(&mainnet_list)).unwrap_err();
+        assert!(matches!(e, BunkerError::MainnetRequest { .. }), "{e:?}");
+        assert_eq!(signed(&req, true, Some(&mainnet_list)).unwrap_err(), e);
     }
 
     #[test]

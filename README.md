@@ -40,6 +40,28 @@ hot wallet (MetaMask: Add hardware wallet, then QR-based; Rabby works the same
 way). Then, for each transaction, scan the hot wallet's QR code with Bunker,
 check the review screen, approve, and scan the signature back.
 
+## BNB Smart Chain Testnet
+
+Bunker signs for BNB Smart Chain (chain 56). To sign on BNB Smart Chain
+Testnet (chain 97), turn on Testnet in Settings; a TESTNET bar then runs
+across the top of every screen. One setting covers transactions, EIP-712
+typed data and personal messages that name a chain. Any other chain is
+refused.
+
+- Scanning a chain 97 request with Testnet off doesn't just fail. The
+  review screen says "This is a BNB Smart Chain Testnet request (chain 97).
+  Turn on Testnet in Settings to sign it." and offers "Turn on Testnet". That
+  button flips the setting and reviews the same request again, with no
+  second scan. A chain 56 request with Testnet on gets the reverse: "Turn off
+  Testnet".
+- A chain 97 review starts with a banner: "TESTNET — BNB Smart Chain Testnet
+  (chain 97). Not real funds." The chain line reads "BNB Smart Chain Testnet
+  (97)" or "BNB Smart Chain (56)".
+- The built-in tokens and the PancakeSwap and other contract descriptors are
+  for chain 56 only. On chain 97, a token shows its contract address and a
+  raw amount with the usual unknown-contract warning, unless a signed token
+  list for chain 97 is imported.
+
 ## Token lists
 
 Bunker knows a small built-in set of BEP-20 tokens. Any other token shows as
@@ -146,6 +168,32 @@ system keyboard never sees them.
   MAC is ignored and rebuilt by an unlock. Signing also checks that the
   account xpub the review used belongs to the phrase, so an altered cache
   cannot show one account and sign for another.
+
+## Roadmap
+
+These are ideas taken from Zigner (Parity Signer / Polkadot Vault lineage).
+Only the features are taken. Zigner is GPL, so any of these would be
+written from scratch here.
+
+- **On-device event log.** A local, append-only log of what happened on the
+  phone: wallet created, imported or wiped; recovery phrase or shares shown;
+  backups exported; transactions and messages signed, and requests refused,
+  with the signing hash; failed unlocks; token lists imported or removed. The
+  log never leaves the phone except as a QR code the user asks for. Clearing
+  it is itself logged.
+- **Logging of online events.** Today Bunker shows the air-gap status
+  (radios, airplane mode) only while the app is open. Zigner records every
+  time it finds the device online as a "device was online" event and keeps
+  a sticky danger flag. The flag stays set, with a warning on the home
+  screen, until the user acknowledges it, and the acknowledgement is logged
+  too. The same for Bunker would show whether the signer was ever online
+  while it held the seed, not just whether it is offline now.
+- **Signing history view.** A list of past signatures from that log, with
+  the review summary for each, so the user can check what the phone has
+  signed against what the hot wallet broadcast.
+- **Security alert screen.** One place that lists the current exposure
+  problems (radios, USB debugging, a past online event) and what to do about
+  each, as Zigner's "exposed" alert does.
 
 ## Layout
 
