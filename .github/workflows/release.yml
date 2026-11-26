@@ -1,0 +1,209 @@
+name: Release
+
+# A v* tag builds the release APK unsigned, signs it with apksigner, checks the
+# signing certificate against the pinned value, writes SHA256SUMS with an ssh
+# signature and publishes a GitHub Release. Tags are pushed by the maintainer
+# (see AGENTS.md); F-Droid (foss.rotko.net) is updated by hand from the APK.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUSTUP_TOOLCHAIN: "1.100.0"
+  NDK_VERSION: "28.2.13676358"
+  BUILD_TOOLS_VERSION: "36.0.0"
+  CARGO_NDK_VERSION: "4.1.2"
+  # SHA-256 of the release signing certificate. The job fails on any other.
+  APK_CERT_SHA256: d728121670177cc1760883c755a692067b455faab015e0ba13c0a5d43031c340
+  # Public half of BUNKER_RELEASE_SSH_KEY (same line as in README.md).
+  RELEASE_ALLOWED_SIGNER: release@rotko.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE0+JfF50nSlAguayT98Y72VbDlHpACf6m8s1gALvV5s
+
+jobs:
+  # No secrets here: dependencies' build scripts run in this job.
+  build:
+    name: Build unsigned release APK
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check tag against versionName
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          name=$(sed -nE 's/^val appVersionName = "([^"]+)"$/\1/p' android/build.gradle.kts)
+          [ -n "$name" ] || { echo "::error::appVersionName not found in android/build.gradle.kts"; exit 1; }
+          version="${TAG#v}"
+          # A pre-release tag (v0.2.0-rc1) must carry the versionName it builds.
+          base="${version%%-*}"
+          if [ "$base" != "$name" ]; then
+            echo "::error::tag $TAG does not match versionName $name in android/build.gradle.kts"
+            exit 1
+          fi
+          case "$version" in *-*) pre=true ;; *) pre=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android NDK and platform
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;$BUILD_TOOLS_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install Rust toolchain and Android targets
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+
+      - name: Build release APK
+        run: ./gradlew --no-daemon --dependency-verification=strict --no-build-cache :android:assembleRelease
+
+      - name: Check APK alignment
+        run: |
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/zipalign" -c -P 16 4 \
+            android/build/outputs/apk/release/Bunker.apk
+
+      - name: Upload unsigned APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bunker-unsigned
+          path: android/build/outputs/apk/release/Bunker.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      APK: Bunker-${{ github.ref_name }}.apk
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download unsigned APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bunker-unsigned
+          path: unsigned
+
+      - name: Install build-tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS_VERSION" > /dev/null
+
+      # Signed with the SDK's own apksigner: the key never passes through a
+      # third-party action. Keystore and password reach apksigner only
+      # through a temp file and environment variables.
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BUNKER_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.BUNKER_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.BUNKER_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          ks="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$ks"' EXIT
+          (umask 077; printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks")
+          mkdir -p dist
+          "$bt/apksigner" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --v2-signing-enabled true --v3-signing-enabled true \
+            --out "dist/$APK" unsigned/Bunker.apk
+          rm -f "dist/$APK.idsig"
+
+      - name: Verify APK signature and certificate
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          "$bt/zipalign" -c -P 16 4 "dist/$APK"
+          out=$("$bt/apksigner" verify --verbose --print-certs "dist/$APK")
+          echo "$out"
+          digests=$(echo "$out" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]+)$/\1/p')
+          if [ "$digests" != "$APK_CERT_SHA256" ]; then
+            echo "::error::signing certificate SHA-256 is '$digests', expected $APK_CERT_SHA256"
+            exit 1
+          fi
+
+      - name: Write and sign SHA256SUMS
+        env:
+          SSH_KEY: ${{ secrets.BUNKER_RELEASE_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "$APK" > SHA256SUMS
+          cat SHA256SUMS
+          key="$RUNNER_TEMP/release_ssh_key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$SSH_KEY" > "$key")
+          ssh-keygen -q -Y sign -f "$key" -n file SHA256SUMS
+          rm -f "$key"
+          # Check the signature against the published key, so a wrong
+          # secret fails here and not for the first user who verifies.
+          printf '%s\n' "$RELEASE_ALLOWED_SIGNER" > "$RUNNER_TEMP/allowed_signers"
+          ssh-keygen -Y verify -f "$RUNNER_TEMP/allowed_signers" -I release@rotko.net \
+            -n file -s SHA256SUMS.sig < SHA256SUMS
+
+      - name: Release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+          {
+            echo "APK signing certificate SHA-256: \`$APK_CERT_SHA256\`"
+            echo
+            echo "Verify the download as described in README.md (\"Verify a release\")."
+            echo
+            echo "## Changes"
+            echo
+            if [ -n "$prev" ]; then
+              git log --pretty=format:'- %s (%h)' "$prev..$TAG"
+            else
+              git log --pretty=format:'- %s (%h)' "$TAG"
+            fi
+            echo
+          } > release-notes.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Bunker $TAG" --notes-file release-notes.md "${flags[@]}" \
+            "dist/$APK" dist/SHA256SUMS dist/SHA256SUMS.sig
