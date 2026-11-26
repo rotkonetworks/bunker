@@ -1,6 +1,6 @@
 //! The signed token list: token symbols and decimals beyond the built-in
 //! table, signed offline by the maintainer and scanned in as
-//! `ur:bigner-token-list`.
+//! `ur:bunker-token-list`.
 //!
 //! Wire format (all CBOR, definite lengths, shortest-form heads; both layers
 //! must re-encode to the exact input bytes):
@@ -17,7 +17,7 @@
 //! ```
 //!
 //! The signature is Ed25519 (RFC 8032, checked with `verify_strict`) over
-//! `"bigner-token-list-v1" || body` under [`TOKEN_LIST_PUBLIC_KEY`]. It is
+//! `"bunker-token-list-v1" || body` under [`TOKEN_LIST_PUBLIC_KEY`]. It is
 //! checked before the body is parsed, so only the key holder can reach the
 //! body parser.
 //!
@@ -30,18 +30,18 @@ use std::collections::HashSet;
 use ed25519_dalek::{Signature, VerifyingKey};
 
 use crate::cbor::{self, Value, Writer};
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 
 /// The maintainer's Ed25519 token list public key, 32 bytes. All zero means
 /// this build has no token list key: every list is refused. Set it with the
-/// `const` line `bigner-tokenlist keygen` prints (see rust/core/README.md).
+/// `const` line `bunker-tokenlist keygen` prints (see rust/core/README.md).
 pub const TOKEN_LIST_PUBLIC_KEY: [u8; 32] = [0; 32];
 
 /// Prepended to the body before signing, so a token list signature can never
 /// be a signature over anything else made with the same key.
-pub const DOMAIN: &[u8] = b"bigner-token-list-v1";
+pub const DOMAIN: &[u8] = b"bunker-token-list-v1";
 /// UR type of a signed list.
-pub const UR_TOKEN_LIST: &str = "bigner-token-list";
+pub const UR_TOKEN_LIST: &str = "bunker-token-list";
 pub const FORMAT_VERSION: u64 = 1;
 pub const MAX_ENTRIES: usize = 5000;
 /// Largest envelope, in bytes.
@@ -95,17 +95,17 @@ pub struct TokenListInfo {
     pub count: u32,
     /// 56, or 97 for a testnet list (used only with testnet on).
     pub chain_id: u64,
-    /// Entries Bigner will ignore because they contradict its built-in
+    /// Entries Bunker will ignore because they contradict its built-in
     /// tokens, one message each.
     pub ignored: Vec<String>,
 }
 
-fn bad(m: impl std::fmt::Display) -> BignerError {
-    BignerError::token_list(format!("The token list is not valid: {m}."))
+fn bad(m: impl std::fmt::Display) -> BunkerError {
+    BunkerError::token_list(format!("The token list is not valid: {m}."))
 }
 
-pub(crate) fn disabled() -> BignerError {
-    BignerError::token_list("Token list signing key not set in this build, so no token list can be used.")
+pub(crate) fn disabled() -> BunkerError {
+    BunkerError::token_list("Token list signing key not set in this build, so no token list can be used.")
 }
 
 // ---- encoding -----------------------------------------------------------------
@@ -178,7 +178,7 @@ pub fn check_text(what: &str, s: &str) -> std::result::Result<(), String> {
 /// Every rule a list must meet, apart from its encoding and signature.
 pub fn validate(list: &TokenList) -> Result<()> {
     if list.chain_id != crate::request::MAINNET && list.chain_id != crate::request::TESTNET {
-        return Err(bad(format_args!("it is for chain {}, and Bigner uses chain 56 (or 97 for testnet)", list.chain_id)));
+        return Err(bad(format_args!("it is for chain {}, and Bunker uses chain 56 (or 97 for testnet)", list.chain_id)));
     }
     if list.sequence == 0 || list.sequence > MAX_SEQUENCE {
         return Err(bad("the sequence number is out of range"));
@@ -303,9 +303,9 @@ pub(crate) fn verify_with_key(bytes: &[u8], key: &[u8; 32]) -> Result<TokenList>
         return Err(bad("the envelope is not in canonical form"));
     }
     let vk = VerifyingKey::from_bytes(key)
-        .map_err(|_| BignerError::token_list("The token list key in this build is not a valid Ed25519 key."))?;
+        .map_err(|_| BunkerError::token_list("The token list key in this build is not a valid Ed25519 key."))?;
     vk.verify_strict(&signed_message(body), &Signature::from_bytes(sig))
-        .map_err(|_| BignerError::token_list("The token list's signature does not match the token list key. It was not used."))?;
+        .map_err(|_| BunkerError::token_list("The token list's signature does not match the token list key. It was not used."))?;
     parse_body(body)
 }
 
@@ -333,7 +333,7 @@ pub(crate) fn info_of(list: &TokenList) -> TokenListInfo {
 // ---- maintainer side ----------------------------------------------------------
 
 /// Building and signing lists. Compiled for tests and the host-only
-/// `bigner-tokenlist` tool (`--features tools`), never for the app.
+/// `bunker-tokenlist` tool (`--features tools`), never for the app.
 #[cfg(any(test, feature = "tools"))]
 pub mod tools {
     use ed25519_dalek::{Signer, SigningKey};
@@ -357,7 +357,7 @@ pub mod tools {
         encode_envelope(body, &sig.to_bytes())
     }
 
-    /// The `ur:bigner-token-list` frames for a signed list: one static frame,
+    /// The `ur:bunker-token-list` frames for a signed list: one static frame,
     /// or every pure fragment followed by as many fountain frames.
     /// Refused when the app's decoder would refuse the part count.
     pub fn ur_frames(signed: &[u8], max_fragment_len: u32) -> Result<Vec<String>> {
@@ -373,7 +373,7 @@ pub mod tools {
         (0..if n <= 1 { 1 } else { 2 * n }).map(|_| enc.next_part()).collect()
     }
 
-    /// Verify a list against a given public key (`bigner-tokenlist inspect`).
+    /// Verify a list against a given public key (`bunker-tokenlist inspect`).
     #[cfg(feature = "tools")]
     pub fn verify(bytes: &[u8], key: &[u8; 32]) -> Result<TokenList> {
         verify_with_key(bytes, key)
@@ -438,7 +438,7 @@ pub(crate) mod tests {
         let signed = sign(&sample(), &SECRET).unwrap();
         assert_eq!(TOKEN_LIST_PUBLIC_KEY, [0; 32]);
         let e = verify_with_key(&signed, &TOKEN_LIST_PUBLIC_KEY).unwrap_err();
-        assert!(matches!(e, BignerError::InvalidTokenList { .. }));
+        assert!(matches!(e, BunkerError::InvalidTokenList { .. }));
         assert!(e.message().contains("signing key not set in this build"), "{e}");
         // The FFI entry point uses the built-in key.
         assert!(crate::verify_token_list(signed).unwrap_err().message().contains("signing key not set"));
@@ -640,7 +640,7 @@ pub(crate) mod tests {
         let small = sign(&sample(), &SECRET).unwrap();
         let frames = ur_frames(&small, 2000).unwrap();
         assert_eq!(frames.len(), 1);
-        assert!(frames[0].starts_with("ur:bigner-token-list/"));
+        assert!(frames[0].starts_with("ur:bunker-token-list/"));
         // More parts than the app accepts: refused at build time.
         assert!(ur_frames(&vec![0u8; 2049 * 100], 100).unwrap_err().message().contains("above the app's limit"));
     }

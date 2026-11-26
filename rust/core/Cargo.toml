@@ -1,5 +1,5 @@
 [package]
-name = "bigner_core"
+name = "bunker_core"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -13,8 +13,8 @@ path = "src/bin/uniffi-bindgen.rs"
 required-features = ["cli"]
 
 [[bin]]
-name = "bigner-tokenlist"
-path = "src/bin/bigner-tokenlist.rs"
+name = "bunker-tokenlist"
+path = "src/bin/bunker-tokenlist.rs"
 required-features = ["tools"]
 
 [features]

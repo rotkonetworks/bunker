@@ -5,9 +5,9 @@
 //! and calls encoded with Foundry's `cast calldata`. None was produced by this
 //! crate's ABI encoder.
 
-use bigner_core::display::{describe_call, Call, CallDisplay, Tokens};
-use bigner_core::uint::U256;
-use bigner_core::BignerError;
+use bunker_core::display::{describe_call, Call, CallDisplay, Tokens};
+use bunker_core::uint::U256;
+use bunker_core::BunkerError;
 
 const VECTORS: &str = include_str!("pancakeswap_vectors.txt");
 /// Sender for vectors without one.
@@ -38,7 +38,7 @@ fn vector(name: &str) -> Vector {
     Vector { to, value, data: unhex(p[3]), from }
 }
 
-fn describe(chain_id: u64, v: &Vector, data: &[u8]) -> Result<CallDisplay, BignerError> {
+fn describe(chain_id: u64, v: &Vector, data: &[u8]) -> Result<CallDisplay, BunkerError> {
     describe_call(&Call { chain_id, from: v.from, to: v.to, value: v.value, data, tokens: &Tokens::builtin() })
 }
 
@@ -50,7 +50,7 @@ fn show(name: &str) -> CallDisplay {
 fn refused(name: &str) -> String {
     let v = vector(name);
     match describe(56, &v, &v.data) {
-        Err(BignerError::CannotDisplay { message }) => message,
+        Err(BunkerError::CannotDisplay { message }) => message,
         other => panic!("{name}: expected CannotDisplay, got {other:?}"),
     }
 }
@@ -100,7 +100,7 @@ fn v2_router_swaps() {
     let d = show("real_v2router_swapExactTokensForETHFot");
     assert_eq!(d.fields[3].value, "0.258458667755795376 BNB");
     let d = show("real_v2router_swapExactETHForTokens");
-    assert_eq!(d.fields[2], bigner_core::ReviewField::new("Amount to send", "0.0909 BNB", bigner_core::FieldKind::Amount));
+    assert_eq!(d.fields[2], bunker_core::ReviewField::new("Amount to send", "0.0909 BNB", bunker_core::FieldKind::Amount));
     let d = show("cast_v2_swapTokensForExactETH");
     assert_eq!(pairs(&d)[2..4], [("Amount to receive".into(), "1.5 BNB".into()), ("Maximum to send".into(), "1000 USDT".into())]);
 
@@ -265,7 +265,7 @@ fn multicalls() {
     // Real: V2 swap and exactInput to the router, the second paying with the
     // router's balance (amount 0), then unwrap.
     let d = show("real_smartrouter_multicall_deadline_v2swap_exactInput_unwrap");
-    assert_eq!(d.fields[2], bigner_core::ReviewField::new("Deadline", "2026-11-26 11:33:25 UTC", bigner_core::FieldKind::Raw));
+    assert_eq!(d.fields[2], bunker_core::ReviewField::new("Deadline", "2026-11-26 11:33:25 UTC", bunker_core::FieldKind::Raw));
     let p = pairs(&d);
     assert_eq!(p[6].1, "0x13f4EA83D0bd40E75C8222255bc855a974568Dd4 (router)");
     assert_eq!(p[8].1, "everything the router holds of unknown token 0x9b8E987e6fEc8Cf1380C4dcA7071e2C7853AEEA1 (amount 0)");
@@ -381,7 +381,7 @@ fn erc20_transfer_from_and_allowance_changes() {
     // On a contract outside the token list (an ERC-721 shares the selector).
     let v = vector("cast_usdt_transferFrom_self");
     let d = describe_call(&Call { chain_id: 56, from: ME, to: [0x44; 20], value: U256::ZERO, data: &v.data, tokens: &Tokens::builtin() }).unwrap();
-    assert_eq!(d.warnings[0], bigner_core::display::UNKNOWN_CONTRACT_WARNING);
+    assert_eq!(d.warnings[0], bunker_core::display::UNKNOWN_CONTRACT_WARNING);
 }
 
 // ---- Universal Router ---------------------------------------------------------------
@@ -496,16 +496,16 @@ fn universal_router_refusals() {
     // real transactions, refused.
     for (n, b) in [("real_ur_infinity_10", "0x10"), ("real_ur_infinity_0a22", "0x22"), ("real_ur_infinity_0e0a0805", "0x0e"), ("cast_ur_infi_swap", "0x10")] {
         let e = refused(n);
-        assert!(e.contains(&format!("command {b}, which Bigner does not decode")), "{n}: {e}");
+        assert!(e.contains(&format!("command {b}, which Bunker does not decode")), "{n}: {e}");
     }
     assert!(refused("cast_ur_truncated_input").contains("step 1 (V3_SWAP_EXACT_OUT)"));
     // SWEEP was never seen on the v3 Universal Router.
-    assert!(refused("cast_ur_v3_sweep").contains("command 0x04, which Bigner does not decode on this router"));
+    assert!(refused("cast_ur_v3_sweep").contains("command 0x04, which Bunker does not decode on this router"));
     // An input cut short inside a real call.
     let v = vector("real_ur_infinity_0805");
     for cut in [1, 32, 100] {
         let data = &v.data[..v.data.len() - cut];
-        assert!(matches!(describe(56, &v, data), Err(BignerError::CannotDisplay { .. })), "cut {cut}");
+        assert!(matches!(describe(56, &v, data), Err(BunkerError::CannotDisplay { .. })), "cut {cut}");
     }
 }
 
@@ -531,7 +531,7 @@ fn oneinch_api_tag() {
     for extra in [&[0x4e][..], &[1, 2, 3], &[1, 2, 3, 4, 5], &[0; 8], &[0; 32], &[0; 36]] {
         let mut data = bare.to_vec();
         data.extend_from_slice(extra);
-        assert!(matches!(describe(56, &v, &data), Err(BignerError::CannotDisplay { .. })), "{} extra bytes", extra.len());
+        assert!(matches!(describe(56, &v, &data), Err(BunkerError::CannotDisplay { .. })), "{} extra bytes", extra.len());
     }
 }
 
@@ -554,7 +554,7 @@ fn trailing_calldata_is_refused_elsewhere() {
             let mut data = v.data.clone();
             data.extend_from_slice(extra);
             match describe(56, &v, &data) {
-                Err(BignerError::CannotDisplay { message }) => assert!(message.contains("canonical"), "{n}: {message}"),
+                Err(BunkerError::CannotDisplay { message }) => assert!(message.contains("canonical"), "{n}: {message}"),
                 other => panic!("{n}: {other:?}"),
             }
         }
@@ -575,7 +575,7 @@ fn other_chains_are_refused() {
     ] {
         let v = vector(n);
         for chain in [97, 1] {
-            assert!(matches!(describe(chain, &v, &v.data), Err(BignerError::CannotDisplay { .. })), "{n} on {chain}");
+            assert!(matches!(describe(chain, &v, &v.data), Err(BunkerError::CannotDisplay { .. })), "{n} on {chain}");
         }
     }
 }

@@ -35,7 +35,7 @@ use serde_json::{Map, Value};
 
 use crate::abi::{self, AbiType, AbiValue};
 use crate::display::{near_unlimited, Call, CallDisplay, CallHandler, FieldKind, ReviewField};
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 use crate::keys::{checksum_address, keccak256};
 use crate::uint::U256;
 
@@ -52,7 +52,7 @@ const FILES: &[(&str, &str)] = &[
     ("paraswap--calldata-AugustusSwapper-v5.json", include_str!("../erc7730/descriptors/paraswap--calldata-AugustusSwapper-v5.json")),
     ("paraswap--calldata-AugustusSwapper-v6.2.json", include_str!("../erc7730/descriptors/paraswap--calldata-AugustusSwapper-v6.2.json")),
     ("uniswap--calldata-Permit2.json", include_str!("../erc7730/descriptors/uniswap--calldata-Permit2.json")),
-    // Bigner's own descriptors (erc7730/local/, CC0-1.0). Each deployment
+    // Bunker's own descriptors (erc7730/local/, CC0-1.0). Each deployment
     // address was checked against the source named here and has code on
     // chain 56 (eth_getCode, 2026-11-26).
     //
@@ -69,7 +69,7 @@ const FILES: &[(&str, &str)] = &[
     ("wbnb--calldata-WBNB.json", include_str!("../erc7730/local/wbnb--calldata-WBNB.json")),
 ];
 
-/// Files of [`FILES`] that live in `erc7730/local/` (Bigner's own, CC0).
+/// Files of [`FILES`] that live in `erc7730/local/` (Bunker's own, CC0).
 #[cfg_attr(not(test), allow(dead_code))]
 const LOCAL_FILES: &[&str] = &[PANCAKE_V2, PANCAKE_V3_SWAP_ROUTER, PANCAKE_SMART_ROUTER, "wbnb--calldata-WBNB.json"];
 
@@ -132,7 +132,7 @@ const ROUTER_BALANCE_IF_ZERO: &[(&str, &str, &str)] = &[
 ];
 
 /// Multicall entry points: (descriptor file, selectors). Every inner call
-/// must be a function of the same descriptor that Bigner fully shows.
+/// must be a function of the same descriptor that Bunker fully shows.
 /// `multicall(bytes[])` is 0xac9650d8, `multicall(uint256,bytes[])`
 /// 0x5ae401dc; each was checked in the deployed bytecode.
 const MULTICALLS: &[(&str, &[[u8; 4]])] = &[
@@ -165,15 +165,15 @@ pub const MAX_MULTICALL_CALLS: usize = 8;
 /// Largest fixed-array length accepted in a signature.
 const MAX_FIXED_ARRAY: usize = 1024;
 
-fn refuse(m: impl std::fmt::Display) -> BignerError {
-    BignerError::cannot_display(format!("Bigner cannot show this contract call: {m}. It was not signed."))
+fn refuse(m: impl std::fmt::Display) -> BunkerError {
+    BunkerError::cannot_display(format!("Bunker cannot show this contract call: {m}. It was not signed."))
 }
 
 /// The reason inside a refusal or decoding error, without the framing
 /// sentence, so it can be quoted inside another refusal.
-pub(crate) fn reason(e: &BignerError) -> String {
+pub(crate) fn reason(e: &BunkerError) -> String {
     let m = e.message();
-    let m = m.strip_prefix("Bigner cannot show this contract call: ").unwrap_or(m);
+    let m = m.strip_prefix("Bunker cannot show this contract call: ").unwrap_or(m);
     let m = m.strip_prefix("Contract call arguments are not in the expected form: ").unwrap_or(m);
     let m = m.strip_suffix(" It was not signed.").unwrap_or(m);
     m.trim_end_matches('.').to_string()
@@ -211,7 +211,7 @@ fn registry() -> Result<&'static Registry> {
     REGISTRY
         .get_or_init(load_registry)
         .as_ref()
-        .map_err(|e| BignerError::internal(format!("ERC-7730 descriptors failed to load: {e}")))
+        .map_err(|e| BunkerError::internal(format!("ERC-7730 descriptors failed to load: {e}")))
 }
 
 /// All vendored descriptors (for tests and diagnostics).
@@ -372,7 +372,7 @@ impl SigType {
         }
     }
 
-    /// The ABI type Bigner can decode, or why not.
+    /// The ABI type Bunker can decode, or why not.
     fn abi(&self) -> std::result::Result<AbiType, String> {
         Ok(match self {
             SigType::Elem(s) => elem_type(s).ok_or_else(|| format!("parameter type {s} is not supported"))?,
@@ -1115,7 +1115,7 @@ fn check_route_end(d: &Descriptor, f: &Function, path: &Path, text: &str) -> std
 fn compile(d: &Descriptor, f: &Function) -> std::result::Result<(Vec<AbiType>, Vec<FieldPlan>), String> {
     let types = f.params.iter().map(|p| p.ty.abi()).collect::<std::result::Result<Vec<_>, _>>()?;
     if types.iter().any(|t| t.nesting() > abi::MAX_DEPTH) {
-        return Err("parameters are nested deeper than Bigner decodes".into());
+        return Err("parameters are nested deeper than Bunker decodes".into());
     }
     let spec = d
         .root
@@ -1287,7 +1287,7 @@ fn render_field(
                     Some(t) => t.amount(amount),
                     None => {
                         warnings.push(format!(
-                            "{label}: token {} is not in Bigner's token list; the amount is in the token's raw units.",
+                            "{label}: token {} is not in Bunker's token list; the amount is in the token's raw units.",
                             checksum_address(&addr)
                         ));
                         if unlimited {
@@ -1399,7 +1399,7 @@ impl CallHandler for Erc7730Handler {
 
 /// `multicall(bytes[])` and `multicall(uint256 deadline, bytes[])` on the
 /// contracts in [`MULTICALLS`]: shown only when every inner call is a function
-/// of the same descriptor that Bigner fully shows, each as a numbered step.
+/// of the same descriptor that Bunker fully shows, each as a numbered step.
 pub struct MulticallHandler;
 
 fn find_multicall(chain_id: u64, to: &[u8; 20], selector: [u8; 4]) -> Option<&'static Descriptor> {
@@ -1424,13 +1424,13 @@ impl CallHandler for MulticallHandler {
         let (deadline, inner) = match values.as_slice() {
             [AbiValue::Uint(t), AbiValue::Array(c)] if with_deadline => (Some(*t), c),
             [AbiValue::Array(c)] => (None, c),
-            _ => return Err(BignerError::internal("ABI decode returned unexpected types.")),
+            _ => return Err(BunkerError::internal("ABI decode returned unexpected types.")),
         };
         if inner.is_empty() {
             return Err(refuse("the multicall has no calls"));
         }
         if inner.len() > MAX_MULTICALL_CALLS {
-            return Err(refuse(format!("the multicall has {} calls; Bigner shows at most {MAX_MULTICALL_CALLS}", inner.len())));
+            return Err(refuse(format!("the multicall has {} calls; Bunker shows at most {MAX_MULTICALL_CALLS}", inner.len())));
         }
         let contract = match &d.contract_name {
             Some(n) => format!("{n} {}", checksum_address(&call.to)),
@@ -1447,7 +1447,7 @@ impl CallHandler for MulticallHandler {
         let n = inner.len();
         for (i, data) in inner.iter().enumerate() {
             let AbiValue::Bytes(data) = data else {
-                return Err(BignerError::internal("ABI decode returned unexpected types."));
+                return Err(BunkerError::internal("ABI decode returned unexpected types."));
             };
             let step = i + 1;
             if data.len() < 4 {
@@ -1456,7 +1456,7 @@ impl CallHandler for MulticallHandler {
             let sel = [data[0], data[1], data[2], data[3]];
             let f = d.functions.iter().find(|f| f.selector == sel).ok_or_else(|| {
                 refuse(format!(
-                    "call {step} of the multicall (function 0x{}) is not one Bigner can show on this contract",
+                    "call {step} of the multicall (function 0x{}) is not one Bunker can show on this contract",
                     sel.iter().map(|b| format!("{b:02x}")).collect::<String>()
                 ))
             })?;
@@ -1528,7 +1528,7 @@ fn fee_warning(leaf: &Leaf) -> Option<String> {
             Some(format!("This transaction may pay a fee to {} ({path}).", checksum_address(a)))
         }
         AbiValue::Uint(u) if !u.is_zero() && leaf.name == Some("partnerAndFee") => Some(format!(
-            "This transaction sets a partner fee: {path} is {} (it packs a partner address and a fee; Bigner does not unpack it).",
+            "This transaction sets a partner fee: {path} is {} (it packs a partner address and a fee; Bunker does not unpack it).",
             u.to_dec_string()
         )),
         AbiValue::Uint(u) if !u.is_zero() => Some(format!("This transaction sets a fee: {path} is {}.", u.to_dec_string())),
@@ -1725,7 +1725,7 @@ mod tests {
             FILES.iter().map(|(n, _)| n.to_string()).filter(|n| !LOCAL_FILES.contains(&n.as_str())).collect();
         listed.sort();
         assert_eq!(on_disk, listed);
-        // Bigner's own descriptors: every JSON file in local/ is listed, and
+        // Bunker's own descriptors: every JSON file in local/ is listed, and
         // the directory holds nothing else but its licence note.
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/erc7730/local");
         let mut on_disk: Vec<String> = std::fs::read_dir(dir)
@@ -1993,12 +1993,12 @@ mod tests {
                 "Unlimited FOO (0x1111111111111111111111111111111111111111) (token list #7)",
             ]
         );
-        assert!(r.warnings.iter().all(|w| !w.contains("not in Bigner's token list")), "{:?}", r.warnings);
+        assert!(r.warnings.iter().all(|w| !w.contains("not in Bunker's token list")), "{:?}", r.warnings);
         // Without the list, or with a testnet list on mainnet: unknown token.
         for tokens in [Tokens::builtin(), Tokens::with_list(Some(&list(97, 7, vec![entry(0x11, "FOO", 6)])), 56)] {
             let r = render(&tokens);
             assert_eq!(r.fields[3].value, "2500000 raw units of unknown token 0x1111111111111111111111111111111111111111");
-            assert!(r.warnings.iter().any(|w| w.contains("not in Bigner's token list")));
+            assert!(r.warnings.iter().any(|w| w.contains("not in Bunker's token list")));
         }
     }
 

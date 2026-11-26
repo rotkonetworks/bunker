@@ -7,19 +7,19 @@
 # context.contract.deployments list is cut down to chain 56 (BSC), "includes"
 # is rewritten to the flattened local file name (owner--file.json), and the
 # JSON is re-indented. Included files are copied the same way. Nothing else
-# is edited. Only descriptors/ is rewritten: Bigner's own descriptors in
+# is edited. Only descriptors/ is rewritten: Bunker's own descriptors in
 # local/ (CC0, see local/LICENSE) are not touched. The list of files must match FILES in src/erc7730.rs (a unit
 # test checks the directory against it).
 #
 # Usage: rust/core/erc7730/update.sh   (needs git and python3; network)
 # Bump REGISTRY_COMMIT on purpose only, then re-run `cargo test` and review
-# the diff of descriptors/ by hand: those files decide what Bigner shows.
+# the diff of descriptors/ by hand: those files decide what Bunker shows.
 set -euo pipefail
 
 REGISTRY_URL=https://github.com/ethereum/clear-signing-erc7730-registry.git
 REGISTRY_COMMIT=7010e0b2ffb31d5f1b1f718e1bb61ccc4fdda1a5
 
-# Descriptors with a chain 56 deployment that Bigner vendors (registry/ paths).
+# Descriptors with a chain 56 deployment that Bunker vendors (registry/ paths).
 DESCRIPTORS=(
   ondo-finance/calldata-GMTokenLimitOrder.json
   ondo-finance/calldata-GMTokenManager.json

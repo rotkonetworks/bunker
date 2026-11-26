@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 
 use crate::abi::{self, AbiType, AbiValue};
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 use crate::keys::checksum_address;
 use crate::tokenlist::TokenList;
 use crate::uint::U256;
@@ -91,8 +91,8 @@ pub static HANDLERS: &[&dyn CallHandler] = &[
 
 pub fn describe_call(call: &Call) -> Result<CallDisplay> {
     if call.data.len() < 4 {
-        return Err(BignerError::cannot_display(
-            "This is a contract call Bigner cannot show (calldata shorter than a selector).",
+        return Err(BunkerError::cannot_display(
+            "This is a contract call Bunker cannot show (calldata shorter than a selector).",
         ));
     }
     let sel = call.selector();
@@ -103,8 +103,8 @@ pub fn describe_call(call: &Call) -> Result<CallDisplay> {
             return Ok(d);
         }
     }
-    Err(BignerError::cannot_display(format!(
-        "This is a contract call Bigner cannot show (function 0x{}). It was not signed.",
+    Err(BunkerError::cannot_display(format!(
+        "This is a contract call Bunker cannot show (function 0x{}). It was not signed.",
         sel.iter().map(|b| format!("{b:02x}")).collect::<String>()
     )))
 }
@@ -231,7 +231,7 @@ pub fn builtin_token(chain_id: u64, contract: &[u8; 20]) -> Option<TokenInfo> {
         .map(|(_, t)| TokenInfo { symbol: t.symbol.into(), decimals: t.decimals, listed: None })
 }
 
-/// Entries of a signed list that Bigner ignores, with the warning to show
+/// Entries of a signed list that Bunker ignores, with the warning to show
 /// when a transaction touches one:
 ///
 /// - an address in the built-in table with another symbol or decimals (the
@@ -252,7 +252,7 @@ pub fn list_conflicts(list: &TokenList) -> Vec<([u8; 20], String)> {
                 out.push((
                     e.address,
                     format!(
-                        "Token list #{} calls {addr} {} with {} decimals, but Bigner's built-in list has {} with {} \
+                        "Token list #{} calls {addr} {} with {} decimals, but Bunker's built-in list has {} with {} \
                          decimals. The built-in entry is used.",
                         list.sequence, e.symbol, e.decimals, b.symbol, b.decimals
                     ),
@@ -393,7 +393,7 @@ impl CallHandler for Erc20Handler {
         }
         let args = abi::decode(&[AbiType::Address, AbiType::Uint(256)], call.args())?;
         let (AbiValue::Address(who), AbiValue::Uint(amount)) = (&args[0], &args[1]) else {
-            return Err(BignerError::internal("ABI decode returned unexpected types."));
+            return Err(BunkerError::internal("ABI decode returned unexpected types."));
         };
         let mut warnings = Vec::new();
         let info = call.tokens.info(call.chain_id, &call.to);
@@ -446,7 +446,7 @@ impl CallHandler for Erc20Handler {
 fn transfer_from(call: &Call) -> Result<CallDisplay> {
     let args = abi::decode(&[AbiType::Address, AbiType::Address, AbiType::Uint(256)], call.args())?;
     let (AbiValue::Address(from), AbiValue::Address(to), AbiValue::Uint(amount)) = (&args[0], &args[1], &args[2]) else {
-        return Err(BignerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal("ABI decode returned unexpected types."));
     };
     let mut warnings = Vec::new();
     let info = call.tokens.info(call.chain_id, &call.to);
@@ -482,7 +482,7 @@ fn transfer_from(call: &Call) -> Result<CallDisplay> {
 fn change_allowance(call: &Call) -> Result<CallDisplay> {
     let args = abi::decode(&[AbiType::Address, AbiType::Uint(256)], call.args())?;
     let (AbiValue::Address(spender), AbiValue::Uint(amount)) = (&args[0], &args[1]) else {
-        return Err(BignerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal("ABI decode returned unexpected types."));
     };
     let increase = call.selector() == INCREASE_ALLOWANCE;
     let mut warnings = Vec::new();
@@ -609,7 +609,7 @@ mod tests {
         assert!(describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).is_err());
         let data = [0xde, 0xad, 0xbe, 0xef, 0];
         let e = describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap_err();
-        assert!(matches!(e, BignerError::CannotDisplay { .. }));
+        assert!(matches!(e, BunkerError::CannotDisplay { .. }));
     }
 
     #[test]

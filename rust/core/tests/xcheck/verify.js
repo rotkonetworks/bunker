@@ -1,4 +1,4 @@
-// Decode Bigner's URs with Keystone's JS registry and apply signatures the way
+// Decode Bunker's URs with Keystone's JS registry and apply signatures the way
 // MetaMask's QR keyring does (r=sig[0:32], s=sig[32:64], v=sig[64:], tx.toJSON()+{r,s,v}).
 const fs = require('fs');
 const { URDecoder } = require('@ngraveio/bc-ur');
@@ -10,7 +10,7 @@ const uuid = require('uuid');
 
 const fx = JSON.parse(fs.readFileSync('fixtures.json'));
 const py = JSON.parse(fs.readFileSync('py_sigs.json'));
-const lines = fs.readFileSync('bigner_out.txt', 'utf8').trim().split('\n');
+const lines = fs.readFileSync('bunker_out.txt', 'utf8').trim().split('\n');
 function decode(s) { const d = new URDecoder(); d.receivePart(s); if (!d.isSuccess()) throw new Error('ur'); return d.resultUR(); }
 let ok = true;
 for (const l of lines) {

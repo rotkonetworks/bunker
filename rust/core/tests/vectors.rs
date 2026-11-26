@@ -11,10 +11,10 @@
 //! `getMessageToSign(true)`. RFC 6979 makes the signatures deterministic, so
 //! they must match byte for byte.
 
-use bigner_core::cbor::Writer;
-use bigner_core::request::{self, check, parse_sign_request};
-use bigner_core::uint::U256;
-use bigner_core::{keys, BignerError, UrDecoder};
+use bunker_core::cbor::Writer;
+use bunker_core::request::{self, check, parse_sign_request};
+use bunker_core::uint::U256;
+use bunker_core::{keys, BunkerError, UrDecoder};
 
 const MN: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
@@ -79,15 +79,15 @@ const XPUB: &str = "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4T
 
 /// Both FFI review functions on the same bytes; they must agree exactly,
 /// errors included.
-fn review_both(req: &[u8], testnet: bool) -> Result<bigner_core::TxReview, BignerError> {
-    let with_seed = bigner_core::review_sign_request(MN.into(), req.to_vec(), testnet);
-    let public = bigner_core::review_sign_request_public(XPUB.into(), req.to_vec(), testnet);
+fn review_both(req: &[u8], testnet: bool) -> Result<bunker_core::TxReview, BunkerError> {
+    let with_seed = bunker_core::review_sign_request(MN.into(), req.to_vec(), testnet);
+    let public = bunker_core::review_sign_request_public(XPUB.into(), req.to_vec(), testnet);
     assert_eq!(with_seed, public);
     with_seed
 }
 
 /// The seed check + review and the public check + review, compared.
-fn review_both_internal(seed: &[u8; 64], acct: &keys::AccountPub, req: &[u8], testnet: bool) -> Result<bigner_core::TxReview, BignerError> {
+fn review_both_internal(seed: &[u8; 64], acct: &keys::AccountPub, req: &[u8], testnet: bool) -> Result<bunker_core::TxReview, BunkerError> {
     let a = check(req, seed, testnet).and_then(|c| request::build_review(&c));
     let b = request::check_public(req, acct, testnet).and_then(|c| request::build_review_public(&c));
     assert_eq!(a, b);
@@ -95,15 +95,15 @@ fn review_both_internal(seed: &[u8; 64], acct: &keys::AccountPub, req: &[u8], te
 }
 
 fn signature_of(case: &Case) -> Vec<u8> {
-    let out = bigner_core::sign_request_cbor(MN, XPUB, &unhex(case.cbor), case.testnet).unwrap();
-    // eth-signature: {1: 37(uuid), 2: bytes(65), 3: "Bigner"}
-    let v = bigner_core::cbor::decode(&out).unwrap();
+    let out = bunker_core::sign_request_cbor(MN, XPUB, &unhex(case.cbor), case.testnet).unwrap();
+    // eth-signature: {1: 37(uuid), 2: bytes(65), 3: "Bunker"}
+    let v = bunker_core::cbor::decode(&out).unwrap();
     let m = v.map_with_keys(&[1, 2, 3]).unwrap();
-    let id = bigner_core::cbor::find(&m, 1).unwrap().untag(37).unwrap().clone();
+    let id = bunker_core::cbor::find(&m, 1).unwrap().untag(37).unwrap().clone();
     let req = parse_sign_request(&unhex(case.cbor)).unwrap();
-    assert_eq!(id, bigner_core::cbor::Value::Bytes(req.request_id.unwrap().to_vec()));
-    match bigner_core::cbor::find(&m, 2).unwrap() {
-        bigner_core::cbor::Value::Bytes(b) => b.clone(),
+    assert_eq!(id, bunker_core::cbor::Value::Bytes(req.request_id.unwrap().to_vec()));
+    match bunker_core::cbor::find(&m, 2).unwrap() {
+        bunker_core::cbor::Value::Bytes(b) => b.clone(),
         _ => panic!("signature is not bytes"),
     }
 }
@@ -124,7 +124,7 @@ fn assert_case(case: &Case) {
 #[test]
 fn legacy_bsc_matches_eth_account() {
     assert_case(&LEGACY_56_NATIVE);
-    let r = bigner_core::review_sign_request(MN.into(), unhex(LEGACY_56_NATIVE.cbor), false).unwrap();
+    let r = bunker_core::review_sign_request(MN.into(), unhex(LEGACY_56_NATIVE.cbor), false).unwrap();
     assert_eq!(r.title, "Send BNB");
     assert_eq!(r.chain_name, "BNB Smart Chain");
     assert_eq!(r.tx_type, "Legacy (EIP-155)");
@@ -139,7 +139,7 @@ fn legacy_bsc_matches_eth_account() {
 #[test]
 fn eip1559_usdt_matches_eth_account() {
     assert_case(&EIP1559_56_USDT);
-    let r = bigner_core::review_sign_request(MN.into(), unhex(EIP1559_56_USDT.cbor), false).unwrap();
+    let r = bunker_core::review_sign_request(MN.into(), unhex(EIP1559_56_USDT.cbor), false).unwrap();
     assert_eq!(r.title, "Send token");
     let f = |l: &str| r.fields.iter().find(|x| x.label == l).unwrap().value.clone();
     assert_eq!(f("To"), "0x1111111111111111111111111111111111111111");
@@ -152,11 +152,11 @@ fn eip1559_usdt_matches_eth_account() {
 #[test]
 fn legacy_testnet_unlimited_approve_matches_eth_account() {
     assert_case(&LEGACY_97_APPROVE);
-    let r = bigner_core::review_sign_request(MN.into(), unhex(LEGACY_97_APPROVE.cbor), true).unwrap();
+    let r = bunker_core::review_sign_request(MN.into(), unhex(LEGACY_97_APPROVE.cbor), true).unwrap();
     assert_eq!(r.title, "Approve token spending");
     // The token list is mainnet-only, so on testnet the contract is unknown.
     assert_eq!(r.warnings.len(), 2);
-    assert_eq!(r.warnings[0], bigner_core::display::UNKNOWN_CONTRACT_WARNING);
+    assert_eq!(r.warnings[0], bunker_core::display::UNKNOWN_CONTRACT_WARNING);
     assert!(r.warnings[1].starts_with("Unlimited approval"));
     assert!(r.fields.iter().any(|f| f.label == "Token" && f.value.starts_with("Unknown token")));
 }
@@ -209,7 +209,7 @@ fn legacy_payload() -> Vec<u8> {
     req.sign_data
 }
 
-fn err_of(req: &[u8], testnet: bool) -> BignerError {
+fn err_of(req: &[u8], testnet: bool) -> BunkerError {
     let e = check(req, &seed(), testnet).and_then(|c| request::build_review(&c)).unwrap_err();
     assert_eq!(review_both(req, testnet).unwrap_err(), e);
     e
@@ -218,32 +218,32 @@ fn err_of(req: &[u8], testnet: bool) -> BignerError {
 #[test]
 fn refuses_wrong_chain() {
     // Mainnet request with testnet switched on, and vice versa.
-    assert!(matches!(err_of(&unhex(LEGACY_56_NATIVE.cbor), true), BignerError::WrongChain { .. }));
-    assert!(matches!(err_of(&unhex(LEGACY_97_APPROVE.cbor), false), BignerError::WrongChain { .. }));
+    assert!(matches!(err_of(&unhex(LEGACY_56_NATIVE.cbor), true), BunkerError::WrongChain { .. }));
+    assert!(matches!(err_of(&unhex(LEGACY_97_APPROVE.cbor), false), BunkerError::WrongChain { .. }));
     // Request says 56, transaction says 97.
     let tx97 = parse_sign_request(&unhex(LEGACY_97_APPROVE.cbor)).unwrap().sign_data;
     let req = build_request(&tx97, 1, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::WrongChain { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::WrongChain { .. }));
     // Ethereum mainnet.
     let req = build_request(&legacy_payload(), 1, 1, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::WrongChain { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::WrongChain { .. }));
 }
 
 #[test]
 fn refuses_mismatched_account() {
     let req = build_request(&legacy_payload(), 1, 56, STD_PATH, None, Some([0x42; 20]));
-    assert!(matches!(err_of(&req, false), BignerError::WrongAccount { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
     let ok_addr = keys::address_at(&seed(), 0).unwrap();
     let req = build_request(&legacy_payload(), 1, 56, STD_PATH, Some(0x73c5da0a), Some(ok_addr));
     assert!(check(&req, &seed(), false).is_ok());
     let req = build_request(&legacy_payload(), 1, 56, STD_PATH, Some(0xdeadbeef), None);
-    assert!(matches!(err_of(&req, false), BignerError::WrongAccount { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
     let ledger_live = &[(44, true), (60, true), (0, true), (0, false)];
     let req = build_request(&legacy_payload(), 1, 56, ledger_live, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::WrongAccount { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
     let hardened_leaf = &[(44, true), (60, true), (0, true), (0, false), (0, true)];
     let req = build_request(&legacy_payload(), 1, 56, hardened_leaf, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::WrongAccount { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
 }
 
 fn legacy_tx(to: &[u8], data: &[u8]) -> Vec<u8> {
@@ -296,15 +296,15 @@ fn refuses_unknown_calldata_and_creation() {
     let tx = legacy_tx(&[0x44; 20], &[0x12, 0x34, 0x56, 0x78, 0, 0, 0, 1]);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
     let e = err_of(&req, false);
-    assert!(matches!(e, BignerError::CannotDisplay { .. }), "{e:?}");
-    assert!(e.message().contains("contract call Bigner cannot show"));
+    assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{e:?}");
+    assert!(e.message().contains("contract call Bunker cannot show"));
     // Signing refuses too.
-    assert!(bigner_core::sign_request_cbor(MN, XPUB, &req, false).is_err());
+    assert!(bunker_core::sign_request_cbor(MN, XPUB, &req, false).is_err());
 
     let tx = legacy_tx(&[], &[0x60, 0x80]);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
     let e = err_of(&req, false);
-    assert!(e.message().contains("contract call Bigner cannot show"));
+    assert!(e.message().contains("contract call Bunker cannot show"));
     // Sanity: the helper builds a valid native transfer.
     let tx = legacy_tx(&[0x44; 20], &[]);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
@@ -320,8 +320,8 @@ fn high_network_fees_are_warned() {
         let tx = legacy_tx_with(&be(gas_price), &be(gas), &[0x55; 20], &be(value), &[]);
         review_both(&build_request(&tx, 1, 56, STD_PATH, None, None), false).unwrap()
     };
-    let high = |r: &bigner_core::TxReview| r.warnings.iter().any(|w| w.starts_with("The maximum network fee is high"));
-    let over_value = |r: &bigner_core::TxReview| r.warnings.iter().any(|w| w.contains("is more than the BNB being sent"));
+    let high = |r: &bunker_core::TxReview| r.warnings.iter().any(|w| w.starts_with("The maximum network fee is high"));
+    let over_value = |r: &bunker_core::TxReview| r.warnings.iter().any(|w| w.contains("is more than the BNB being sent"));
 
     // 10^6 gwei x 30M gas = 30 000 BNB.
     let r = review(1_000_000 * GWEI, 30_000_000, 0);
@@ -346,8 +346,8 @@ fn high_network_fees_are_warned() {
 /// has none.
 #[test]
 fn contract_call_details_reach_the_review() {
-    use bigner_core::abi::{self, AbiValue as V};
-    let d = bigner_core::erc7730::descriptors().unwrap().iter().find(|d| d.file.contains("AugustusSwapper-v6.2")).unwrap();
+    use bunker_core::abi::{self, AbiValue as V};
+    let d = bunker_core::erc7730::descriptors().unwrap().iter().find(|d| d.file.contains("AugustusSwapper-v6.2")).unwrap();
     let f = d.functions.iter().find(|f| f.key.starts_with("swapExactAmountIn(")).unwrap();
     let usdt = unhex("55d398326f99059ff775485246999027b3197955").try_into().unwrap();
     let swap = V::Tuple(vec![
@@ -382,7 +382,7 @@ fn fuzz_descriptor_calls() {
         s ^= s << 17;
         s
     };
-    let ds = bigner_core::erc7730::descriptors().unwrap();
+    let ds = bunker_core::erc7730::descriptors().unwrap();
     let seed = seed();
     let acct = keys::AccountPub::parse(XPUB).unwrap();
     let mut shown = 0;
@@ -407,7 +407,7 @@ fn fuzz_descriptor_calls() {
             // The signing path re-derives the seed (PBKDF2, slow in debug):
             // sign a sample of what was shown.
             if shown % 10 == 1 {
-                bigner_core::sign_request_cbor(MN, XPUB, &req, false).unwrap();
+                bunker_core::sign_request_cbor(MN, XPUB, &req, false).unwrap();
             }
             assert!(!review.fields.is_empty());
         }
@@ -420,21 +420,21 @@ fn refuses_trailing_bytes() {
     let mut tx = legacy_payload();
     tx.push(0x00);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::Malformed { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
     // Trailing bytes after the CBOR request itself.
     let mut req = unhex(LEGACY_56_NATIVE.cbor);
     req.push(0x00);
-    assert!(matches!(err_of(&req, false), BignerError::Malformed { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
 }
 
 #[test]
 fn refuses_typed_data_and_messages() {
     let req = build_request(b"{\"types\":{}}", 2, 56, STD_PATH, None, None);
     let e = err_of(&req, false);
-    assert!(matches!(e, BignerError::NotSupported { .. }));
+    assert!(matches!(e, BunkerError::NotSupported { .. }));
     assert!(e.message().contains("not supported yet"));
     let req = build_request(b"hello", 3, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::NotSupported { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::NotSupported { .. }));
 }
 
 #[test]
@@ -444,32 +444,32 @@ fn refuses_type_mismatch_and_other_tx_types() {
     assert!(err_of(&req, false).message().contains("not one"));
     let typed = parse_sign_request(&unhex(EIP1559_56_USDT.cbor)).unwrap().sign_data;
     let req = build_request(&typed, 1, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::Malformed { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
     // EIP-2930 (type 0x01).
     let mut t1 = typed.clone();
     t1[0] = 0x01;
     let req = build_request(&t1, 4, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BignerError::CannotDisplay { .. }));
+    assert!(matches!(err_of(&req, false), BunkerError::CannotDisplay { .. }));
 }
 
 #[test]
 fn account_xpub_is_stable_and_public_review_matches() {
-    assert_eq!(bigner_core::account_xpub(MN.into()).unwrap(), XPUB);
+    assert_eq!(bunker_core::account_xpub(MN.into()).unwrap(), XPUB);
     for case in [&LEGACY_56_NATIVE, &EIP1559_56_USDT, &LEGACY_97_APPROVE] {
         // Both directions of the testnet switch: one review, one refusal.
         review_both(&unhex(case.cbor), case.testnet).unwrap();
         review_both(&unhex(case.cbor), !case.testnet).unwrap_err();
     }
     // Another wallet's account key: the fingerprint check refuses.
-    let other = bigner_core::account_xpub(
+    let other = bunker_core::account_xpub(
         "legal winner thank year wave sausage worth useful legal winner thank yellow".into(),
     )
     .unwrap();
-    let e = bigner_core::review_sign_request_public(other, unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
-    assert!(matches!(e, BignerError::WrongAccount { .. }));
+    let e = bunker_core::review_sign_request_public(other, unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    assert!(matches!(e, BunkerError::WrongAccount { .. }));
     // A malformed account key is refused before the request is looked at.
-    let e = bigner_core::review_sign_request_public(XPUB.replace("xpub", "tpub"), unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
-    assert!(matches!(e, BignerError::Malformed { .. }));
+    let e = bunker_core::review_sign_request_public(XPUB.replace("xpub", "tpub"), unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    assert!(matches!(e, BunkerError::Malformed { .. }));
 }
 
 /// Reviewer PoCs `xpub` and `xpub2`: a cached account key from another wallet,
@@ -479,36 +479,36 @@ fn account_xpub_is_stable_and_public_review_matches() {
 #[test]
 fn signing_refuses_an_account_key_the_seed_does_not_have() {
     const MN2: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
-    let other = bigner_core::account_xpub(MN2.into()).unwrap();
+    let other = bunker_core::account_xpub(MN2.into()).unwrap();
     let forged = format!("[73c5da0a/44'/60'/0']{}", &other[other.find(']').unwrap() + 1..]);
     // Requests without an address (and one with this wallet's fingerprint),
     // as the reviewer built them: the public review alone cannot tell.
     let tx = legacy_tx(&[0x55; 20], &[]);
     for (fp, key) in [(None, &other), (Some(0x73c5da0a), &forged)] {
         let req = build_request(&tx, 1, 56, STD_PATH, fp, None);
-        let shown = bigner_core::review_sign_request_public(key.clone(), req.clone(), false).unwrap();
+        let shown = bunker_core::review_sign_request_public(key.clone(), req.clone(), false).unwrap();
         assert_ne!(shown.from_address, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
-        let e = bigner_core::sign_request_cbor(MN, key, &req, false).unwrap_err();
-        assert!(matches!(e, BignerError::WrongAccount { .. }), "{e:?}");
-        assert!(bigner_core::sign_request(MN.into(), key.clone(), req.clone(), false, 200).is_err());
+        let e = bunker_core::sign_request_cbor(MN, key, &req, false).unwrap_err();
+        assert!(matches!(e, BunkerError::WrongAccount { .. }), "{e:?}");
+        assert!(bunker_core::sign_request(MN.into(), key.clone(), req.clone(), false, 200).is_err());
         // The genuine key signs the same request.
-        assert!(bigner_core::sign_request_cbor(MN, XPUB, &req, false).is_ok());
+        assert!(bunker_core::sign_request_cbor(MN, XPUB, &req, false).is_ok());
     }
     // A malformed key is refused before the seed is used.
-    let e = bigner_core::sign_request_cbor(MN, &XPUB.replace("xpub", "tpub"), &unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
-    assert!(matches!(e, BignerError::Malformed { .. }));
+    let e = bunker_core::sign_request_cbor(MN, &XPUB.replace("xpub", "tpub"), &unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    assert!(matches!(e, BunkerError::Malformed { .. }));
 }
 
 #[test]
 fn hdkey_export_layout() {
     let cbor = request::account_hdkey_cbor(&seed()).unwrap();
-    let v = bigner_core::cbor::decode(&cbor).unwrap();
+    let v = bunker_core::cbor::decode(&cbor).unwrap();
     let m = v.map_with_keys(&[2, 3, 4, 5, 6, 7, 8, 9, 10]).unwrap();
     assert_eq!(m.len(), 9);
     // Same key, chain code, parent fingerprint and source fingerprint as the
     // independent `hdkey` 2.0.1 JS library derives for m/44'/60'/0':
     // xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4TU45Q7LPXWuNd8TMtVxRrgjtEshuqpK3mdhaWHPFsBngh5GFZaM6si3yZdUsT8ddYM3PwnATt
-    // Checked by decoding Bigner's ur:crypto-hdkey with
+    // Checked by decoding Bunker's ur:crypto-hdkey with
     // @keystonehq/bc-ur-registry 0.5.4 CryptoHDKey: getBip32Key() equals that
     // xpub, origin path m/44'/60'/0', source fingerprint 73c5da0a, children 0/*.
     assert_eq!(
@@ -553,23 +553,23 @@ fn assert_recovers_to(c: &request::Checked, sig: &[u8; 65]) {
     let s = Signature::from_slice(&sig[..64]).unwrap();
     assert_eq!(s.normalize_s(), s, "high s");
     let recid = match c.tx.kind {
-        bigner_core::tx::TxKind::Legacy => sig[64] as u64 - 35 - 2 * c.tx.chain_id,
-        bigner_core::tx::TxKind::Eip1559 => sig[64] as u64,
+        bunker_core::tx::TxKind::Legacy => sig[64] as u64 - 35 - 2 * c.tx.chain_id,
+        bunker_core::tx::TxKind::Eip1559 => sig[64] as u64,
     };
     let key = VerifyingKey::recover_from_prehash(&c.tx.signing_hash, &s, RecoveryId::from_byte(recid as u8).unwrap()).unwrap();
     assert_eq!(keys::address_of(&key), c.from);
 }
 
-/// Prints Bigner's outputs as URs for checking with the JS libraries:
+/// Prints Bunker's outputs as URs for checking with the JS libraries:
 /// `cargo test --test vectors dump_for_js -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn dump_for_js() {
-    let enc = bigner_core::export_account(MN.into(), 1000).unwrap();
+    let enc = bunker_core::export_account(MN.into(), 1000).unwrap();
     println!("HDKEY {}", enc.next_part().unwrap());
     println!("HDKEY_CBOR {}", hex(&request::account_hdkey_cbor(&seed()).unwrap()));
     for (name, case) in [("legacy56_native", &LEGACY_56_NATIVE), ("eip1559_56_usdt", &EIP1559_56_USDT), ("legacy97_approve", &LEGACY_97_APPROVE)] {
-        let enc = bigner_core::sign_request(MN.into(), XPUB.into(), unhex(case.cbor), case.testnet, 1000).unwrap();
+        let enc = bunker_core::sign_request(MN.into(), XPUB.into(), unhex(case.cbor), case.testnet, 1000).unwrap();
         println!("SIG {name} {}", enc.next_part().unwrap());
     }
 }

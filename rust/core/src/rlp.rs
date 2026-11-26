@@ -2,7 +2,7 @@
 //! encoding is refused, so the bytes that are hashed and signed are exactly
 //! the bytes that were decoded and shown.
 
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 use crate::uint::U256;
 
 /// Largest transaction payload accepted (calldata included).
@@ -16,8 +16,8 @@ pub enum Item<'a> {
     List(Vec<Item<'a>>),
 }
 
-fn err(m: &str) -> BignerError {
-    BignerError::malformed(format!("Transaction encoding is invalid: {m}."))
+fn err(m: &str) -> BunkerError {
+    BunkerError::malformed(format!("Transaction encoding is invalid: {m}."))
 }
 
 /// Decode exactly one item spanning all of `input`.

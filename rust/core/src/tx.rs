@@ -1,7 +1,7 @@
 //! Unsigned BSC transactions: legacy EIP-155 and EIP-1559 (type 0x02),
 //! decoded from the exact bytes that will be hashed and signed.
 
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 use crate::keys::keccak256;
 use crate::rlp::{self, Item};
 use crate::uint::U256;
@@ -39,26 +39,26 @@ fn to_field(item: &Item) -> Result<Option<[u8; 20]>> {
             a.copy_from_slice(b);
             Ok(Some(a))
         }
-        _ => Err(BignerError::malformed("Transaction recipient is not a 20-byte address.")),
+        _ => Err(BunkerError::malformed("Transaction recipient is not a 20-byte address.")),
     }
 }
 
 /// Decode a legacy (EIP-155) unsigned transaction.
 pub fn parse_legacy(bytes: &[u8]) -> Result<Tx> {
     if bytes.first().is_some_and(|&b| b < 0xc0) {
-        return Err(BignerError::malformed(
+        return Err(BunkerError::malformed(
             "The request says legacy transaction but the payload is a typed transaction.",
         ));
     }
     let root = rlp::decode(bytes)?;
     let f = root.as_list()?;
     if f.len() != 9 {
-        return Err(BignerError::malformed(
+        return Err(BunkerError::malformed(
             "Legacy transaction must have 9 fields (EIP-155 with chain id); pre-EIP-155 transactions are refused.",
         ));
     }
     if f[7].as_bytes()? != [] as [u8; 0] || f[8].as_bytes()? != [] as [u8; 0] {
-        return Err(BignerError::malformed(
+        return Err(BunkerError::malformed(
             "Legacy transaction is not an unsigned EIP-155 transaction (r and s must be empty).",
         ));
     }
@@ -81,12 +81,12 @@ pub fn parse_typed(bytes: &[u8]) -> Result<Tx> {
     match bytes.first() {
         Some(0x02) => {}
         Some(&t) if t < 0x80 => {
-            return Err(BignerError::cannot_display(format!(
+            return Err(BunkerError::cannot_display(format!(
                 "Transaction type 0x{t:02x} is not supported; only EIP-1559 (0x02) typed transactions are."
             )))
         }
         _ => {
-            return Err(BignerError::malformed(
+            return Err(BunkerError::malformed(
                 "The request says typed transaction but the payload is not one.",
             ))
         }
@@ -94,17 +94,17 @@ pub fn parse_typed(bytes: &[u8]) -> Result<Tx> {
     let root = rlp::decode(&bytes[1..])?;
     let f = root.as_list()?;
     if f.len() != 9 {
-        return Err(BignerError::malformed("EIP-1559 transaction must have 9 fields."));
+        return Err(BunkerError::malformed("EIP-1559 transaction must have 9 fields."));
     }
     if !f[8].as_list()?.is_empty() {
-        return Err(BignerError::cannot_display(
-            "The transaction carries an access list, which Bigner cannot show.",
+        return Err(BunkerError::cannot_display(
+            "The transaction carries an access list, which Bunker cannot show.",
         ));
     }
     let max_priority_fee = f[2].as_u256()?;
     let max_fee = f[3].as_u256()?;
     if max_priority_fee.to_be_bytes() > max_fee.to_be_bytes() {
-        return Err(BignerError::malformed("Priority fee is higher than the maximum fee."));
+        return Err(BunkerError::malformed("Priority fee is higher than the maximum fee."));
     }
     Ok(Tx {
         kind: TxKind::Eip1559,
@@ -125,15 +125,15 @@ impl Tx {
     pub fn max_fee_wei(&self) -> Result<U256> {
         U256::from_u64(self.gas_limit)
             .checked_mul(&self.fee_per_gas)
-            .ok_or_else(|| BignerError::malformed("Network fee overflows."))
+            .ok_or_else(|| BunkerError::malformed("Network fee overflows."))
     }
 }
 
 /// Make sure the chain id in the transaction is the one expected.
 pub fn check_chain(tx: &Tx, expected: u64) -> Result<()> {
     if tx.chain_id != expected {
-        return Err(BignerError::wrong_chain(format!(
-            "The transaction is for chain {} but Bigner signs only for chain {expected}.",
+        return Err(BunkerError::wrong_chain(format!(
+            "The transaction is for chain {} but Bunker signs only for chain {expected}.",
             tx.chain_id
         )));
     }

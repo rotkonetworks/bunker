@@ -5,19 +5,19 @@ use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 #[uniffi(flat_error)]
-pub enum BignerError {
+pub enum BunkerError {
     /// The recovery phrase is not a valid English BIP39 phrase.
     InvalidMnemonic { message: String },
     /// The QR code could not be read as a UR, or is not the kind expected.
     InvalidQr { message: String },
-    /// The request is well formed but asks for something Bigner does not do yet
+    /// The request is well formed but asks for something Bunker does not do yet
     /// (typed data, personal messages).
     NotSupported { message: String },
     /// The request or transaction is for another chain.
     WrongChain { message: String },
     /// The request is for another wallet, another account or another path.
     WrongAccount { message: String },
-    /// The transaction is valid but Bigner cannot show what it does, so it
+    /// The transaction is valid but Bunker cannot show what it does, so it
     /// will not sign it.
     CannotDisplay { message: String },
     /// The request or transaction bytes are malformed.
@@ -29,7 +29,7 @@ pub enum BignerError {
     InvalidTokenList { message: String },
 }
 
-impl BignerError {
+impl BunkerError {
     pub(crate) fn qr(m: impl Into<String>) -> Self {
         Self::InvalidQr { message: m.into() }
     }
@@ -68,12 +68,12 @@ impl BignerError {
     }
 }
 
-impl fmt::Display for BignerError {
+impl fmt::Display for BunkerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.message())
     }
 }
 
-impl std::error::Error for BignerError {}
+impl std::error::Error for BunkerError {}
 
-pub type Result<T> = std::result::Result<T, BignerError>;
+pub type Result<T> = std::result::Result<T, BunkerError>;

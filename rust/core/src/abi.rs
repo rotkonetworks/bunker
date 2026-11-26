@@ -10,7 +10,7 @@
 //! length (a canonical encoding reads each byte exactly once), so offsets that
 //! point many values at the same bytes are refused before they can blow up.
 
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 use crate::uint::U256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,8 +47,8 @@ pub enum AbiValue {
 /// work; this bounds the recursion.
 pub const MAX_DEPTH: usize = 12;
 
-fn err(m: &str) -> BignerError {
-    BignerError::cannot_display(format!("Contract call arguments are not in the expected form: {m}."))
+fn err(m: &str) -> BunkerError {
+    BunkerError::cannot_display(format!("Contract call arguments are not in the expected form: {m}."))
 }
 
 impl AbiType {

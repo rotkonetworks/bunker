@@ -7,10 +7,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
-use bigner_core::UrDecoder;
+use bunker_core::UrDecoder;
 
 fn tool(args: &[&str]) -> (bool, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_bigner-tokenlist")).args(args).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_bunker-tokenlist")).args(args).output().unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     (out.status.success(), text)
 }
@@ -71,10 +71,10 @@ fn keygen_build_inspect_scan() {
     }
     assert!(done);
     let r = dec.result().unwrap();
-    assert_eq!(r.ur_type, "bigner-token-list");
+    assert_eq!(r.ur_type, "bunker-token-list");
     assert_eq!(r.cbor, list);
     // This build has no key: the app's entry point refuses it.
-    assert!(bigner_core::verify_token_list(list).unwrap_err().message().contains("signing key not set"));
+    assert!(bunker_core::verify_token_list(list).unwrap_err().message().contains("signing key not set"));
 
     // Bad input is refused and nothing is written.
     std::fs::write(p("bad.json"), r#"[{"address": "0x1111111111111111111111111111111111111111", "symbol": "BNB", "decimals": 18, "name": "N", "issuer": "I"}]"#).unwrap();

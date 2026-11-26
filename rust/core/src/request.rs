@@ -8,7 +8,7 @@
 
 use crate::cbor::{self, find, Value, Writer};
 use crate::display::{describe_call, Call, FieldKind, ReviewField, Tokens};
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 use crate::keys::{self, checksum_address, AccountPub, ACCOUNT_PATH};
 use crate::tx::{self, Tx, TxKind};
 use crate::uint::U256;
@@ -26,7 +26,7 @@ pub const UR_SIGN_REQUEST: &str = "eth-sign-request";
 pub const UR_SIGNATURE: &str = "eth-signature";
 
 /// Name shown in MetaMask for the paired device.
-pub const DEVICE_NAME: &str = "Bigner";
+pub const DEVICE_NAME: &str = "Bunker";
 
 pub fn expected_chain(testnet: bool) -> u64 {
     if testnet {
@@ -82,8 +82,8 @@ pub struct SignRequest {
     pub address: Option<[u8; 20]>,
 }
 
-fn bad(m: &str) -> BignerError {
-    BignerError::malformed(format!("The sign request is malformed: {m}."))
+fn bad(m: &str) -> BunkerError {
+    BunkerError::malformed(format!("The sign request is malformed: {m}."))
 }
 
 fn parse_keypath(v: &Value) -> Result<(Vec<u32>, Option<u32>)> {
@@ -195,7 +195,7 @@ pub struct Checked {
     pub from: [u8; 20],
 }
 
-/// Every check that decides whether Bigner will touch a request. Review (with
+/// Every check that decides whether Bunker will touch a request. Review (with
 /// or without the seed) and signing all run this on the raw request bytes.
 pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> Result<PublicChecked> {
     let request = parse_sign_request(cbor_bytes)?;
@@ -204,12 +204,12 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
         1 => tx::parse_legacy(&request.sign_data)?,
         4 => tx::parse_typed(&request.sign_data)?,
         2 => {
-            return Err(BignerError::NotSupported {
+            return Err(BunkerError::NotSupported {
                 message: "Signing typed data (EIP-712) is not supported yet.".into(),
             })
         }
         3 => {
-            return Err(BignerError::NotSupported {
+            return Err(BunkerError::NotSupported {
                 message: "Signing personal messages is not supported yet.".into(),
             })
         }
@@ -218,25 +218,25 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
     match request.chain_id {
         Some(c) if c == expected => {}
         Some(c) => {
-            return Err(BignerError::wrong_chain(format!(
-                "The request is for chain {c} but Bigner signs only for {} (chain {expected}).",
+            return Err(BunkerError::wrong_chain(format!(
+                "The request is for chain {c} but Bunker signs only for {} (chain {expected}).",
                 chain_name(expected)
             )))
         }
-        None => return Err(BignerError::wrong_chain("The request does not name a chain.")),
+        None => return Err(BunkerError::wrong_chain("The request does not name a chain.")),
     }
     tx::check_chain(&tx, expected)?;
 
     let p = &request.path;
     if p.len() != 5 || p[..3] != ACCOUNT_PATH || p[3] != 0 || p[4] & HARDENED != 0 {
-        return Err(BignerError::wrong_account(
+        return Err(BunkerError::wrong_account(
             "The request uses a derivation path other than m/44'/60'/0'/0/i.",
         ));
     }
     let index = p[4];
     if let Some(fp) = request.source_fingerprint {
         if fp != account.master_fingerprint {
-            return Err(BignerError::wrong_account(
+            return Err(BunkerError::wrong_account(
                 "The request is for a different wallet (fingerprint mismatch).",
             ));
         }
@@ -244,7 +244,7 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
     let from = account.address(index)?;
     if let Some(a) = request.address {
         if a != from {
-            return Err(BignerError::wrong_account(format!(
+            return Err(BunkerError::wrong_account(format!(
                 "The request is for {} but this seed's account {index} is {}.",
                 checksum_address(&a),
                 checksum_address(&from)
@@ -260,7 +260,7 @@ pub fn check(cbor_bytes: &[u8], seed: &[u8; 64], testnet: bool) -> Result<Checke
     let PublicChecked { request, tx, index, from } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
     let key = keys::signing_key(seed, index)?;
     if keys::address_of(key.verifying_key()) != from {
-        return Err(BignerError::internal("Public and private key derivation disagree."));
+        return Err(BunkerError::internal("Public and private key derivation disagree."));
     }
     Ok(Checked { request, tx, index, key, from })
 }
@@ -335,8 +335,8 @@ pub fn build_review_public_with(c: &PublicChecked, tokens: &Tokens) -> Result<Tx
 
 fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens: &Tokens) -> Result<TxReview> {
     let Some(to) = tx.to else {
-        return Err(BignerError::cannot_display(
-            "This is a contract creation, a contract call Bigner cannot show. It was not signed.",
+        return Err(BunkerError::cannot_display(
+            "This is a contract creation, a contract call Bunker cannot show. It was not signed.",
         ));
     };
     let mut warnings = Vec::new();
@@ -408,14 +408,14 @@ pub fn sign_tx(c: &Checked) -> Result<[u8; 65]> {
     let (sig, recid) = c.key.sign_prehash_recoverable(&c.tx.signing_hash);
     // k256 already normalises to low-s and adjusts the recovery id.
     if sig.normalize_s() != sig {
-        return Err(BignerError::internal("Signing produced a high-s signature."));
+        return Err(BunkerError::internal("Signing produced a high-s signature."));
     }
     let rec = recid.is_y_odd() as u64;
     let v = match c.tx.kind {
         TxKind::Legacy => rec + 35 + 2 * c.tx.chain_id,
         TxKind::Eip1559 => rec,
     };
-    let v = u8::try_from(v).map_err(|_| BignerError::internal("Signature v does not fit a byte."))?;
+    let v = u8::try_from(v).map_err(|_| BunkerError::internal("Signature v does not fit a byte."))?;
     let mut out = [0u8; 65];
     out[..64].copy_from_slice(&sig.to_bytes());
     out[64] = v;

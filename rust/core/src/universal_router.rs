@@ -22,7 +22,7 @@
 use crate::abi::{self, AbiType, AbiValue};
 use crate::display::{hex20, near_unlimited, Call, CallDisplay, CallHandler, FieldKind, ReviewField};
 use crate::erc7730::{detail_value, format_date_of, reason, route_text};
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 use crate::keys::checksum_address;
 use crate::uint::U256;
 
@@ -84,8 +84,8 @@ fn max_u160() -> U256 {
     U256([u64::MAX, u64::MAX, u64::from(u32::MAX), 0])
 }
 
-fn refuse(m: impl std::fmt::Display) -> BignerError {
-    BignerError::cannot_display(format!("Bigner cannot show this Universal Router call: {m}. It was not signed."))
+fn refuse(m: impl std::fmt::Display) -> BunkerError {
+    BunkerError::cannot_display(format!("Bunker cannot show this Universal Router call: {m}. It was not signed."))
 }
 
 pub struct UniversalRouterHandler;
@@ -287,21 +287,21 @@ struct Step {
 fn u256(v: &AbiValue) -> Result<U256> {
     match v {
         AbiValue::Uint(u) => Ok(*u),
-        _ => Err(BignerError::internal("ABI decode returned unexpected types.")),
+        _ => Err(BunkerError::internal("ABI decode returned unexpected types.")),
     }
 }
 
 fn address(v: &AbiValue) -> Result<[u8; 20]> {
     match v {
         AbiValue::Address(a) => Ok(*a),
-        _ => Err(BignerError::internal("ABI decode returned unexpected types.")),
+        _ => Err(BunkerError::internal("ABI decode returned unexpected types.")),
     }
 }
 
 fn boolean(v: &AbiValue) -> Result<bool> {
     match v {
         AbiValue::Bool(b) => Ok(*b),
-        _ => Err(BignerError::internal("ABI decode returned unexpected types.")),
+        _ => Err(BunkerError::internal("ABI decode returned unexpected types.")),
     }
 }
 
@@ -349,7 +349,7 @@ fn amount_of(call: &Call, token: &[u8; 20], amount: &U256, native: bool, label: 
                 warnings.push(format!("{label}: the amount is near-unlimited, far more than any real balance."));
             }
             warnings.push(format!(
-                "{label}: token {} is not in Bigner's token list; the amount is in the token's raw units.",
+                "{label}: token {} is not in Bunker's token list; the amount is in the token's raw units.",
                 checksum_address(token)
             ));
             format!("{} raw units of unknown token {}", amount.to_dec_string(), checksum_address(token))
@@ -410,7 +410,7 @@ fn swap(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<Step> {
                 .join(" -> ");
             (tokens[0], tokens[tokens.len() - 1], route)
         }
-        _ => return Err(BignerError::internal("ABI decode returned unexpected types.")),
+        _ => return Err(BunkerError::internal("ABI decode returned unexpected types.")),
     };
     let n = |s: &str| format!("{step}. {s}");
     let mut fields = Vec::new();
@@ -444,10 +444,10 @@ fn swap(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<Step> {
 
 fn permit(call: &Call, v: &[AbiValue], step: usize) -> Result<Step> {
     let (AbiValue::Tuple(ps), AbiValue::Bytes(_)) = (&v[0], &v[1]) else {
-        return Err(BignerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal("ABI decode returned unexpected types."));
     };
     let AbiValue::Tuple(d) = &ps[0] else {
-        return Err(BignerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal("ABI decode returned unexpected types."));
     };
     let (token, amount, expiration) = (address(&d[0])?, u256(&d[1])?, u256(&d[2])?);
     let (spender, sig_deadline) = (address(&ps[1])?, u256(&ps[2])?);
@@ -457,7 +457,7 @@ fn permit(call: &Call, v: &[AbiValue], step: usize) -> Result<Step> {
         Some(t) => t.label(&token),
         None => {
             warnings.push(format!(
-                "Step {step}: token {} is not in Bigner's token list; the allowance is in the token's raw units.",
+                "Step {step}: token {} is not in Bunker's token list; the allowance is in the token's raw units.",
                 checksum_address(&token)
             ));
             format!("Unknown token {}", checksum_address(&token))
@@ -663,13 +663,13 @@ pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
     }
     let values = abi::decode(&types, call.args())?;
     let (AbiValue::Bytes(commands), AbiValue::Array(inputs)) = (&values[0], &values[1]) else {
-        return Err(BignerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal("ABI decode returned unexpected types."));
     };
     if commands.is_empty() {
         return Err(refuse("there are no commands"));
     }
     if commands.len() > MAX_COMMANDS {
-        return Err(refuse(format!("there are {} commands; Bigner shows at most {MAX_COMMANDS}", commands.len())));
+        return Err(refuse(format!("there are {} commands; Bunker shows at most {MAX_COMMANDS}", commands.len())));
     }
     if commands.len() != inputs.len() {
         return Err(refuse(format!("{} commands come with {} inputs", commands.len(), inputs.len())));
@@ -689,9 +689,9 @@ pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
         let step = i + 1;
         let c = Command::from_byte(byte & COMMAND_MASK)
             .filter(|c| allowed.contains(c))
-            .ok_or_else(|| refuse(format!("step {step} is command 0x{:02x}, which Bigner does not decode on this router", byte & COMMAND_MASK)))?;
+            .ok_or_else(|| refuse(format!("step {step} is command 0x{:02x}, which Bunker does not decode on this router", byte & COMMAND_MASK)))?;
         let AbiValue::Bytes(input) = input else {
-            return Err(BignerError::internal("ABI decode returned unexpected types."));
+            return Err(BunkerError::internal("ABI decode returned unexpected types."));
         };
         let types: Vec<AbiType> = c.params().into_iter().map(|(_, t)| t).collect();
         let v = abi::decode(&types, input).map_err(|e| refuse(format!("step {step} ({}): {}", c.name(), reason(&e))))?;

@@ -1,8 +1,8 @@
 //! A small, strict CBOR reader and writer for the handful of UR registry types
-//! Bigner speaks. Definite lengths only, no floats, no negative integers, no
+//! Bunker speaks. Definite lengths only, no floats, no negative integers, no
 //! duplicate map keys, bounded depth and size.
 
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 
 pub const MAX_CBOR_BYTES: usize = 128 * 1024;
 const MAX_DEPTH: usize = 8;
@@ -20,8 +20,8 @@ pub enum Value {
     Null,
 }
 
-fn err(m: &str) -> BignerError {
-    BignerError::malformed(format!("QR payload is not valid: {m}."))
+fn err(m: &str) -> BunkerError {
+    BunkerError::malformed(format!("QR payload is not valid: {m}."))
 }
 
 struct Reader<'a> {

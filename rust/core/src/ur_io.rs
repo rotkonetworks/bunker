@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::cbor::{self, Value};
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 
 /// Longest single QR text accepted.
 pub const MAX_FRAME_CHARS: usize = 4096;
@@ -40,7 +40,7 @@ pub struct DecodeProgress {
     /// True once the full message is available from [`UrDecoder::result`].
     pub complete: bool,
     /// UR type of the code being scanned: "eth-sign-request" or
-    /// "bigner-token-list".
+    /// "bunker-token-list".
     pub ur_type: String,
     /// Distinct frames accepted so far (repeated reads are not counted).
     pub frames_received: u32,
@@ -50,7 +50,7 @@ pub struct DecodeProgress {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ScannedUr {
-    /// "eth-sign-request" (review it) or "bigner-token-list" (verify it with
+    /// "eth-sign-request" (review it) or "bunker-token-list" (verify it with
     /// `verify_token_list` and offer the import).
     pub ur_type: String,
     /// The UR message: CBOR bytes.
@@ -78,8 +78,8 @@ pub struct UrDecoder {
     state: Mutex<DecState>,
 }
 
-fn qr(m: &str) -> BignerError {
-    BignerError::qr(m)
+fn qr(m: &str) -> BunkerError {
+    BunkerError::qr(m)
 }
 
 fn parse_header(frame: &str) -> Result<(String, Option<(u64, u64)>)> {
@@ -126,7 +126,7 @@ pub(crate) fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-/// The fields of a fountain part header that Bigner checks itself.
+/// The fields of a fountain part header that Bunker checks itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct PartHeader {
     msg_len: u64,
@@ -167,7 +167,7 @@ fn check_part(cbor_bytes: &[u8], header_seq: u64, total: u64, limits: Limits) ->
 
 impl UrDecoder {
     fn receive_inner(&self, frame: &str) -> Result<DecodeProgress> {
-        let mut st = self.state.lock().map_err(|_| BignerError::internal("Decoder state poisoned."))?;
+        let mut st = self.state.lock().map_err(|_| BunkerError::internal("Decoder state poisoned."))?;
         if frame.len() > MAX_FRAME_CHARS {
             return Err(qr("This QR code is too large."));
         }
@@ -181,8 +181,8 @@ impl UrDecoder {
         }
         let Some(limits) = limits_of(&ty) else {
             return Err(qr(&format!(
-                "This QR code is a {ty}; Bigner reads only eth-sign-request codes from MetaMask or Rabby, \
-                 and signed bigner-token-list codes."
+                "This QR code is a {ty}; Bunker reads only eth-sign-request codes from MetaMask or Rabby, \
+                 and signed bunker-token-list codes."
             )));
         };
         if let Some((_, total)) = seq {
@@ -322,7 +322,7 @@ impl UrEncoder {
             return Ok(Self { state: Mutex::new(EncState::Single(s)), parts: 1 });
         }
         let enc = ur::Encoder::new(cbor, max, ur_type)
-            .map_err(|_| BignerError::internal("Could not encode the QR code."))?;
+            .map_err(|_| BunkerError::internal("Could not encode the QR code."))?;
         let parts = enc.fragment_count() as u32;
         Ok(Self { state: Mutex::new(EncState::Multi(enc)), parts })
     }
@@ -333,10 +333,10 @@ impl UrEncoder {
     /// Next QR string to display (lowercase UR; upper-case it for a denser
     /// alphanumeric QR if the QR library supports that).
     pub fn next_part(&self) -> Result<String> {
-        let mut st = self.state.lock().map_err(|_| BignerError::internal("Encoder state poisoned."))?;
+        let mut st = self.state.lock().map_err(|_| BunkerError::internal("Encoder state poisoned."))?;
         match &mut *st {
             EncState::Single(s) => Ok(s.clone()),
-            EncState::Multi(e) => e.next_part().map_err(|_| BignerError::internal("Could not encode the QR code.")),
+            EncState::Multi(e) => e.next_part().map_err(|_| BunkerError::internal("Could not encode the QR code.")),
         }
     }
 
@@ -609,7 +609,7 @@ mod tests {
         assert!(dec.receive("ur:eth-sign-request/1-99999/lpad".into()).is_err());
         // Each type has its own part limit.
         assert!(UrDecoder::new().receive("ur:eth-sign-request/1-1025/lpadaobbcyjpldfdlf".into()).unwrap_err().message().contains("too many parts"));
-        let e = UrDecoder::new().receive("ur:bigner-token-list/1-2049/lpadaobbcyjpldfdlf".into()).unwrap_err();
+        let e = UrDecoder::new().receive("ur:bunker-token-list/1-2049/lpadaobbcyjpldfdlf".into()).unwrap_err();
         assert!(e.message().contains("too many parts"));
         assert!(dec.receive("x".repeat(MAX_FRAME_CHARS + 1)).is_err());
     }

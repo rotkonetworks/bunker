@@ -1,11 +1,11 @@
-//! Maintainer tool for Bigner's signed token list. Host only: built with
+//! Maintainer tool for Bunker's signed token list. Host only: built with
 //! `--features tools`, never part of the Android library.
 //!
-//!     bigner-tokenlist keygen --out <secret-key-file>
-//!     bigner-tokenlist build --entries <entries.json> --sequence <n> --key <secret-key-file>
+//!     bunker-tokenlist keygen --out <secret-key-file>
+//!     bunker-tokenlist build --entries <entries.json> --sequence <n> --key <secret-key-file>
 //!                            --out <list.bin> [--chain 56|97] [--issued-at <unix seconds>]
 //!                            [--frames <frames.txt>] [--fragment <bytes>]
-//!     bigner-tokenlist inspect --pubkey <hex> <list.bin>
+//!     bunker-tokenlist inspect --pubkey <hex> <list.bin>
 //!
 //! See rust/core/README.md ("Signed token list").
 
@@ -15,16 +15,16 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::ExitCode;
 
-use bigner_core::keys::checksum_address;
-use bigner_core::tokenlist::{self, tools, TokenEntry, TokenList};
+use bunker_core::keys::checksum_address;
+use bunker_core::tokenlist::{self, tools, TokenEntry, TokenList};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
 const USAGE: &str = "usage:
-  bigner-tokenlist keygen --out <secret-key-file>
-  bigner-tokenlist build --entries <entries.json> --sequence <n> --key <secret-key-file> --out <list.bin>
+  bunker-tokenlist keygen --out <secret-key-file>
+  bunker-tokenlist build --entries <entries.json> --sequence <n> --key <secret-key-file> --out <list.bin>
                          [--chain 56|97] [--issued-at <unix seconds>] [--frames <frames.txt>] [--fragment <bytes>]
-  bigner-tokenlist inspect --pubkey <hex> <list.bin>";
+  bunker-tokenlist inspect --pubkey <hex> <list.bin>";
 
 type Res<T> = Result<T, String>;
 
@@ -215,7 +215,7 @@ fn build(args: &[String]) -> Res<()> {
     let info = tools::info(&back);
     if !info.ignored.is_empty() {
         print_ignored(&info.ignored);
-        return Err("entries contradict Bigner's built-in tokens; nothing was written".into());
+        return Err("entries contradict Bunker's built-in tokens; nothing was written".into());
     }
     let out = a.need("out")?;
     fs::write(out, &signed).map_err(|e| format!("{out}: {e}"))?;
@@ -231,7 +231,7 @@ fn build(args: &[String]) -> Res<()> {
 
 fn print_ignored(ignored: &[String]) {
     if !ignored.is_empty() {
-        println!("Bigner ignores {} of the entries, as they contradict its built-in tokens:", ignored.len());
+        println!("Bunker ignores {} of the entries, as they contradict its built-in tokens:", ignored.len());
         for m in ignored {
             println!("  {m}");
         }

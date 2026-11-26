@@ -11,6 +11,6 @@ cd "$work"
 node "$here/gen.js" > fixtures.json            # requests as MetaMask builds them
 python3 "$here/sign.py" fixtures.json > py_sigs.json   # eth_account signatures
 (cd "$here/../../.." && cargo test -q --test vectors dump_for_js -- --ignored --nocapture) \
-  | grep -E '^(HDKEY|SIG) ' > bigner_out.txt
-node "$here/verify.js"                          # decode + apply Bigner's output
+  | grep -E '^(HDKEY|SIG) ' > bunker_out.txt
+node "$here/verify.js"                          # decode + apply Bunker's output
 echo "fixtures in $work"

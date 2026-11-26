@@ -6,12 +6,12 @@ use k256::ecdsa::{SigningKey, VerifyingKey};
 use sha3::{Digest, Keccak256};
 use zeroize::Zeroizing;
 
-use crate::error::{BignerError, Result};
+use crate::error::{BunkerError, Result};
 
 const HARDENED: u32 = 0x8000_0000;
 /// m/44'/60'/0' as raw indices.
 pub const ACCOUNT_PATH: [u32; 3] = [44 | HARDENED, 60 | HARDENED, HARDENED];
-/// Highest address index Bigner will derive (non-hardened range).
+/// Highest address index Bunker will derive (non-hardened range).
 pub const MAX_INDEX: u32 = HARDENED - 1;
 
 pub fn keccak256(data: &[u8]) -> [u8; 32] {
@@ -22,9 +22,9 @@ pub fn keccak256(data: &[u8]) -> [u8; 32] {
 pub fn generate_mnemonic() -> Result<Zeroizing<String>> {
     let mut entropy = Zeroizing::new([0u8; 32]);
     getrandom::getrandom(entropy.as_mut())
-        .map_err(|_| BignerError::internal("The phone did not provide randomness."))?;
+        .map_err(|_| BunkerError::internal("The phone did not provide randomness."))?;
     let m = Mnemonic::from_entropy_in(Language::English, entropy.as_ref())
-        .map_err(|_| BignerError::internal("Could not create a recovery phrase."))?;
+        .map_err(|_| BunkerError::internal("Could not create a recovery phrase."))?;
     Ok(Zeroizing::new(m.to_string()))
 }
 
@@ -45,7 +45,7 @@ pub fn parse_mnemonic(phrase: &str) -> Result<Mnemonic> {
     }
     let words = normalized.split(' ').count();
     if ![12, 15, 18, 21, 24].contains(&words) {
-        return Err(BignerError::InvalidMnemonic {
+        return Err(BunkerError::InvalidMnemonic {
             message: format!("A recovery phrase has 12, 15, 18, 21 or 24 words; this one has {words}."),
         });
     }
@@ -53,12 +53,12 @@ pub fn parse_mnemonic(phrase: &str) -> Result<Mnemonic> {
         .split(' ')
         .position(|w| Language::English.find_word(w).is_none())
     {
-        return Err(BignerError::InvalidMnemonic {
+        return Err(BunkerError::InvalidMnemonic {
             message: format!("Word {} is not in the BIP39 English word list.", bad + 1),
         });
     }
     Mnemonic::parse_in_normalized(Language::English, &normalized).map_err(|_| {
-        BignerError::InvalidMnemonic {
+        BunkerError::InvalidMnemonic {
             message: "The words are valid but the checksum is wrong; check the order and spelling."
                 .into(),
         }
@@ -72,11 +72,11 @@ pub fn seed_from_phrase(phrase: &str) -> Result<Zeroizing<[u8; 64]>> {
 }
 
 fn derive(seed: &[u8; 64], path: &[u32]) -> Result<XPrv> {
-    let mut key = XPrv::new(seed).map_err(|_| BignerError::internal("Key derivation failed."))?;
+    let mut key = XPrv::new(seed).map_err(|_| BunkerError::internal("Key derivation failed."))?;
     for &i in path {
         key = key
             .derive_child(ChildNumber(i))
-            .map_err(|_| BignerError::internal("Key derivation failed."))?;
+            .map_err(|_| BunkerError::internal("Key derivation failed."))?;
     }
     Ok(key)
 }
@@ -117,8 +117,8 @@ pub struct AccountPub {
 
 const ORIGIN_SUFFIX: &str = "/44'/60'/0']";
 
-fn bad_account_key() -> BignerError {
-    BignerError::malformed("The stored account key is malformed.")
+fn bad_account_key() -> BunkerError {
+    BunkerError::malformed("The stored account key is malformed.")
 }
 
 impl AccountPub {
@@ -162,9 +162,9 @@ impl AccountPub {
     /// Address of m/44'/60'/0'/0/index, derived from public data only.
     pub fn address(&self, index: u32) -> Result<[u8; 20]> {
         if index > MAX_INDEX {
-            return Err(BignerError::wrong_account("Address index is out of range."));
+            return Err(BunkerError::wrong_account("Address index is out of range."));
         }
-        let fail = |_| BignerError::internal("Key derivation failed.");
+        let fail = |_| BunkerError::internal("Key derivation failed.");
         let child = self.xpub.derive_child(ChildNumber(0)).map_err(fail)?;
         let child = child.derive_child(ChildNumber(index)).map_err(fail)?;
         Ok(address_of(child.public_key()))
@@ -179,7 +179,7 @@ pub fn master_fingerprint(seed: &[u8; 64]) -> Result<u32> {
 /// Signing key for m/44'/60'/0'/0/index.
 pub fn signing_key(seed: &[u8; 64], index: u32) -> Result<SigningKey> {
     if index > MAX_INDEX {
-        return Err(BignerError::wrong_account("Address index is out of range."));
+        return Err(BunkerError::wrong_account("Address index is out of range."));
     }
     let path = [ACCOUNT_PATH[0], ACCOUNT_PATH[1], ACCOUNT_PATH[2], 0, index];
     Ok(derive(seed, &path)?.private_key().clone())
@@ -257,7 +257,7 @@ mod tests {
         assert!(parse_mnemonic("  ABANDON abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon\tabout ").is_ok());
         assert!(matches!(
             parse_mnemonic("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon"),
-            Err(BignerError::InvalidMnemonic { .. })
+            Err(BunkerError::InvalidMnemonic { .. })
         ));
         assert!(parse_mnemonic("abandon xyzzy").is_err());
     }

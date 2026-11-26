@@ -4,11 +4,11 @@
 //! registry's own test files and calls encoded with Foundry's `cast calldata`.
 //! Neither was produced by this crate's ABI encoder.
 
-use bigner_core::abi::{self, AbiValue as V};
-use bigner_core::display::{describe_call, Call, CallDisplay, FieldKind, Tokens};
-use bigner_core::erc7730;
-use bigner_core::uint::U256;
-use bigner_core::BignerError;
+use bunker_core::abi::{self, AbiValue as V};
+use bunker_core::display::{describe_call, Call, CallDisplay, FieldKind, Tokens};
+use bunker_core::erc7730;
+use bunker_core::uint::U256;
+use bunker_core::BunkerError;
 
 const VECTORS: &str = include_str!("erc7730_vectors.txt");
 const FROM: [u8; 20] = [0xaa; 20];
@@ -35,7 +35,7 @@ fn vector(name: &str) -> Vector {
     Vector { to, value, data: unhex(p[3]) }
 }
 
-fn describe_at(chain_id: u64, to: [u8; 20], v: &Vector, data: &[u8]) -> Result<CallDisplay, BignerError> {
+fn describe_at(chain_id: u64, to: [u8; 20], v: &Vector, data: &[u8]) -> Result<CallDisplay, BunkerError> {
     describe_call(&Call { chain_id, from: FROM, to, value: v.value, data, tokens: &Tokens::builtin() })
 }
 
@@ -47,7 +47,7 @@ fn show(name: &str) -> CallDisplay {
 fn refused(name: &str) -> String {
     let v = vector(name);
     match describe_at(56, v.to, &v, &v.data) {
-        Err(BignerError::CannotDisplay { message }) => message,
+        Err(BunkerError::CannotDisplay { message }) => message,
         other => panic!("{name}: expected CannotDisplay, got {other:?}"),
     }
 }
@@ -97,7 +97,7 @@ fn ondo_limit_orders() {
 
     let d = show("registry_ondo_cancel_order");
     assert_eq!(d.title, "Cancel Limit Order");
-    assert_eq!(d.fields[2], bigner_core::ReviewField::new("Order ID", "3903", FieldKind::Raw));
+    assert_eq!(d.fields[2], bunker_core::ReviewField::new("Order ID", "3903", FieldKind::Raw));
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn ondo_mint_and_redeem() {
     let d = show("registry_ondo_redeem_slvon");
     assert_eq!(d.title, "Redeem GM Token");
     assert_eq!(d.fields[3].value, "1.0208 SLVon");
-    assert_eq!(d.fields[4], bigner_core::ReviewField::new("Min Receive Amount", "81.751666303999999999 USDT", FieldKind::TokenAmount));
+    assert_eq!(d.fields[4], bunker_core::ReviewField::new("Min Receive Amount", "81.751666303999999999 USDT", FieldKind::TokenAmount));
 }
 
 // ---- routers ----------------------------------------------------------------
@@ -200,7 +200,7 @@ fn paraswap() {
     // v6.2: fields inside a group, native currency out.
     let d = show("registry_paraswap_v62_swap_out_native");
     assert_eq!(d.fields[0].value, "Velora");
-    assert_eq!(d.fields[3], bigner_core::ReviewField::new("Amount to Receive", "1.18 BNB", FieldKind::TokenAmount));
+    assert_eq!(d.fields[3], bunker_core::ReviewField::new("Amount to Receive", "1.18 BNB", FieldKind::TokenAmount));
     assert_eq!(d.fields[4].value, "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa (this account)");
 }
 
@@ -247,7 +247,7 @@ fn paraswap_v5_fee_arguments_are_shown_and_warned() {
             ("Beneficiary", "0x0000000000000000000000000000000000000000 (zero address)"),
         ],
     );
-    let partner = bigner_core::keys::checksum_address(&[0xba; 20]);
+    let partner = bunker_core::keys::checksum_address(&[0xba; 20]);
     let details: Vec<(String, String)> = r.details.iter().map(|f| (f.label.clone(), f.value.clone())).collect();
     let want: Vec<(String, String)> = [
         ("data.expectedAmount", "2000000000000000".to_string()),
@@ -354,7 +354,7 @@ fn refuses_wrong_chain() {
     let v = vector("registry_ondo_mint_googlon");
     for chain in [1, 97, 137] {
         let e = describe_at(chain, v.to, &v, &v.data).unwrap_err();
-        assert!(matches!(e, BignerError::CannotDisplay { .. }), "chain {chain}");
+        assert!(matches!(e, BunkerError::CannotDisplay { .. }), "chain {chain}");
     }
 }
 
@@ -375,7 +375,7 @@ fn refuses_unknown_selector_on_known_contract() {
     let mut data = v.data.clone();
     data[..4].copy_from_slice(&[0xde, 0xad, 0xbe, 0xef]);
     let e = describe_at(56, v.to, &v, &data).unwrap_err();
-    assert!(matches!(e, BignerError::CannotDisplay { .. }));
+    assert!(matches!(e, BunkerError::CannotDisplay { .. }));
     assert!(e.message().contains("0xdeadbeef"));
 }
 
@@ -397,14 +397,14 @@ fn refuses_malformed_tuple() {
     // Word 3 of the quote tuple is the asset address: dirty its high bytes.
     let mut data = v.data.clone();
     data[4 + 3 * 32] = 1;
-    assert!(matches!(describe_at(56, v.to, &v, &data), Err(BignerError::CannotDisplay { .. })));
+    assert!(matches!(describe_at(56, v.to, &v, &data), Err(BunkerError::CannotDisplay { .. })));
     // Point the `signature` offset past the end.
     let mut data = v.data.clone();
     data[4 + 9 * 32 + 31] = 0xff;
     data[4 + 9 * 32 + 30] = 0xff;
-    assert!(matches!(describe_at(56, v.to, &v, &data), Err(BignerError::CannotDisplay { .. })));
+    assert!(matches!(describe_at(56, v.to, &v, &data), Err(BunkerError::CannotDisplay { .. })));
     // Cut short in the middle of the tuple.
-    assert!(matches!(describe_at(56, v.to, &v, &v.data[..4 + 5 * 32]), Err(BignerError::CannotDisplay { .. })));
+    assert!(matches!(describe_at(56, v.to, &v, &v.data[..4 + 5 * 32]), Err(BunkerError::CannotDisplay { .. })));
 }
 
 #[test]

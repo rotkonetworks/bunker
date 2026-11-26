@@ -1,4 +1,4 @@
-//! Bigner core: everything that touches keys, transactions or QR payloads.
+//! Bunker core: everything that touches keys, transactions or QR payloads.
 //! The Android app is a thin UI over these functions. See README.md for the
 //! FFI surface.
 
@@ -23,7 +23,7 @@ pub mod uint;
 pub mod ur_io;
 
 pub use display::{FieldKind, ReviewField};
-pub use error::BignerError;
+pub use error::BunkerError;
 pub use request::TxReview;
 pub use tokenlist::TokenListInfo;
 pub use ur_io::{DecodeProgress, ScannedUr, UrDecoder, UrEncoder};
@@ -73,7 +73,7 @@ pub fn master_fingerprint(mnemonic: String) -> Result<String> {
     Ok(format!("{:08x}", keys::master_fingerprint(&seed)?))
 }
 
-/// The `ur:crypto-hdkey` that pairs Bigner with MetaMask/Rabby
+/// The `ur:crypto-hdkey` that pairs Bunker with MetaMask/Rabby
 /// ("Connect hardware wallet" -> QR-based). Show `next_part()` in a loop.
 #[uniffi::export]
 pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrEncoder>> {
@@ -112,7 +112,7 @@ pub fn review_sign_request_public(account_xpub: String, request_cbor: Vec<u8>, t
 }
 
 /// [`review_sign_request_public`] with a signed token list (the bytes of a
-/// scanned `ur:bigner-token-list`). The list is verified again on every
+/// scanned `ur:bunker-token-list`). The list is verified again on every
 /// call; one that fails is an error. A list for the other chain (56 vs 97)
 /// is ignored. Pass the same bytes to [`sign_request_with_tokens`].
 #[uniffi::export]
@@ -164,7 +164,7 @@ pub fn token_list_key_set() -> bool {
     tokenlist::TOKEN_LIST_PUBLIC_KEY != [0; 32]
 }
 
-/// Verify a scanned `ur:bigner-token-list` against the token list key built
+/// Verify a scanned `ur:bunker-token-list` against the token list key built
 /// into this app and describe it for the import screen. Refused when this
 /// build has no key (all zero).
 #[uniffi::export]
@@ -234,7 +234,7 @@ pub(crate) fn sign_with_key(
     let reviewed = keys::AccountPub::parse(account_xpub)?;
     let seed = keys::seed_from_phrase(mnemonic)?;
     if keys::AccountPub::from_seed(&seed)? != reviewed {
-        return Err(BignerError::wrong_account(
+        return Err(BunkerError::wrong_account(
             "The account key the review used does not belong to this recovery phrase, so the review may have \
              shown the wrong account. Nothing was signed. Unlock the account on the home screen to rebuild it, \
              then scan again.",
@@ -333,7 +333,7 @@ mod token_list_tests {
         *l.last_mut().unwrap() ^= 1;
         let req = transfer_request([0x11; 20], 1, 56);
         let e = review(&req, false, Some(&l)).unwrap_err();
-        assert!(matches!(e, BignerError::InvalidTokenList { .. }), "{e:?}");
+        assert!(matches!(e, BunkerError::InvalidTokenList { .. }), "{e:?}");
         assert_eq!(signed(&req, false, Some(&l)).unwrap_err(), e);
         // Under the built-in (disabled) key, the exports refuse any list.
         let good = sign(&list(56, 7, vec![entry(0x11, "FOO", 6)]), &SECRET).unwrap();
