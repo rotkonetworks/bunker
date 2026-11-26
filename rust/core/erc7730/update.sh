@@ -4,9 +4,9 @@
 #   https://github.com/ethereum/clear-signing-erc7730-registry
 #
 # The descriptors are copied as they are, except that each
-# context.contract.deployments list is cut down to chain 56 (BSC), "includes"
-# is rewritten to the flattened local file name (owner--file.json), and the
-# JSON is re-indented. Included files are copied the same way. Nothing else
+# context.contract.deployments and context.eip712.deployments list is cut
+# down to chain 56 (BSC), "includes" is rewritten to the flattened local file
+# name (owner--file.json), and the JSON is re-indented. Included files are copied the same way. Nothing else
 # is edited. Only descriptors/ is rewritten: Bunker's own descriptors in
 # local/ (CC0, see local/LICENSE) are not touched. The list of files must match FILES in src/erc7730.rs (a unit
 # test checks the directory against it).
@@ -32,6 +32,18 @@ DESCRIPTORS=(
   uniswap/calldata-Permit2.json
 )
 
+# EIP-712 descriptors (typed data) bound to a chain 56 deployment, directly
+# or through their includes. Loaded by src/typed_review.rs (EIP712_FILES).
+EIP712_DESCRIPTORS=(
+  uniswap/eip712-uniswap-permit2.json
+  uniswap/eip712-UniswapX-DutchOrder.json
+  uniswap/eip712-UniswapX-ExclusiveDutchOrder.json
+  uniswap/eip712-UniswapX-LimitOrder.json
+  uniswap/eip712-uniswap-V2DutchOrder.json
+  1inch/eip712-1inch-limit-order.json
+  1inch/eip712-AggregationRouterV6.json
+)
+
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/descriptors"
 work=$(mktemp -d)
@@ -54,7 +66,10 @@ for f in os.listdir(out):
         os.remove(os.path.join(out, f))
 
 def flat(path):
-    # "1inch/common-X.json" -> "1inch--common-X.json"
+    # "1inch/common-X.json" -> "1inch--common-X.json"; a file outside
+    # registry/ ("../ercs/X.json") -> "ercs--X.json"
+    while path.startswith("../"):
+        path = path[3:]
     return path.replace("/", "--")
 
 todo = list(names)
@@ -66,11 +81,12 @@ while todo:
     done.add(rel)
     with open(os.path.join(reg, "registry", rel)) as fh:
         d = json.load(fh)
-    ctx = d.get("context", {}).get("contract")
-    if ctx is not None:
-        ctx["deployments"] = [x for x in ctx.get("deployments", []) if x.get("chainId") == 56]
-        if not ctx["deployments"]:
-            sys.exit(f"{rel}: no chain 56 deployment")
+    for kind in ("contract", "eip712"):
+        ctx = d.get("context", {}).get(kind)
+        if ctx is not None and "deployments" in ctx:
+            ctx["deployments"] = [x for x in ctx["deployments"] if x.get("chainId") == 56]
+            if not ctx["deployments"]:
+                sys.exit(f"{rel}: no chain 56 deployment")
     inc = d.get("includes")
     if inc is not None:
         target = os.path.normpath(os.path.join(os.path.dirname(rel), inc))
@@ -81,5 +97,5 @@ while todo:
         fh.write("\n")
     print("vendored", rel)
 PY
-python3 -I "$scripts/vendor.py" "$work" "$out" "${DESCRIPTORS[@]}"
+python3 -I "$scripts/vendor.py" "$work" "$out" "${DESCRIPTORS[@]}" "${EIP712_DESCRIPTORS[@]}"
 echo "registry commit $REGISTRY_COMMIT"

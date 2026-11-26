@@ -8,9 +8,12 @@
 
 use crate::cbor::{self, find, Value, Writer};
 use crate::display::{describe_call, Call, FieldKind, ReviewField, Tokens};
+use crate::eip712::{self, TypedData};
 use crate::error::{BunkerError, Result};
 use crate::keys::{self, checksum_address, AccountPub, ACCOUNT_PATH};
+use crate::message;
 use crate::tx::{self, Tx, TxKind};
+use crate::typed_review;
 use crate::uint::U256;
 
 const TAG_UUID: u64 = 37;
@@ -177,11 +180,40 @@ pub fn parse_sign_request(cbor_bytes: &[u8]) -> Result<SignRequest> {
     })
 }
 
+/// What a request asks Bunker to sign, decoded from its sign-data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Payload {
+    /// Data types 1 and 4: a transaction.
+    Tx(Tx),
+    /// Data type 2: EIP-712 typed data. `chain_id` is the domain's, checked.
+    Typed { data: Box<TypedData>, chain_id: u64 },
+    /// Data type 3: a personal message (EIP-191), as the text it was checked to be.
+    Message { bytes: Vec<u8>, text: String },
+}
+
+impl Payload {
+    pub fn tx(&self) -> Option<&Tx> {
+        match self {
+            Payload::Tx(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    /// The 32 bytes that are signed.
+    pub fn signing_hash(&self) -> [u8; 32] {
+        match self {
+            Payload::Tx(t) => t.signing_hash,
+            Payload::Typed { data, .. } => data.digest,
+            Payload::Message { bytes, .. } => message::signing_hash(bytes),
+        }
+    }
+}
+
 /// A request that passed every check, ready to review. Built from public
 /// account data only.
 pub struct PublicChecked {
     pub request: SignRequest,
-    pub tx: Tx,
+    pub payload: Payload,
     pub index: u32,
     pub from: [u8; 20],
 }
@@ -189,7 +221,7 @@ pub struct PublicChecked {
 /// A request that passed every check, ready to review or sign.
 pub struct Checked {
     pub request: SignRequest,
-    pub tx: Tx,
+    pub payload: Payload,
     pub index: u32,
     pub key: k256::ecdsa::SigningKey,
     pub from: [u8; 20],
@@ -200,32 +232,45 @@ pub struct Checked {
 pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> Result<PublicChecked> {
     let request = parse_sign_request(cbor_bytes)?;
     let expected = expected_chain(testnet);
-    let tx = match request.data_type {
-        1 => tx::parse_legacy(&request.sign_data)?,
-        4 => tx::parse_typed(&request.sign_data)?,
+    let wrong_chain = |c: &dyn std::fmt::Display| {
+        BunkerError::wrong_chain(format!(
+            "The request is for chain {c} but Bunker signs only for {} (chain {expected}).",
+            chain_name(expected)
+        ))
+    };
+    // MetaMask's QR keyring sends no request chain id with typed data and
+    // personal messages; when one is present it must still be this chain.
+    match request.chain_id {
+        Some(c) if c == expected => {}
+        Some(c) => return Err(wrong_chain(&c)),
+        None if matches!(request.data_type, 2 | 3) => {}
+        None => return Err(BunkerError::wrong_chain("The request does not name a chain.")),
+    }
+    let payload = match request.data_type {
+        1 | 4 => {
+            let tx = if request.data_type == 1 { tx::parse_legacy(&request.sign_data)? } else { tx::parse_typed(&request.sign_data)? };
+            tx::check_chain(&tx, expected)?;
+            Payload::Tx(tx)
+        }
         2 => {
-            return Err(BunkerError::NotSupported {
-                message: "Signing typed data (EIP-712) is not supported yet.".into(),
-            })
+            let data = eip712::parse(&request.sign_data)?;
+            match data.domain.chain_id {
+                Some(c) if c == U256::from_u64(expected) => {}
+                Some(c) => return Err(wrong_chain(&c.to_dec_string())),
+                None => {
+                    return Err(BunkerError::wrong_chain(
+                        "The typed data does not name a chain (no chainId in its domain), so it could be used on any chain.",
+                    ))
+                }
+            }
+            Payload::Typed { data: Box::new(data), chain_id: expected }
         }
         3 => {
-            return Err(BunkerError::NotSupported {
-                message: "Signing personal messages is not supported yet.".into(),
-            })
+            let text = message::check(&request.sign_data)?;
+            Payload::Message { bytes: request.sign_data.clone(), text }
         }
         t => return Err(bad(&format!("unknown data type {t}"))),
     };
-    match request.chain_id {
-        Some(c) if c == expected => {}
-        Some(c) => {
-            return Err(BunkerError::wrong_chain(format!(
-                "The request is for chain {c} but Bunker signs only for {} (chain {expected}).",
-                chain_name(expected)
-            )))
-        }
-        None => return Err(BunkerError::wrong_chain("The request does not name a chain.")),
-    }
-    tx::check_chain(&tx, expected)?;
 
     let p = &request.path;
     if p.len() != 5 || p[..3] != ACCOUNT_PATH || p[3] != 0 || p[4] & HARDENED != 0 {
@@ -251,21 +296,32 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
             )));
         }
     }
-    Ok(PublicChecked { request, tx, index, from })
+    Ok(PublicChecked { request, payload, index, from })
 }
 
 /// [`check_public`] with the account derived from the seed, plus the signing
 /// key, whose address must be the one the public check derived.
 pub fn check<S: AsRef<[u8]> + ?Sized>(cbor_bytes: &[u8], seed: &S, testnet: bool) -> Result<Checked> {
-    let PublicChecked { request, tx, index, from } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
+    let PublicChecked { request, payload, index, from } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
     let key = keys::signing_key(seed, index)?;
     if keys::address_of(key.verifying_key()) != from {
         return Err(BunkerError::internal("Public and private key derivation disagree."));
     }
-    Ok(Checked { request, tx, index, key, from })
+    Ok(Checked { request, payload, index, key, from })
 }
 
 // ---- review -----------------------------------------------------------------------
+
+/// What kind of signature a review is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ReviewKind {
+    /// A transaction (data types 1 and 4).
+    Transaction,
+    /// EIP-712 typed data (data type 2): an off-chain signature.
+    TypedData,
+    /// A personal message (data type 3, EIP-191): not tied to a chain.
+    Message,
+}
 
 /// Everything the review screen shows; all values come from the decoded
 /// transaction and this device's keys, nothing from the hot wallet's text.
@@ -292,6 +348,11 @@ pub struct TxReview {
     pub signing_hash: String,
     /// Request id as a UUID string, if the request had one.
     pub request_id: Option<String>,
+    /// Transaction, typed data or message.
+    pub kind: ReviewKind,
+    /// For typed data and messages: what an off-chain signature can do, to be
+    /// shown prominently above everything else. None for transactions.
+    pub notice: Option<String>,
 }
 
 /// A maximum network fee above this (0.05 BNB) gets a warning.
@@ -326,11 +387,51 @@ pub fn build_review_public(c: &PublicChecked) -> Result<TxReview> {
 
 /// [`build_review`] with token symbols from `tokens`.
 pub fn build_review_with(c: &Checked, tokens: &Tokens) -> Result<TxReview> {
-    review_of(&c.request, &c.tx, c.index, &c.from, tokens)
+    review_payload(&c.request, &c.payload, c.index, &c.from, tokens)
 }
 
 pub fn build_review_public_with(c: &PublicChecked, tokens: &Tokens) -> Result<TxReview> {
-    review_of(&c.request, &c.tx, c.index, &c.from, tokens)
+    review_payload(&c.request, &c.payload, c.index, &c.from, tokens)
+}
+
+/// "Chain" of a message review: personal messages are not tied to one.
+pub const MESSAGE_CHAIN_NAME: &str = "Any chain (a message signature is not tied to one)";
+
+fn review_payload(request: &SignRequest, payload: &Payload, index: u32, from: &[u8; 20], tokens: &Tokens) -> Result<TxReview> {
+    let (title, chain_id, chain, tx_type, fields, details, warnings, kind, notice) = match payload {
+        Payload::Tx(tx) => return review_of(request, tx, index, from, tokens),
+        Payload::Typed { data, chain_id } => {
+            let d = typed_review::describe(data, *chain_id, from, tokens)?;
+            let chain = chain_name(*chain_id).to_string();
+            (d.title, *chain_id, chain, "EIP-712 typed data", d.fields, d.details, d.warnings, ReviewKind::TypedData, d.notice)
+        }
+        Payload::Message { bytes, text } => (
+            "Sign message".to_string(),
+            0,
+            MESSAGE_CHAIN_NAME.to_string(),
+            "Personal message (EIP-191)",
+            vec![ReviewField::new("Message", text.clone(), FieldKind::Raw)],
+            vec![ReviewField::new("Message length", format!("{} bytes", bytes.len()), FieldKind::Raw)],
+            Vec::new(),
+            ReviewKind::Message,
+            message::NOTICE.to_string(),
+        ),
+    };
+    Ok(TxReview {
+        title,
+        chain_name: chain,
+        chain_id,
+        from_address: checksum_address(from),
+        account_index: index,
+        tx_type: tx_type.into(),
+        fields,
+        details,
+        warnings,
+        signing_hash: format!("0x{}", hex(&payload.signing_hash())),
+        request_id: request.request_id.as_ref().map(uuid_string),
+        kind,
+        notice: Some(notice),
+    })
 }
 
 fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens: &Tokens) -> Result<TxReview> {
@@ -397,29 +498,45 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens
         warnings,
         signing_hash: format!("0x{}", hex(&tx.signing_hash)),
         request_id: request.request_id.as_ref().map(uuid_string),
+        kind: ReviewKind::Transaction,
+        notice: None,
     })
 }
 
 // ---- signing ----------------------------------------------------------------------
 
 /// r || s || v as MetaMask's QR keyring applies it: v = recid + 35 + 2*chainId
-/// for legacy EIP-155, v = recid (yParity) for typed transactions.
-pub fn sign_tx(c: &Checked) -> Result<[u8; 65]> {
-    let (sig, recid) = c.key.sign_prehash_recoverable(&c.tx.signing_hash);
+/// for legacy EIP-155, v = recid (yParity) for typed transactions, and v =
+/// recid + 27 for typed data and personal messages (the `eth_signTypedData_v4`
+/// and `personal_sign` convention, which MetaMask returns to the dapp as is;
+/// Keystone firmware uses the same, see NOTICE).
+pub fn sign(c: &Checked) -> Result<[u8; 65]> {
+    let (sig, recid) = c.key.sign_prehash_recoverable(&c.payload.signing_hash());
     // k256 already normalises to low-s and adjusts the recovery id.
     if sig.normalize_s() != sig {
         return Err(BunkerError::internal("Signing produced a high-s signature."));
     }
     let rec = recid.is_y_odd() as u64;
-    let v = match c.tx.kind {
-        TxKind::Legacy => rec + 35 + 2 * c.tx.chain_id,
-        TxKind::Eip1559 => rec,
+    let v = match &c.payload {
+        Payload::Tx(tx) => match tx.kind {
+            TxKind::Legacy => rec + 35 + 2 * tx.chain_id,
+            TxKind::Eip1559 => rec,
+        },
+        Payload::Typed { .. } | Payload::Message { .. } => rec + 27,
     };
     let v = u8::try_from(v).map_err(|_| BunkerError::internal("Signature v does not fit a byte."))?;
     let mut out = [0u8; 65];
     out[..64].copy_from_slice(&sig.to_bytes());
     out[64] = v;
     Ok(out)
+}
+
+/// [`sign`] for a transaction only; refuses typed data and messages.
+pub fn sign_tx(c: &Checked) -> Result<[u8; 65]> {
+    if c.payload.tx().is_none() {
+        return Err(BunkerError::internal("Not a transaction."));
+    }
+    sign(c)
 }
 
 /// CBOR body of `ur:eth-signature`.

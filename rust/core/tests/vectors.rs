@@ -427,14 +427,18 @@ fn refuses_trailing_bytes() {
     assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
 }
 
+/// Typed data and messages are no longer "not supported": malformed typed
+/// data is malformed, and a request chain id, when given, must still match.
+/// The full typed-data and message coverage is in tests/typed_data.rs.
 #[test]
-fn refuses_typed_data_and_messages() {
+fn typed_data_and_messages_are_checked() {
     let req = build_request(b"{\"types\":{}}", 2, 56, STD_PATH, None, None);
-    let e = err_of(&req, false);
-    assert!(matches!(e, BunkerError::NotSupported { .. }));
-    assert!(e.message().contains("not supported yet"));
+    assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
     let req = build_request(b"hello", 3, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BunkerError::NotSupported { .. }));
+    let r = review_both(&req, false).unwrap();
+    assert_eq!(r.kind, bunker_core::ReviewKind::Message);
+    let req = build_request(b"hello", 3, 1, STD_PATH, None, None);
+    assert!(matches!(err_of(&req, false), BunkerError::WrongChain { .. }));
 }
 
 #[test]
@@ -547,16 +551,21 @@ fn no_panics_on_mutated_requests() {
 }
 
 /// r || s || v must recover to the signing account: checks low-s and that
-/// `v` carries the right recovery id (35 + 2 * chainId offset for legacy).
+/// `v` carries the right recovery id (35 + 2 * chainId offset for legacy, 27
+/// for typed data and messages).
 fn assert_recovers_to(c: &request::Checked, sig: &[u8; 65]) {
     use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
     let s = Signature::from_slice(&sig[..64]).unwrap();
     assert_eq!(s.normalize_s(), s, "high s");
-    let recid = match c.tx.kind {
-        bunker_core::tx::TxKind::Legacy => sig[64] as u64 - 35 - 2 * c.tx.chain_id,
-        bunker_core::tx::TxKind::Eip1559 => sig[64] as u64,
+    let recid = match c.payload.tx() {
+        Some(tx) => match tx.kind {
+            bunker_core::tx::TxKind::Legacy => sig[64] as u64 - 35 - 2 * tx.chain_id,
+            bunker_core::tx::TxKind::Eip1559 => sig[64] as u64,
+        },
+        None => sig[64] as u64 - 27,
     };
-    let key = VerifyingKey::recover_from_prehash(&c.tx.signing_hash, &s, RecoveryId::from_byte(recid as u8).unwrap()).unwrap();
+    let key =
+        VerifyingKey::recover_from_prehash(&c.payload.signing_hash(), &s, RecoveryId::from_byte(recid as u8).unwrap()).unwrap();
     assert_eq!(keys::address_of(&key), c.from);
 }
 

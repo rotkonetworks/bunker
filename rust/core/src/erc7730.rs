@@ -248,7 +248,7 @@ fn load_registry() -> std::result::Result<Registry, String> {
     Ok(Registry { descriptors })
 }
 
-fn resolve_includes(name: &str, v: &Value, all: &[(&str, Value)], depth: usize) -> std::result::Result<Value, String> {
+pub(crate) fn resolve_includes(name: &str, v: &Value, all: &[(&str, Value)], depth: usize) -> std::result::Result<Value, String> {
     let Some(inc) = v.get("includes") else {
         return Ok(v.clone());
     };
@@ -1172,7 +1172,7 @@ fn ge(a: &U256, b: &U256) -> bool {
     a.to_be_bytes() >= b.to_be_bytes()
 }
 
-fn threshold_warning(label: &str, message: &str) -> String {
+pub(crate) fn threshold_warning(label: &str, message: &str) -> String {
     format!("{label} is shown as \"{message}\": the amount is at or above the descriptor's threshold for an unlimited amount.")
 }
 
@@ -1619,7 +1619,7 @@ fn render_covered(d: &Descriptor, f: &Function, call: &Call) -> Result<Rendered>
 
 // ---- small parsers --------------------------------------------------------------
 
-fn parse_address(s: &str) -> Option<[u8; 20]> {
+pub(crate) fn parse_address(s: &str) -> Option<[u8; 20]> {
     let h = s.strip_prefix("0x")?;
     if h.len() != 40 {
         return None;
@@ -1632,7 +1632,7 @@ fn parse_address(s: &str) -> Option<[u8; 20]> {
 }
 
 /// "0x..." hex (up to 64 digits) or a plain decimal.
-fn parse_u256(s: &str) -> Option<U256> {
+pub(crate) fn parse_u256(s: &str) -> Option<U256> {
     if let Some(h) = s.strip_prefix("0x") {
         if h.is_empty() || h.len() > 64 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
@@ -1719,6 +1719,7 @@ mod tests {
         let mut on_disk: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| !n.contains("eip712")) // typed_review::EIP712_FILES
             .collect();
         on_disk.sort();
         let mut listed: Vec<String> =
@@ -1731,7 +1732,7 @@ mod tests {
         let mut on_disk: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|n| n != "LICENSE")
+            .filter(|n| n != "LICENSE" && !n.contains("eip712"))
             .collect();
         on_disk.sort();
         let mut local: Vec<String> = LOCAL_FILES.iter().map(|n| n.to_string()).collect();

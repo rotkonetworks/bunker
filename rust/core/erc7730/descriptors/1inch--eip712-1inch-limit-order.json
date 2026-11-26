@@ -1,0 +1,133 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "eip712": {
+      "deployments": [
+        {
+          "chainId": 56,
+          "address": "0x1e38eff998df9d3669e32f4ff400031385bf6362"
+        }
+      ],
+      "domain": {
+        "name": "1inch Limit Order Protocol",
+        "version": "2"
+      }
+    }
+  },
+  "metadata": {
+    "owner": "1inch Limit Order Protocol"
+  },
+  "display": {
+    "formats": {
+      "Order(uint256 salt,address makerAsset,address takerAsset,address maker,address receiver,address allowedSender,uint256 makingAmount,uint256 takingAmount,bytes makerAssetData,bytes takerAssetData,bytes getMakerAmount,bytes getTakerAmount,bytes predicate,bytes permit,bytes interaction)": {
+        "intent": "1inch Order",
+        "fields": [
+          {
+            "path": "maker",
+            "label": "From",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ]
+            },
+            "visible": "always"
+          },
+          {
+            "path": "makingAmount",
+            "label": "Send",
+            "format": "tokenAmount",
+            "params": {
+              "tokenPath": "makerAsset"
+            },
+            "visible": "always"
+          },
+          {
+            "path": "takingAmount",
+            "label": "Receive minimum",
+            "format": "tokenAmount",
+            "params": {
+              "tokenPath": "takerAsset"
+            },
+            "visible": "always"
+          },
+          {
+            "path": "receiver",
+            "label": "To",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "senderAddress": [
+                "0x0000000000000000000000000000000000000000"
+              ]
+            },
+            "visible": "always"
+          },
+          {
+            "path": "allowedSender",
+            "label": "Allowed sender",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ]
+            },
+            "visible": "always"
+          },
+          {
+            "path": "makerAssetData",
+            "label": "Maker asset data",
+            "format": "raw",
+            "visible": "always"
+          },
+          {
+            "path": "takerAssetData",
+            "label": "Taker asset data",
+            "format": "raw",
+            "visible": "always"
+          },
+          {
+            "path": "getMakerAmount",
+            "label": "Maker amount getter",
+            "format": "raw",
+            "visible": "always"
+          },
+          {
+            "path": "getTakerAmount",
+            "label": "Taker amount getter",
+            "format": "raw",
+            "visible": "always"
+          },
+          {
+            "path": "predicate",
+            "label": "Predicate",
+            "format": "raw",
+            "visible": "always"
+          },
+          {
+            "path": "permit",
+            "label": "Permit",
+            "format": "raw",
+            "visible": "always"
+          },
+          {
+            "path": "interaction",
+            "label": "Interaction",
+            "format": "raw",
+            "visible": "always"
+          },
+          {
+            "label": "Salt",
+            "path": "salt",
+            "visible": "never"
+          }
+        ]
+      }
+    }
+  }
+}

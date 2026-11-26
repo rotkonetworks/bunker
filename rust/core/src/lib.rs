@@ -19,10 +19,12 @@ pub mod universal_router;
 pub mod error;
 pub mod json;
 pub mod keys;
+pub mod message;
 pub mod request;
 pub mod rlp;
 pub mod tokenlist;
 pub mod tx;
+pub mod typed_review;
 pub mod text;
 pub mod uint;
 pub mod ur_io;
@@ -31,7 +33,7 @@ pub mod wallet;
 
 pub use display::{FieldKind, ReviewField};
 pub use error::BunkerError;
-pub use request::TxReview;
+pub use request::{ReviewKind, TxReview};
 pub use tokenlist::TokenListInfo;
 pub use ur_io::{DecodeProgress, ScannedUr, UrDecoder, UrEncoder};
 
@@ -265,7 +267,7 @@ pub(crate) fn sign_with_seed(
     let tokens = display::Tokens::with_list(list.as_ref(), request::expected_chain(testnet));
     let checked = request::check(request_cbor, seed, testnet)?;
     let review = request::build_review_with(&checked, &tokens)?;
-    let sig = request::sign_tx(&checked)?;
+    let sig = request::sign(&checked)?;
     Ok((review, request::signature_cbor(checked.request.request_id.as_ref(), &sig)))
 }
 
