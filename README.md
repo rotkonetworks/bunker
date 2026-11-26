@@ -1,5 +1,7 @@
 # Bunker
 
+Made by Rotko Networks (https://rotko.net)
+
 Cold signer for BNB Smart Chain.
 
 Bunker is an air-gapped cold signer for BNB Smart Chain. It runs on an
@@ -12,10 +14,11 @@ Bunker is an independent project. It is not affiliated with BNB Chain.
 
 ## Status
 
-Early, untested on devices. The app creates or imports one wallet (a
-24-word recovery phrase, or SLIP-39 shares; it also restores from SLIP-39
-shares and Banana Split QR backups), stores it encrypted under an Android
-Keystore key, pairs with MetaMask and
+Early, untested on devices. The app holds one or more named wallets ("key
+sets"), each created or imported (a 24-word recovery phrase, or SLIP-39
+shares; it also restores from SLIP-39 shares and Banana Split QR backups)
+and stored encrypted under its own Android Keystore key. It pairs with
+MetaMask and
 Rabby, and scans, reviews and signs BNB transfers, ERC-20 transfers,
 approvals and allowance changes, WBNB wrapping, PancakeSwap swaps and
 liquidity (v2 Router, v3 SwapRouter, Smart Router, Universal Router) and the
@@ -34,11 +37,38 @@ It also signs two kinds of off-chain request, shown in full or refused:
 
 ## Pairing with MetaMask and Rabby
 
-Bunker pairs over QR codes using the ERC-4527 QR-hardware-wallet flow. On the
-home screen choose "Connect to MetaMask / Rabby" and scan the code from the
-hot wallet (MetaMask: Add hardware wallet, then QR-based; Rabby works the same
+Bunker pairs over QR codes using the ERC-4527 QR-hardware-wallet flow. Open a
+key set under Key sets, choose "Connect to MetaMask / Rabby" and scan the
+code from the hot wallet (MetaMask: Add hardware wallet, then QR-based; Rabby works the same
 way). Then, for each transaction, scan the hot wallet's QR code with Bunker,
 check the review screen, approve, and scan the signature back.
+
+## Key sets
+
+The home screen lists every key set: its name, wallet kind (24 words,
+SLIP-39 2-of-3, ...), master fingerprint and first address. "+" adds one
+(name it, then create or import). Opening one shows addresses 0 to 4 (tap
+for a QR), the pairing code, the backup type with "Show recovery phrase" and
+"Check my backup", Rename, and Delete key set (type DELETE, then unlock with
+that key set's own key; a key set whose key was invalidated is deleted on the
+typed confirmation alone). Deleting removes that key set's files and
+Keystore keys only. Settings -> Wipe everything removes all of them.
+
+Each request names the master fingerprint of the wallet it is for (the
+ERC-4527 key path's source fingerprint). Bunker picks the key set with that
+fingerprint and the review says "Signing with: <name> (<fingerprint>),
+account #i"; the same key set then signs. No match: "No key set on this
+phone matches this request (fingerprint ...)". A request that names no
+fingerprint is signed only when the phone has exactly one key set. The same
+seed cannot be stored twice: an import whose fingerprint an existing key set
+has is refused, so a fingerprint always names one key set. A key set whose
+public cache is not loaded has no known fingerprint, so imports and requests
+ask for it to be unlocked first.
+
+Upgrading from 0.1 moves the one stored wallet into key set 1, named "Main":
+the encrypted file and the cache are renamed into `keysets/1/`, and key set 1
+keeps 0.1's Keystore keys, so nothing is re-encrypted and no unlock is
+needed.
 
 ## BNB Smart Chain Testnet
 
@@ -92,12 +122,12 @@ built into the app before importing anything.
 
 ## Backups: recovery phrase, SLIP-39 shares, Banana Split
 
-Bunker holds one wallet of one of two kinds:
+Each key set is one wallet of one of two kinds:
 
-- **BIP39 recovery phrase** (12 to 24 words). "Create account" makes 24
-  words; "Import account" takes a phrase, or recovers one from a Banana
+- **BIP39 recovery phrase** (12 to 24 words). "Add key set" -> "Create"
+  makes 24 words; "Import" takes a phrase, or recovers one from a Banana
   Split backup.
-- **SLIP-39 shares** ("Create account" -> "Split into shares"). The wallet's
+- **SLIP-39 shares** ("Create" -> "Split into shares"). The wallet's
   256-bit secret is split into N shares of 33 words, any M of which restore
   it (one group, 2 <= M <= N <= 16; presets 2 of 3 and 3 of 5). Fewer than M
   shares reveal nothing. An optional passphrase (typed twice) encrypts the
@@ -118,7 +148,7 @@ SLIP-39 trade-offs, also shown before creation:
 
 Restoring:
 
-- **SLIP-39** ("Import account" -> "SLIP-39 shares"): type each share with
+- **SLIP-39** ("Import" -> "SLIP-39 shares"): type each share with
   Bunker's keyboard (the 1024-word SLIP-39 list). Each share's checksum and
   its fit with the shares already entered are checked as it is added;
   progress is shown per backup ("1 of 2 shares entered", or groups for
@@ -126,7 +156,7 @@ Restoring:
   allowed), and Bunker shows the first address so you can confirm it is the
   wallet you expect before storing it. 128-, 256- and 512-bit backups are
   accepted (20, 33 or 59 words).
-- **Banana Split** ("Import account" -> "Restore from Banana Split"): scan
+- **Banana Split** ("Import" -> "Restore from Banana Split"): scan
   the printed QR codes (plain JSON, not UR). That screen accepts nothing
   but Banana Split shares, each at most 2048 characters. Once enough are
   scanned, type the passphrase printed with them; the recovered text must be
@@ -135,7 +165,7 @@ Restoring:
   [bs.parity.io](https://bs.parity.io), ideally on a computer that is
   offline while you use it, since the phrase is typed into that page.
 
-Settings -> Wallet backup shows the kind and backup method ("24-word
+A key set's Backup section shows the kind and backup method ("24-word
 recovery phrase", "SLIP-39 shares: any 2 of 3", "12-word recovery phrase,
 restored from Banana Split"). "Check my backup" asks for four random words
 of the phrase, or for enough shares and the passphrase, and compares them
@@ -146,6 +176,12 @@ system keyboard never sees them.
 
 ## How the wallet is stored
 
+Every key set is stored the same way, separately: its own files under
+`keysets/<id>/` and its own two Keystore keys (`bunker.seed.v1.ks<id>` and
+`bunker.cache-mac.v1.ks<id>`; key set 1 keeps 0.1's `bunker.seed.v1` and
+`bunker.cache-mac.v1`). Ids are never reused. The name is sealed with the
+key set's cache key and bound to its id.
+
 - AES-256-GCM, with a key generated inside the Android Keystore (StrongBox
   when available, otherwise the TEE). The key never leaves secure hardware.
 - Every use needs a fresh authentication (timeout 0). On Android 11+ that is
@@ -155,7 +191,7 @@ system keyboard never sees them.
   the screen lock is removed. It is created with "invalidated by biometric
   enrollment" set; on Android 11+, where the screen lock can also unlock it,
   Android may not apply that flag (not yet verified on devices). If the key
-  is invalidated, wipe Bunker and import the phrase again.
+  is invalidated, delete that key set and import it again.
 - The ciphertext is in the app's no-backup directory, and backup is off.
 - What is encrypted is the core's wallet secret: a format byte, the kind,
   and either the normalised phrase (plus whether it came from Banana

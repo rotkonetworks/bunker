@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +48,7 @@ fun PassphraseKeyboard(value: String, enabled: Boolean, onChange: (String) -> Un
         Row(
             Modifier
                 .fillMaxWidth()
-                .border(1.dp, Tokens.Outline, RoundedCornerShape(6.dp))
+                .border(1.dp, Tokens.Outline, BunkerShapes.Small)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -102,7 +100,7 @@ private fun TextKey(label: String, enabled: Boolean, modifier: Modifier, highlig
     Box(
         modifier
             .height(42.dp)
-            .border(1.dp, if (highlight) Tokens.Yellow else Tokens.Outline, RoundedCornerShape(6.dp))
+            .border(1.dp, if (highlight) Tokens.Yellow else Tokens.Outline, BunkerShapes.Small)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -1,6 +1,5 @@
 package net.rotko.bunker
 
-import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
@@ -28,16 +27,16 @@ sealed class VaultException(message: String, cause: Throwable? = null) : Excepti
     )
 
     class KeyInvalidated(cause: Throwable?) : VaultException(
-        "The key protecting your recovery phrase is no longer usable (for example the screen lock " +
-            "was removed or the biometrics changed). Wipe Bunker and import your recovery phrase again.",
+        "The key protecting this key set is no longer usable (for example the screen lock " +
+            "was removed or the biometrics changed). Delete the key set and import it again from your backup.",
         cause,
     )
 
-    class Corrupt : VaultException("The stored recovery phrase is unreadable. Wipe Bunker and import it again.")
+    class Corrupt : VaultException("This key set's stored wallet is unreadable. Delete the key set and import it again.")
 }
 
 /**
- * The one seed of this install, encrypted with AES-256-GCM under a key that
+ * The seed of one key set, encrypted with AES-256-GCM under a key that
  * never leaves the Android Keystore (StrongBox when the device has it,
  * otherwise the TEE).
  *
@@ -46,10 +45,12 @@ sealed class VaultException(message: String, cause: Throwable? = null) : Excepti
  * [Cipher]: [encryptCipher] / [openForDecrypt] return an initialised cipher
  * that only works after the prompt succeeds.
  *
- * The ciphertext lives in noBackupFilesDir; the app also disables backup.
+ * The ciphertext lives in noBackupFilesDir ([KeySetFiles.seedFile]); the
+ * app also disables backup. Each key set has its own [keyAlias]
+ * ([KeySetFiles.aliases]); the format and key parameters are the same for all.
  */
-class SeedVault(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, SEED_FILE))
+class SeedVault(seedFile: File, private val keyAlias: String) {
+    private val file = AtomicFile(seedFile)
 
     fun hasSeed(): Boolean = file.baseFile.exists()
 
@@ -110,6 +111,9 @@ class SeedVault(context: Context) {
         deleteKey()
     }
 
+    /** Whether a Keystore key exists under this vault's alias. */
+    fun hasKey(): Boolean = runCatching { loadKey() != null }.getOrDefault(false)
+
     /** "StrongBox", "TEE", "software" or null when there is no key. For Settings only. */
     fun keyStorage(): String? {
         val key = loadKey() ?: return null
@@ -131,10 +135,11 @@ class SeedVault(context: Context) {
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
-    private fun loadKey(): SecretKey? = keyStore().getKey(KEY_ALIAS, null) as? SecretKey
+    private fun loadKey(): SecretKey? = keyStore().getKey(keyAlias, null) as? SecretKey
 
-    private fun deleteKey() {
-        runCatching { keyStore().deleteEntry(KEY_ALIAS) }
+    /** Deletes the Keystore key only (a store that never finished). */
+    fun deleteKey() {
+        runCatching { keyStore().deleteEntry(keyAlias) }
     }
 
     private fun generateKey(): SecretKey {
@@ -152,7 +157,7 @@ class SeedVault(context: Context) {
     }
 
     private fun generateKey(strongBox: Boolean): SecretKey {
-        val builder = KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        val builder = KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setKeySize(256)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -192,10 +197,13 @@ class SeedVault(context: Context) {
         }
     }
 
-    private companion object {
-        const val KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "bunker.seed.v1"
-        const val SEED_FILE = "seed.v1.bin"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
+    companion object {
+        /** Deletes any Android Keystore entry by alias; for [KeySetFiles]. */
+        fun deleteKeystoreAlias(alias: String) {
+            runCatching { KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(alias) }
+        }
+
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

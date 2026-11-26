@@ -16,11 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,32 +49,205 @@ import kotlinx.coroutines.delay
 import net.rotko.bunker.AirGapStatus
 import net.rotko.bunker.R
 
-/** Scrolling page with an optional Back button and a title. */
+/**
+ * A screen: the top bar (when there is a [title] or [onBack]) over a
+ * scrolling column with the side gutter.
+ */
 @Composable
-fun Page(title: String?, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        if (onBack != null) {
-            TextButton(onClick = onBack) { Text("Back") }
-            Spacer(Modifier.height(8.dp))
+fun Page(
+    title: String?,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        if (title != null || onBack != null) TopBar(title ?: "", onBack, actions)
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Dimens.Gutter, vertical = Dimens.Gutter),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Title bar: Back (when [onBack]), the title, [actions] and the air-gap
+ * status on the right, a hairline below.
+ */
+@Composable
+fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().height(Dimens.TopBar).padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                IconButton(BunkerIcons.Back, "Back", onBack)
+            } else {
+                Spacer(Modifier.width(Dimens.Gutter))
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            actions()
+            Spacer(Modifier.width(4.dp))
+            AirGapChip(rememberAirGapStatus())
         }
-        if (title != null) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(16.dp))
+        Hairline()
+    }
+}
+
+/** A 48 dp square touch target around a 24 dp line icon. */
+@Composable
+fun IconButton(icon: ImageVector, description: String, onClick: () -> Unit, tint: Color = Tokens.Text) {
+    Box(
+        Modifier.size(48.dp).clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** The air-gap state in a few characters, for the top bar. Exactly what [AirGapStatus] reads. */
+@Composable
+fun AirGapChip(status: AirGapStatus) {
+    val ok = status.isAirGapped
+    Row(
+        Modifier
+            .border(Dimens.Hairline, if (ok) Tokens.Ok else Tokens.Error, BunkerShapes.Small)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painterResource(if (ok) R.drawable.bunker_ic_sealed else R.drawable.bunker_ic_exposed),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (ok) "Sealed" else "Exposed",
+            color = if (ok) Tokens.Ok else Tokens.Error,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+/** The bottom navigation's three tabs. */
+enum class Tab(val label: String) { KeySets("Key sets"), Scan("Scan"), Settings("Settings") }
+
+/** Bottom navigation: Key sets, Scan, Settings. [selected] null when no tab is current. */
+@Composable
+fun BottomBar(selected: Tab?, onSelect: (Tab) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Tokens.Background)) {
+        Hairline()
+        Row(Modifier.fillMaxWidth().height(Dimens.BottomBar).selectableGroup()) {
+            Tab.entries.forEach { tab ->
+                val on = tab == selected
+                val color = if (on) Tokens.Yellow else Tokens.TextMuted
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .selectable(selected = on, role = Role.Tab, onClick = { onSelect(tab) }),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Selected: a square bar along the top edge, no pill.
+                    Box(Modifier.fillMaxWidth(0.5f).height(2.dp).background(if (on) Tokens.Yellow else Color.Transparent))
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        when (tab) {
+                            Tab.KeySets -> BunkerIcons.Keys
+                            Tab.Scan -> BunkerIcons.Scan
+                            Tab.Settings -> BunkerIcons.Settings
+                        },
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(tab.label, color = color, style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
-        content()
     }
 }
 
 @Composable
-fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(Tokens.Surface, RoundedCornerShape(12.dp))
-            .border(1.dp, Tokens.Outline, RoundedCornerShape(12.dp))
-            .padding(16.dp),
-        content = content,
+fun Hairline(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(Dimens.Hairline).background(Tokens.Divider))
+}
+
+/** Section title above a group of rows: small, muted, capitals. */
+@Composable
+fun SectionHeader(text: String) {
+    Spacer(Modifier.height(20.dp))
+    Text(
+        text.uppercase(),
+        color = Tokens.TextMuted,
+        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
     )
+    Hairline()
+}
+
+/**
+ * A flat list row: content, an optional chevron when it opens something, a
+ * hairline below. Rows sit on the page gutter; nothing is boxed.
+ */
+@Composable
+fun ListRow(
+    onClick: (() -> Unit)? = null,
+    chevron: Boolean = onClick != null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(vertical = Dimens.RowVertical),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            content()
+            if (chevron) {
+                Spacer(Modifier.width(8.dp))
+                Icon(BunkerIcons.Chevron, contentDescription = null, tint = Tokens.TextMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+        Hairline()
+    }
+}
+
+/** A label with a hairline frame: wallet kind, status. */
+@Composable
+fun Chip(text: String, color: Color = Tokens.TextMuted) {
+    Text(
+        text,
+        color = color,
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+        modifier = Modifier
+            .border(Dimens.Hairline, color, BunkerShapes.Small)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/** A group of content between hairlines; flat, no box. */
+@Composable
+fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        Hairline()
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), content = content)
+        Hairline()
+    }
 }
 
 /** Errors and warnings: the strongest colour the theme has. */
@@ -74,8 +256,8 @@ fun AlertBox(title: String?, lines: List<String>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Tokens.ErrorContainer, RoundedCornerShape(12.dp))
-            .border(1.dp, Tokens.Error, RoundedCornerShape(12.dp))
+            .background(Tokens.ErrorContainer, BunkerShapes.Square)
+            .border(Dimens.Hairline, Tokens.Error, BunkerShapes.Square)
             .padding(14.dp),
     ) {
         if (title != null) Text(title, color = Tokens.Error, fontWeight = FontWeight.SemiBold)
@@ -147,7 +329,7 @@ fun TestnetReviewBanner() {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Tokens.Error, RoundedCornerShape(12.dp))
+            .background(Tokens.Error, BunkerShapes.Square)
             .padding(14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -185,8 +367,8 @@ fun AirGapBanner(status: AirGapStatus, keysStored: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (ok) Tokens.Surface else Tokens.ErrorContainer, RoundedCornerShape(12.dp))
-            .border(1.dp, if (ok) Tokens.Outline else Tokens.Error, RoundedCornerShape(12.dp))
+            .background(if (ok) Tokens.Surface else Tokens.ErrorContainer, BunkerShapes.Square)
+            .border(Dimens.Hairline, if (ok) Tokens.Outline else Tokens.Error, BunkerShapes.Square)
             .padding(14.dp),
     ) {
         Image(

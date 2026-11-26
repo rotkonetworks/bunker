@@ -118,7 +118,26 @@ These are the same values as `ui/Tokens.kt`. The `bunker_*` colour resources in
 | `#2EBD85` | `bunker_ok` | `Tokens.Ok` | Bunkered check |
 
 No new Kotlin tokens were needed: the illustrations are drawables and take
-their colours from the `bunker_*` resources.
+their colours from the `bunker_*` resources. `Tokens.Divider` (the hairline
+between rows) is `Tokens.Outline`.
+
+## Shape, type and density
+
+Also in `ui/Tokens.kt`. The layout follows a dense list style: a top bar, flat
+rows separated by hairlines, a bottom bar with three tabs (Key sets, Scan,
+Settings). Nothing is boxed in rounded cards.
+
+- Corners: square. `BunkerShapes.Square` (0 dp) for rows, sections,
+  banners, buttons, text fields, dialogs and the camera frame;
+  `BunkerShapes.Small` (2 dp) only for keyboard keys and chips. Material's
+  own shape slots are all square, and `ui/Controls.kt` wraps Button,
+  OutlinedButton and TextButton, whose pill shape does not come from the
+  theme. No other file makes a corner shape. The launcher icon and the
+  illustrations keep their own geometry.
+- Type (system font stack, no bundled fonts): titles 30 / 24 / 21 / 17 sp,
+  labels 16 / 14 / 12, body 16 / 14 / 12.
+- Spacing: 16 dp side gutter, 14 dp row padding, 56 dp top bar, 64 dp bottom
+  bar, 48 dp buttons and touch targets, 1 dp hairlines.
 
 ## Voice and tone
 
@@ -129,8 +148,8 @@ exclamation marks, no "military-grade", no "unhackable".
 
 | Screen | Line |
 |---|---|
-| Home, air-gap OK | **Keys bunkered.** Bunker sealed — airplane mode on; Wi-Fi, Bluetooth and NFC off. ("Keys bunkered" only when a phrase is stored.) |
-| Home, air-gap warning | **Exposed: Wi-Fi is on.** Turn on airplane mode and switch off every radio before using a seed. (Name each radio the check found.) |
+| Top bar, air-gap OK | **Sealed** (green chip): airplane mode on; Wi-Fi, Bluetooth and NFC off. |
+| Top bar, air-gap warning | **Exposed** (red chip), and on Key sets the banner: **Exposed: Wi-Fi is on.** Turn on airplane mode and switch off every radio before using a seed. (Name each radio the check found.) |
 | Onboarding / empty | Your keys stay bunkered. The recovery phrase never leaves this phone. |
 | Scan | Pass the transaction through the slot. |
 | Review | Check what goes out. Nothing here comes from the hot wallet's description. |
@@ -148,16 +167,16 @@ Drawables are in `android/src/main/res/drawable/` and are generated from
 | `ic_launcher_foreground` / `_background` / `_monochrome` | 108 | Adaptive launcher icon (`mipmap-anydpi-v26/ic_launcher.xml`), including the Android 13 themed icon |
 | `bunker_mark` | 48 × 52 | Settings, About (40 dp tall) |
 | `bunker_wordmark` | 204 × 40 | Not used yet (white; tint for other colours) |
-| `bunker_lockup` | 268 × 52 | Home app bar, 28 dp tall (also the setup welcome, which is the empty Home) |
+| `bunker_lockup` | 268 × 52 | Key set ready screen, 24 dp tall |
 | `bunker_splash_icon` | 240 | `windowSplashScreenAnimatedIcon` in `values-v31/themes.xml`, on `bunker_background` |
-| `bunker_ic_sealed` | 24 | `AirGapBanner` icon, OK state |
-| `bunker_ic_exposed` | 24 | `AirGapBanner` icon, warning state |
-| `bunker_header_sealed` | 240 × 140 | Home header (80 dp) when air-gapped and a phrase is stored |
-| `bunker_header_exposed` | 240 × 140 | Home header (80 dp) when not air-gapped and a phrase is stored |
-| `bunker_keys_bunkered` | 240 × 160 | Empty Home / setup welcome (96 dp), SetupDone (96 × 64 beside the text) |
+| `bunker_ic_sealed` | 24 | Top bar air-gap chip (16 dp) and `AirGapBanner` icon, OK state |
+| `bunker_ic_exposed` | 24 | Top bar air-gap chip (16 dp) and `AirGapBanner` icon, warning state |
+| `bunker_header_sealed` | 240 × 140 | Not used since the key-set list replaced the single-wallet home |
+| `bunker_header_exposed` | 240 × 140 | Not used since the key-set list replaced the single-wallet home |
+| `bunker_keys_bunkered` | 240 × 160 | Empty Key sets list (96 dp), SetupDone (96 × 64 beside the text) |
 | `bunker_scan` | 240 × 160 | Scan screen, 96 × 64 beside the text above the camera |
 | `bunker_signed` | 240 × 160 | Signed screen, 96 × 64 beside the text above the signature QR |
-| `bunker_wipe` | 240 × 160 | Wipe confirmation screen (96 dp) |
+| `bunker_wipe` | 240 × 160 | Wipe and Delete key set confirmation screens (96 dp) |
 
 Illustrations are drawn with `Image(painterResource(...))` at a fixed height,
 never as a tinted `Icon`, and stay small so the review screen and the QR

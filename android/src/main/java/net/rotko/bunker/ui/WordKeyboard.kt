@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,7 +101,7 @@ private fun Key(
     Box(
         modifier
             .height(44.dp)
-            .border(1.dp, if (enabled && highlight) Tokens.Yellow else Tokens.Outline, RoundedCornerShape(6.dp))
+            .border(1.dp, if (enabled && highlight) Tokens.Yellow else Tokens.Outline, BunkerShapes.Small)
             .clickable(enabled = a11yEnabled) { if (enabled) onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -132,7 +131,7 @@ fun WordSlots(labels: List<String>, words: List<String>, selected: Int, onSelect
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .border(1.dp, if (i == selected) Tokens.Yellow else Tokens.Outline, RoundedCornerShape(6.dp))
+                            .border(1.dp, if (i == selected) Tokens.Yellow else Tokens.Outline, BunkerShapes.Small)
                             .clickable { onSelect(i) }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                     ) {

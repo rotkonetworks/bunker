@@ -24,7 +24,7 @@ import uniffi.bunker_core.WalletKind
 import java.io.File
 
 enum class Screen {
-    Home, CreateChoice, CreateWords, CreateConfirm, Slip39Setup, Slip39Shares, Slip39Confirm,
+    KeySets, KeySetDetail, AddKeySet, DeleteKeySet, CreateChoice, CreateWords, CreateConfirm, Slip39Setup, Slip39Shares, Slip39Confirm,
     ImportChoice, Import, Slip39Restore, BananaRestore, RestoreConfirm, SetupDone,
     Pairing, Scan, Review, Signed, Settings, Reveal, CheckBackup, Wipe, TokenListImport,
 }
@@ -41,8 +41,17 @@ class StoredTokenList(val bytes: ByteArray, val info: TokenListInfo)
 /** A scanned token list on the import screen. */
 class PendingTokenList(val bytes: ByteArray, val info: TokenListInfo, val decision: ImportDecision)
 
-/** Seed state as far as the device can tell without an unlock. */
-enum class SeedState { None, Ready, Invalidated }
+/** A key set's seed state as far as the device can tell without an unlock. */
+enum class SeedState { Ready, Invalidated }
+
+/**
+ * One stored wallet ("key set") as known without an unlock: its name, its
+ * verified public cache (null when missing or failing its MAC: an unlock
+ * rebuilds it) and whether its Keystore key still works.
+ */
+class KeySet(val id: Int, val name: String, val account: PublicAccount?, val state: SeedState) {
+    fun ref() = KeySetRef(id, name, account?.fingerprint)
+}
 
 /**
  * All app state. Secrets (phrase words) live here only while a screen needs
@@ -50,17 +59,35 @@ enum class SeedState { None, Ready, Invalidated }
  * instance state.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val vault = SeedVault(app)
-    private val cacheFile = AtomicFile(File(app.noBackupFilesDir, CACHE_FILE))
-    private val cacheMac = CacheMac()
+    private val files = KeySetFiles(app.noBackupFilesDir, SeedVault::deleteKeystoreAlias)
     private val prefs = app.getSharedPreferences("bunker", Context.MODE_PRIVATE)
     private val tokenListStore = TokenListStore(app.noBackupFilesDir)
 
-    var screen by mutableStateOf(Screen.Home)
+    /**
+     * Set when moving Bunker 0.1's single wallet into key set 1 failed. Runs
+     * before anything below reads the key sets.
+     */
+    val storageProblem: String? = try {
+        files.migrate()
+        null
+    } catch (e: java.io.IOException) {
+        "Bunker could not move the stored wallet into key set 1 (${e.message}). Nothing was deleted; restart the app to retry."
+    }
+
+    var screen by mutableStateOf(Screen.KeySets)
         private set
-    var seedState by mutableStateOf(initialSeedState())
+    /** Every stored key set, by id. */
+    var keySets by mutableStateOf(loadKeySets())
         private set
-    var account by mutableStateOf(loadCache())
+    /** The key set the detail, backup and reveal screens are about. */
+    var selectedId by mutableStateOf<Int?>(null)
+        private set
+    val selected: KeySet? get() = keySets.firstOrNull { it.id == selectedId }
+    /** The selected key set's public data. */
+    val account: PublicAccount? get() = selected?.account
+
+    /** Name for the key set being added; asked on the Add screen. */
+    var pendingName by mutableStateOf("")
         private set
     var testnet by mutableStateOf(prefs.getBoolean(PREF_TESTNET, false))
         private set
@@ -125,6 +152,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Signing flow.
     private var scannedCbor: ByteArray? = null
     private var reviewTestnet = false
+    /** The key set the review was built for; the same one signs. */
+    var reviewKeySet by mutableStateOf<KeySetRef?>(null)
+        private set
     /** The account xpub the review was built from; signing must use the same one. */
     private var reviewXpub: String? = null
     var review by mutableStateOf<TxReview?>(null)
@@ -173,6 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (from == to) return
         when (from) {
             Screen.Reveal -> revealedWords = emptyList()
+            Screen.AddKeySet -> if (to != Screen.CreateChoice && to != Screen.ImportChoice) pendingName = ""
             Screen.CreateWords, Screen.Slip39Shares -> newWordsShown = false
             Screen.RestoreConfirm -> if (to != Screen.SetupDone) dropRecovered()
             Screen.CheckBackup -> clearCheck()
@@ -185,7 +216,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         when (screen) {
-            Screen.Home -> {}
+            Screen.KeySets -> {}
+            Screen.KeySetDetail, Screen.AddKeySet -> navigate(Screen.KeySets)
+            Screen.Pairing, Screen.Reveal, Screen.CheckBackup, Screen.DeleteKeySet ->
+                navigate(if (selected != null) Screen.KeySetDetail else Screen.KeySets)
             Screen.CreateConfirm -> navigate(Screen.CreateWords)
             Screen.CreateWords -> { dropNewPhrase(); navigate(Screen.CreateChoice) }
             Screen.Slip39Setup -> navigate(Screen.CreateChoice)
@@ -193,15 +227,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Slip39Confirm -> { shareIndex = newShares.size - 1; navigate(Screen.Slip39Shares) }
             Screen.Import, Screen.Slip39Restore, Screen.BananaRestore -> { dropRestores(); navigate(Screen.ImportChoice) }
             Screen.RestoreConfirm -> navigate(if (restoreSource == RestoreSource.Banana) Screen.BananaRestore else Screen.Slip39Restore)
-            Screen.Reveal, Screen.Wipe, Screen.TokenListImport, Screen.CheckBackup -> navigate(Screen.Settings)
-            Screen.CreateChoice, Screen.ImportChoice -> { dropNewPhrase(); dropNewSlip39(); dropRestores(); navigate(Screen.Home) }
-            else -> navigate(Screen.Home)
+            Screen.Wipe, Screen.TokenListImport -> navigate(Screen.Settings)
+            Screen.CreateChoice, Screen.ImportChoice -> { dropNewPhrase(); dropNewSlip39(); dropRestores(); navigate(Screen.AddKeySet) }
+            else -> navigate(Screen.KeySets)
         }
     }
 
     /** App left the foreground: hide the phrase if it is showing. */
     fun onBackground() {
-        if (screen == Screen.Reveal) navigate(Screen.Settings)
+        if (screen == Screen.Reveal) navigate(Screen.KeySetDetail)
         // A recovered wallet waits for confirmation in memory only; drop it.
         if (screen == Screen.RestoreConfirm) back()
         // The new phrase is not stored yet, so keep it, but covered.
@@ -219,6 +253,77 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeTestnet(on: Boolean) {
         testnet = on
         prefs.edit().putBoolean(PREF_TESTNET, on).apply()
+    }
+
+    // ---- key sets ----
+
+    fun openKeySet(id: Int) {
+        if (keySets.none { it.id == id }) return
+        selectedId = id
+        navigate(Screen.KeySetDetail)
+    }
+
+    /** "+": the name screen, then create or import. */
+    fun startAddKeySet() {
+        pendingName = KeySetFiles.defaultName(files.lastId() + 1)
+        navigate(Screen.AddKeySet)
+    }
+
+    /** Name chosen on the Add screen; returns false (with [error]) when it is not usable. */
+    fun chooseName(name: String, create: Boolean): Boolean {
+        val clean = KeySetName.clean(name)
+        if (clean == null) {
+            error = NAME_RULE
+            return false
+        }
+        pendingName = clean
+        navigate(if (create) Screen.CreateChoice else Screen.ImportChoice)
+        return true
+    }
+
+    /** Renames key set [id]; returns false (with [error]) when the name is not usable. */
+    fun renameKeySet(id: Int, name: String): Boolean {
+        error = null
+        val clean = KeySetName.clean(name)
+        if (clean == null) {
+            error = NAME_RULE
+            return false
+        }
+        return try {
+            saveName(id, clean)
+            keySets = loadKeySets()
+            true
+        } catch (e: Exception) {
+            error = "Could not rename: ${e.javaClass.simpleName}"
+            false
+        }
+    }
+
+    /**
+     * Deletes key set [id] after the typed confirmation: its encrypted
+     * wallet, cache, name and both Keystore keys. Asks for authentication
+     * with that key set's own key first; a key set whose key no longer works
+     * (invalidated, or the file is unreadable) cannot ask, and is deleted on
+     * the typed confirmation alone.
+     */
+    fun deleteKeySet(id: Int, auth: Authenticator) = runBusy {
+        val set = keySets.firstOrNull { it.id == id } ?: return@runBusy
+        val sealed = try {
+            vault(id).openForDecrypt()
+        } catch (_: VaultException) {
+            null
+        }
+        if (sealed != null) {
+            val authed = auth.authenticate(sealed.cipher, "Delete key set", "Confirm deleting \"${set.name}\" from this phone")
+            // The prompt is what authorises; the plaintext is wiped at once.
+            runCatching { sealed.decrypt(authed).fill(0) }
+        }
+        if (screen != Screen.DeleteKeySet || selectedId != id) return@runBusy
+        if (reviewKeySet?.id == id) clearSigning()
+        withContext(Dispatchers.IO) { files.delete(id) }
+        keySets = loadKeySets()
+        selectedId = null
+        navigate(Screen.KeySets)
     }
 
     // ---- create / import ----
@@ -422,29 +527,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * copy is wiped afterwards.
      */
     private fun storeSecret(auth: Authenticator, secretOf: () -> ByteArray) = runBusy {
-        // One seed per install; replacing it means Wipe first.
-        if (vault.hasSeed()) {
-            error = "A wallet is already stored. Wipe it first."
-            return@runBusy
-        }
+        val name = KeySetName.clean(pendingName) ?: KeySetFiles.defaultName(files.lastId() + 1)
         val secret = secretOf()
+        var newId: Int? = null
+        var stored = false
         try {
             val from = screen
             val public = withContext(Dispatchers.Default) { derivePublic(secret) }
             if (screen != from) return@runBusy // user left while deriving
+            // The same seed twice would make routing ambiguous: refuse before
+            // any key is made or prompt shown.
+            val dup = KeySetRouting.checkDuplicate(public.fingerprint, keySets.map { it.ref() })
+            if (dup is DuplicateCheck.Refuse) {
+                error = dup.message
+                return@runBusy
+            }
+            val id = files.allocate()
+            newId = id
+            val vault = vault(id)
             val cipher = vault.encryptCipher()
             val authed = auth.authenticate(
                 cipher,
                 "Encrypt wallet",
-                "Unlock to store the wallet in this phone's keystore",
+                "Unlock to store \"$name\" in this phone's keystore",
             )
             vault.store(authed, secret)
-            saveCache(public)
-            account = public
-            seedState = SeedState.Ready
+            stored = true
+            saveCache(id, public)
+            runCatching { saveName(id, name) }
+            keySets = loadKeySets()
+            selectedId = id
         } finally {
             secret.fill(0)
+            // Cancelled or failed before the wallet was written: drop the new
+            // id's directory and key, never another key set's.
+            if (!stored) newId?.let { id -> runCatching { files.delete(id) } }
         }
+        pendingName = ""
         dropNewPhrase()
         dropNewSlip39()
         dropRestores()
@@ -458,8 +577,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * it afterwards. The core reads it as opaque bytes (it copies them and
      * wipes its copy); it is never turned into a String here.
      */
-    private suspend fun <T> withSecret(auth: Authenticator, title: String, subtitle: String, use: suspend (ByteArray) -> T): T {
-        val sealed = vault.openForDecrypt()
+    private suspend fun <T> withSecret(
+        id: Int,
+        auth: Authenticator,
+        title: String,
+        subtitle: String,
+        use: suspend (ByteArray) -> T,
+    ): T {
+        val sealed = vault(id).openForDecrypt()
         val authed = auth.authenticate(sealed.cipher, title, subtitle)
         val bytes = sealed.decrypt(authed)
         try {
@@ -469,21 +594,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Cache missing or unreadable: re-derive the public data once. */
-    fun rebuildAccount(auth: Authenticator) = runBusy {
-        val public = withSecret(auth, "Unlock account", "Derive your addresses and pairing code") { secret ->
+    /** Key set [id]'s cache missing or unreadable: re-derive its public data once. */
+    fun rebuildAccount(id: Int, auth: Authenticator) = runBusy {
+        val name = keySets.firstOrNull { it.id == id }?.name ?: return@runBusy
+        val public = withSecret(id, auth, "Unlock \"$name\"", "Derive its addresses and pairing code") { secret ->
             withContext(Dispatchers.Default) { derivePublic(secret) }
         }
-        saveCache(public)
-        account = public
+        // Another key set already has this fingerprint: storage was tampered
+        // with or copied; do not cache a second one.
+        val clash = keySets.firstOrNull { it.id != id && it.account?.fingerprint == public.fingerprint }
+        if (clash != null) {
+            error = "Key set \"${clash.name}\" already has fingerprint ${public.fingerprint}. Delete one of them."
+            return@runBusy
+        }
+        saveCache(id, public)
+        keySets = loadKeySets()
     }
 
     /** BIP39 wallets only; Settings offers no button for a SLIP-39 wallet (the core refuses it too). */
     fun revealPhrase(auth: Authenticator) = runBusy {
-        val words = withSecret(auth, "Show recovery phrase", "Make sure no one can see your screen") {
+        val id = selectedId ?: return@runBusy
+        val words = withSecret(id, auth, "Show recovery phrase", "Make sure no one can see your screen") {
             uniffi.bunker_core.walletRecoveryPhrase(it)
         }
-        if (screen != Screen.Settings) return@runBusy
+        if (screen != Screen.KeySetDetail || selectedId != id) {
+            // Left while the prompt ran: never show it elsewhere.
+            return@runBusy
+        }
         revealedWords = words
         navigate(Screen.Reveal)
     }
@@ -506,8 +643,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** BIP39: compares the typed words with the stored phrase inside the core. */
     fun checkWords(answers: List<String>, auth: Authenticator) {
         val positions = checkPositions
+        val id = selectedId ?: return
         runBusy {
-            val wrong = withSecret(auth, "Check your backup", "Compare the words with the stored wallet") { secret ->
+            val wrong = withSecret(id, auth, "Check your backup", "Compare the words with the stored wallet") { secret ->
                 withContext(Dispatchers.Default) {
                     uniffi.bunker_core.walletCheckWords(secret, positions.map { it.toUInt() }, answers)
                 }
@@ -524,8 +662,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** SLIP-39: combines the entered shares and compares them with the stored wallet inside the core. */
     fun checkShares(passphrase: String, auth: Authenticator) {
         val r = slip39Restore ?: return
+        val id = selectedId ?: return
         runBusy {
-            val result = withSecret(auth, "Check your backup", "Compare the shares with the stored wallet") { secret ->
+            val result = withSecret(id, auth, "Check your backup", "Compare the shares with the stored wallet") { secret ->
                 withContext(Dispatchers.Default) { r.checkWallet(secret, passphrase) }
             }
             if (screen != Screen.CheckBackup) return@runBusy
@@ -556,26 +695,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Checks and reviews the scanned request from the cached account xpub, no
-     * unlock. Without a valid cached xpub there is no review at all: the
-     * account must be rebuilt through the Unlock on the home screen first.
+     * Picks the key set whose master fingerprint the request names, then
+     * checks and reviews the request from that key set's cached account xpub,
+     * no unlock. A key set without a valid cache has no known fingerprint and
+     * is never picked: it must be unlocked in Key sets first.
      */
     fun loadReview() {
         val cbor = scannedCbor ?: return
-        val xpub = account?.accountXpub
-        if (xpub == null) {
-            reviewRefusal = "Your account is not loaded. Go back, unlock it on the home screen, then scan again."
-            return
-        }
         val net = reviewTestnet
         // The list for the review's chain, held so Approve signs with these bytes.
         val list = tokenLists[chainOf(net)]?.bytes
+        val sets = keySets
         runBusy {
             try {
+                val fingerprint = withContext(Dispatchers.Default) { uniffi.bunker_core.signRequestFingerprint(cbor) }
+                val ref = when (val route = KeySetRouting.route(fingerprint, sets.map { it.ref() })) {
+                    is Route.Refuse -> {
+                        if (stillReviewing(cbor)) reviewRefusal = route.message
+                        return@runBusy
+                    }
+                    is Route.Use -> route.keySet
+                }
+                // A routed key set always has a cache: its fingerprint came from it.
+                val xpub = sets.first { it.id == ref.id }.account?.accountXpub ?: return@runBusy
                 val r = withContext(Dispatchers.Default) {
                     uniffi.bunker_core.reviewSignRequestPublicWithTokens(xpub, cbor, net, list)
                 }
                 if (stillReviewing(cbor)) {
+                    reviewKeySet = ref
                     reviewXpub = xpub
                     reviewTokenList = list
                     review = r
@@ -605,6 +752,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         reviewRefusal = null
         reviewTestnetFix = null
         reviewXpub = null
+        reviewKeySet = null
         reviewTokenList = null
         loadReview()
     }
@@ -615,21 +763,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // The core refuses unless this is the seed's own account key, so a
         // tampered cache cannot show one account and sign with another.
         val xpub = reviewXpub ?: return
+        val id = reviewKeySet?.id ?: return
         val net = reviewTestnet
         val list = reviewTokenList
         runBusy {
             val encoder = try {
-                withSecret(auth, "Approve and sign", "Sign what you just reviewed") { secret ->
+                withSecret(id, auth, "Approve and sign", "Sign what you just reviewed") { secret ->
                     withContext(Dispatchers.Default) {
                         uniffi.bunker_core.walletSignRequestWithTokens(secret, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
                     }
                 }
             } catch (e: BunkerException.WrongAccount) {
-                // Only a cached xpub that is not this phrase's gets here: drop
-                // the cache, so the home screen offers the Unlock that rebuilds it.
-                if (account?.accountXpub == xpub) {
-                    cacheFile.delete()
-                    account = null
+                // Only a cached xpub that is not this key set's gets here: drop
+                // that key set's cache, so Key sets offers the Unlock that rebuilds it.
+                if (keySets.firstOrNull { it.id == id }?.account?.accountXpub == xpub) {
+                    files.cacheFile(id).delete()
+                    keySets = loadKeySets()
                 }
                 throw e
             }
@@ -647,12 +796,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reject() {
         clearSigning()
-        navigate(Screen.Home)
+        navigate(Screen.KeySets)
     }
 
     private fun clearSigning() {
         scannedCbor = null
         reviewXpub = null
+        reviewKeySet = null
         reviewTokenList = null
         review = null
         reviewRefusal = null
@@ -757,37 +907,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- wipe ----
 
+    /** Every key set, every key, every token list. */
     fun wipe() {
-        vault.wipe()
-        cacheFile.delete()
-        cacheMac.delete()
+        files.wipeAll()
         tokenListStore.wipe()
         loadTokenLists()
         clearPendingTokenList()
-        account = null
-        seedState = SeedState.None
+        keySets = loadKeySets()
+        selectedId = null
+        pendingName = ""
         clearSigning()
         revealedWords = emptyList()
         dropNewPhrase()
         dropNewSlip39()
         dropRestores()
         clearCheck()
-        navigate(Screen.Home)
+        navigate(Screen.KeySets)
     }
 
-    fun keyStorage(): String? = vault.keyStorage()
+    fun keyStorage(id: Int): String? = vault(id).keyStorage()
 
     // ---- helpers ----
+
+    private fun vault(id: Int) = SeedVault(files.seedFile(id), KeySetFiles.aliases(id).seed)
+
+    private fun cacheMac(id: Int) = CacheMac(KeySetFiles.aliases(id).cacheMac)
+
+    private fun loadKeySets(): List<KeySet> {
+        // Caches before v3 had no MAC and lived in this file.
+        File(getApplication<Application>().noBackupFilesDir, LEGACY_CACHE_V1_FILE).delete()
+        return files.ids().map { id ->
+            val mac = cacheMac(id).existing()
+            val name = mac?.let { m ->
+                runCatching { AtomicFile(files.nameFile(id)).readFully() }.getOrNull()?.let { KeySetName.open(id, it, m) }
+            } ?: KeySetFiles.defaultName(id)
+            KeySet(id, name, mac?.let { loadCache(id, it) }, seedStateOf(id))
+        }
+    }
 
     /**
      * Initialising a cipher needs no authentication, but fails at once when
      * the key was invalidated (new biometric enrolled, lock screen removed),
-     * so the home screen can say so before the user tries to sign.
+     * so Key sets can say so before the user tries to sign.
      */
-    private fun initialSeedState(): SeedState {
-        if (!vault.hasSeed()) return SeedState.None
+    private fun seedStateOf(id: Int): SeedState {
         return try {
-            vault.openForDecrypt()
+            vault(id).openForDecrypt()
             SeedState.Ready
         } catch (_: VaultException.KeyInvalidated) {
             SeedState.Invalidated
@@ -816,27 +981,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * The cached public data, or null when it is missing, malformed or fails
-     * its MAC (also when the MAC key is gone). Null sends the user through the
-     * Unlock that rebuilds it.
+     * Key set [id]'s cached public data, or null when it is missing, malformed
+     * or fails its MAC (the caller passes null for [mac] when the key is
+     * gone). Null sends the user through the Unlock that rebuilds it.
      */
-    private fun loadCache(): PublicAccount? {
-        // Caches before v3 had no MAC and lived in this file.
-        File(getApplication<Application>().noBackupFilesDir, LEGACY_CACHE_FILE).delete()
-        val mac = cacheMac.existing() ?: return null
-        val bytes = runCatching { cacheFile.readFully() }.getOrNull() ?: return null
+    private fun loadCache(id: Int, mac: (ByteArray) -> ByteArray): PublicAccount? {
+        val bytes = runCatching { AtomicFile(files.cacheFile(id)).readFully() }.getOrNull() ?: return null
         // A cache without the wallet kind predates it: rebuilt by an unlock.
         return runCatching { PublicAccount.open(bytes, mac) }.getOrNull()?.takeIf { it.wallet != null }
     }
 
-    private fun saveCache(public: PublicAccount) {
-        val sealed = PublicAccount.seal(public, cacheMac.forWriting())
-        val out = cacheFile.startWrite()
+    private fun saveCache(id: Int, public: PublicAccount) =
+        writeAtomic(files.cacheFile(id), PublicAccount.seal(public, cacheMac(id).forWriting()))
+
+    private fun saveName(id: Int, name: String) =
+        writeAtomic(files.nameFile(id), KeySetName.seal(id, name, cacheMac(id).forWriting()))
+
+    private fun writeAtomic(file: File, bytes: ByteArray) {
+        val f = AtomicFile(file)
+        val out = f.startWrite()
         try {
-            out.write(sealed)
-            cacheFile.finishWrite(out)
+            out.write(bytes)
+            f.finishWrite(out)
         } catch (e: Exception) {
-            cacheFile.failWrite(out)
+            f.failWrite(out)
             throw e
         }
     }
@@ -854,7 +1022,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: AuthFailed) {
                 error = e.message
             } catch (e: VaultException.KeyInvalidated) {
-                if (vault.hasSeed()) seedState = SeedState.Invalidated
+                keySets = loadKeySets()
                 error = e.message
             } catch (e: VaultException) {
                 error = e.message
@@ -891,7 +1059,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val CHECK_WORDS = 4
         private const val PREF_TESTNET = "testnet"
         const val UR_TOKEN_LIST = "bunker-token-list"
-        private const val CACHE_FILE = "public.txt"
-        private const val LEGACY_CACHE_FILE = "public.v1.txt"
+        private const val LEGACY_CACHE_V1_FILE = "public.v1.txt"
+        const val NAME_RULE = "Name: 1 to ${KeySetName.MAX_LENGTH} characters, one line."
     }
 }

@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -27,97 +26,73 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
-import net.rotko.bunker.Authenticator
 import net.rotko.bunker.BuildConfig
 import net.rotko.bunker.Core
 import net.rotko.bunker.R
 import net.rotko.bunker.Screen
-import net.rotko.bunker.SeedState
-import net.rotko.bunker.WalletProfile
 
 private const val WIPE_WORD = "WIPE"
 
 @Composable
-fun SettingsScreen(vm: AppViewModel, auth: Authenticator) {
+fun SettingsScreen(vm: AppViewModel) {
     val core = remember { Core.version() }
-    val keyStorage = remember(vm.seedState) { vm.keyStorage() }
 
-    Page("Settings", onBack = { vm.back() }) {
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    Page("Settings", onBack = null) {
+        SectionHeader("Network")
+        ListRow(chevron = false) {
+            Column(Modifier.weight(1f)) {
+                Text("Testnet", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Sign for BSC testnet (chain 97) instead of BNB Smart Chain (chain 56).",
+                    color = Tokens.TextMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = vm.testnet, onCheckedChange = { vm.changeTestnet(it) })
+        }
+
+        SectionHeader("Token lists")
+        Spacer(Modifier.height(10.dp))
+        TokenListSettings(vm)
+
+        SectionHeader("This phone")
+        Text(
+            "Recovery phrases, backup checks, renaming and deleting are per key set: open one in Key sets.",
+            color = Tokens.TextMuted,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(vertical = 10.dp),
+        )
+        if (vm.keySets.isNotEmpty() || vm.tokenLists.isNotEmpty() || vm.tokenListProblems.isNotEmpty()) {
+            ListRow(onClick = { vm.navigate(Screen.Wipe) }) {
                 Column(Modifier.weight(1f)) {
-                    Text("Testnet", fontWeight = FontWeight.SemiBold)
+                    Text("Wipe everything", color = Tokens.Error, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Sign for BSC testnet (chain 97) instead of BNB Smart Chain (chain 56).",
+                        "Every key set (${vm.keySets.size}), every keystore key and every token list.",
                         color = Tokens.TextMuted,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(checked = vm.testnet, onCheckedChange = { vm.changeTestnet(it) })
             }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        TokenListSettings(vm)
-
-        Spacer(Modifier.height(24.dp))
-        Text("Wallet backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        val wallet = vm.account?.wallet
-        if (wallet != null) {
-            InfoRow(
-                "Wallet",
-                when (wallet.kind) {
-                    WalletProfile.Kind.BIP39 -> "BIP39 recovery phrase"
-                    WalletProfile.Kind.SLIP39 -> "SLIP-39 shares"
-                },
-                mono = false,
-            )
-            InfoRow("Backup", wallet.backup, mono = false)
-        }
-        if (keyStorage != null) InfoRow("Key storage", keyStorage, mono = false)
-        if (vm.seedState == SeedState.Ready) {
-            if (wallet?.kind == WalletProfile.Kind.SLIP39) {
-                Text(
-                    "Your SLIP-39 shares were shown once, when this wallet was created. Bunker does not store them " +
-                        "and cannot show them again. This wallet has no 24-word phrase.",
-                    color = Tokens.TextMuted,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            } else {
-                OutlinedButton(onClick = { vm.revealPhrase(auth) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Show recovery phrase")
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            if (wallet != null) {
-                OutlinedButton(onClick = { vm.startCheckBackup() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Check my backup")
-                }
-                Spacer(Modifier.height(8.dp))
-            } else {
-                Text("Unlock on the home screen to see the backup type.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-        if (vm.seedState != SeedState.None || vm.account != null || vm.tokenLists.isNotEmpty() || vm.tokenListProblems.isNotEmpty()) {
-            OutlinedButton(
-                onClick = { vm.navigate(Screen.Wipe) },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Tokens.Error),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Wipe") }
         } else {
-            Text("No recovery phrase stored.", color = Tokens.TextMuted)
+            Text("No key set stored.", color = Tokens.TextMuted, modifier = Modifier.padding(vertical = 10.dp))
         }
         ErrorText(vm.error)
 
-        Spacer(Modifier.height(24.dp))
-        Text("About", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        SectionHeader("About")
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.bunker_mark), contentDescription = "Bunker mark", modifier = Modifier.width(37.dp).height(40.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Bunker \u00b7 by Rotko Networks", style = MaterialTheme.typography.titleMedium)
+                // Plain text: the app is offline and opens no links.
+                Text("rotko.net", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         Spacer(Modifier.height(8.dp))
         InfoRow("App", BuildConfig.VERSION_NAME)
         InfoRow("Core", core.getOrElse { "failed to load: ${it.message}" }, error = core.isFailure)
-        Spacer(Modifier.height(12.dp))
-        Image(painterResource(R.drawable.bunker_mark), contentDescription = "Bunker mark", modifier = Modifier.width(37.dp).height(40.dp))
         Spacer(Modifier.height(8.dp))
         Text(
             "Bunker is an offline signer for BNB Smart Chain. It is an independent " +
@@ -148,10 +123,12 @@ fun WipeScreen(vm: AppViewModel) {
         Illustration(R.drawable.bunker_wipe, "The bunker door blown open", height = 96.dp)
         Spacer(Modifier.height(16.dp))
         AlertBox(
-            "This deletes your wallet from this phone",
+            "This deletes every key set from this phone",
             listOf(
-                "The encrypted wallet, its keystore key, the cached addresses and any token lists are deleted. " +
-                    "Without your written backup (recovery phrase or shares), funds on these addresses are lost.",
+                "Every key set's encrypted wallet, keystore keys, cached addresses and name, and every token list, " +
+                    "are deleted. Without your written backups (recovery phrases or shares), funds on these " +
+                    "addresses are lost.",
+                "To remove one key set only, open it in Key sets and choose Delete key set.",
             ),
         )
         Spacer(Modifier.height(16.dp))
@@ -170,6 +147,6 @@ fun WipeScreen(vm: AppViewModel) {
             enabled = typed.trim() == WIPE_WORD,
             colors = ButtonDefaults.buttonColors(containerColor = Tokens.Error, contentColor = Tokens.Text),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Wipe") }
+        ) { Text("Wipe everything") }
     }
 }

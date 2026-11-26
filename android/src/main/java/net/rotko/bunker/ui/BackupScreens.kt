@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,31 +56,17 @@ private val SHARE_LENGTHS = listOf(20, 33)
 
 @Composable
 fun CreateChoiceScreen(vm: AppViewModel) {
-    Page("Create account", onBack = { vm.back() }) {
-        Card {
-            Text("24-word recovery phrase", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "One list of words, written down once. Works with almost every wallet.",
-                color = Tokens.TextMuted,
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = { vm.startCreate() }, modifier = Modifier.fillMaxWidth()) { Text("Create 24 words") }
-        }
-        Spacer(Modifier.height(12.dp))
-        Card {
-            Text("Split into shares (SLIP-39)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Several word lists kept in different places; a set number of them restores the wallet, " +
-                    "fewer reveal nothing.",
-                color = Tokens.TextMuted,
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = { vm.navigate(Screen.Slip39Setup) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Split into shares")
-            }
-        }
+    Page("Create \u201c${vm.pendingName}\u201d", onBack = { vm.back() }) {
+        Hairline()
+        ChoiceRow(
+            "24-word recovery phrase",
+            "One list of words, written down once. Works with almost every wallet.",
+        ) { vm.startCreate() }
+        ChoiceRow(
+            "Split into shares (SLIP-39)",
+            "Several word lists kept in different places; a set number of them restores the wallet, " +
+                "fewer reveal nothing.",
+        ) { vm.navigate(Screen.Slip39Setup) }
         ErrorText(vm.error)
     }
 }
@@ -303,32 +286,29 @@ private fun nextEmptySlot(words: List<String>, from: Int): Int {
 
 @Composable
 fun ImportChoiceScreen(vm: AppViewModel) {
-    Page("Import account", onBack = { vm.back() }) {
-        ChoiceCard("Recovery phrase", "12 to 24 words (BIP39).", "Enter recovery phrase") { vm.navigate(Screen.Import) }
-        Spacer(Modifier.height(12.dp))
-        ChoiceCard(
+    Page("Import \u201c${vm.pendingName}\u201d", onBack = { vm.back() }) {
+        Hairline()
+        ChoiceRow("Recovery phrase", "12 to 24 words (BIP39).") { vm.navigate(Screen.Import) }
+        ChoiceRow(
             "SLIP-39 shares",
             "Shares made by Bunker, Trezor or Keystone (20 or 33 words each).",
-            "Enter shares",
         ) { vm.startSlip39Restore() }
-        Spacer(Modifier.height(12.dp))
-        ChoiceCard(
+        ChoiceRow(
             "Restore from Banana Split",
             "Printed QR codes made with Banana Split; Bunker scans them and asks for the passphrase.",
-            "Scan Banana Split",
         ) { vm.startBananaRestore() }
         ErrorText(vm.error)
     }
 }
 
 @Composable
-private fun ChoiceCard(title: String, body: String, action: String, onClick: () -> Unit) {
-    Card {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        Text(body, color = Tokens.TextMuted)
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(action) }
+private fun ChoiceRow(title: String, body: String, onClick: () -> Unit) {
+    ListRow(onClick = onClick) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
+            Text(body, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -520,7 +500,7 @@ private fun BananaScanner(vm: AppViewModel, restore: BananaRestore) {
             }
             main.execute { if (vm.bananaRestore === restore) outcome() }
         },
-        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
+        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(BunkerShapes.Square),
     )
     Spacer(Modifier.height(12.dp))
     val r = refusal

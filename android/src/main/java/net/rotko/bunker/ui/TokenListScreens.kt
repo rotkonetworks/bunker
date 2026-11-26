@@ -3,10 +3,8 @@ package net.rotko.bunker.ui
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -105,8 +103,6 @@ fun TokenListImportScreen(vm: AppViewModel) {
 /** The token list part of Settings. */
 @Composable
 fun TokenListSettings(vm: AppViewModel) {
-    Text("Token list", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(8.dp))
     if (!vm.tokenListsEnabled) {
         Text(
             "This build has no token list key, so it cannot import token lists. It shows only its built-in tokens.",

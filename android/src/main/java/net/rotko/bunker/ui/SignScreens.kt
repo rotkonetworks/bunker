@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -156,7 +153,7 @@ fun ScanScreen(vm: AppViewModel) {
         Spacer(Modifier.height(12.dp))
         QrScanner(
             onText = session::feed,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(BunkerShapes.Square),
         )
         Spacer(Modifier.height(12.dp))
         when (val s = session.state) {
@@ -245,7 +242,18 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                     if (review.chainId == 0UL) review.chainName else "${review.chainName} (${review.chainId})",
                     color = Tokens.TextMuted,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
+                // Which stored wallet signs: picked by the request's fingerprint.
+                vm.reviewKeySet?.let { ks ->
+                    Card {
+                        Text("Signing with", color = Tokens.TextMuted, style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "${ks.name} (${ks.fingerprint}), account #${review.accountIndex}",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
 
                 if (review.warnings.isNotEmpty()) {
                     AlertBox("Warning", review.warnings)
@@ -344,6 +352,6 @@ fun SignedScreen(vm: AppViewModel) {
             AnimatedUrSource(key = encoder, animated = animated, nextPart = { runCatching { encoder.nextPart() }.getOrNull() })
         }
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { vm.navigate(Screen.Home) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+        Button(onClick = { vm.navigate(Screen.KeySets) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
     }
 }

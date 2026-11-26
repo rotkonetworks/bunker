@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -162,7 +160,7 @@ fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
 @Composable
 fun SetupDoneScreen(vm: AppViewModel) {
     val address = vm.account?.addresses?.firstOrNull()
-    Page("Account ready", onBack = null) {
+    Page("Key set ready", onBack = null) {
         Image(
             painterResource(R.drawable.bunker_lockup),
             contentDescription = "Bunker",
@@ -173,7 +171,7 @@ fun SetupDoneScreen(vm: AppViewModel) {
             R.drawable.bunker_keys_bunkered,
             "A key inside the bunker",
             "Your keys stay bunkered.",
-            "Your wallet is stored encrypted on this phone.",
+            "\u201c${vm.selected?.name ?: "Key set"}\u201d is stored encrypted on this phone.",
         )
         if (address != null) {
             Spacer(Modifier.height(16.dp))
@@ -186,6 +184,6 @@ fun SetupDoneScreen(vm: AppViewModel) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { vm.navigate(Screen.Home) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+        Button(onClick = { vm.navigate(Screen.KeySets) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
     }
 }

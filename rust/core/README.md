@@ -27,6 +27,9 @@ are unchanged and stay for tests and tools.
 2. Pairing: `export_account(phrase, 200)` and loop `next_part()` on screen.
    In MetaMask choose "Add hardware wallet" and then "QR-based"; Rabby works the same way.
 3. Signing: feed every camera string to a `UrDecoder` until `complete`, then
+   (with several stored wallets) `sign_request_fingerprint(result.cbor)` to
+   pick the wallet whose master fingerprint the request names (8 lowercase
+   hex digits, or null when the request names none), then
    `review_sign_request_public(xpub, result.cbor, testnet)` (or
    `review_sign_request(phrase, ...)`) and show the `TxReview`. On approval
    unlock the phrase and call

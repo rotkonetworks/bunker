@@ -15,10 +15,10 @@ import javax.crypto.SecretKey
  * cache is written, which always follows an unlock of the phrase; a missing
  * key at load time means the cache is refused, never re-keyed and accepted.
  *
- * [keyAlias] names the key: the token list state ([TokenListState]) uses a
- * key of its own.
+ * [keyAlias] names the key: each key set has its own
+ * ([KeySetFiles.aliases]), and the token list state ([TokenListState]) too.
  */
-class CacheMac(private val keyAlias: String = KEY_ALIAS) {
+class CacheMac(private val keyAlias: String) {
     /** Whether the key exists. */
     fun exists(): Boolean = loadKey() != null
 
@@ -54,7 +54,6 @@ class CacheMac(private val keyAlias: String = KEY_ALIAS) {
 
     companion object {
         private const val KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "bunker.cache-mac.v1"
         const val TOKEN_LIST_KEY_ALIAS = "bunker.tokenlist-mac.v1"
         private const val ALGORITHM = "HmacSHA256"
     }

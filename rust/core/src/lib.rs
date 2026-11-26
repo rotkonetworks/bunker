@@ -193,6 +193,18 @@ fn review_with_account(
     )
 }
 
+/// The master key fingerprint a scanned `eth-sign-request` (the `cbor` of a
+/// complete [`ScannedUr`]) names in its derivation path, as 8 lowercase hex
+/// digits like `account_xpub`'s key origin, or `None` when it names none.
+/// Only parses the request; the review checks everything else. The app uses
+/// it to pick which of its stored wallets reviews the request.
+#[uniffi::export]
+pub fn sign_request_fingerprint(request_cbor: Vec<u8>) -> Result<Option<String>> {
+    Ok(request::parse_sign_request(&request_cbor)?
+        .source_fingerprint
+        .map(|f| format!("{f:08x}")))
+}
+
 /// Whether this build has a token list key. Without one, every list is
 /// refused, and the app can say so instead of offering an import.
 #[uniffi::export]
@@ -399,6 +411,46 @@ mod token_list_tests {
 
     fn signed(req: &[u8], testnet: bool, l: Option<&[u8]>) -> Result<TxReview> {
         sign_with_key(MN, XPUB, req, testnet, l, &key()).map(|(r, _)| r)
+    }
+
+    /// [`transfer_request`] with a source fingerprint in its key path. The
+    /// key path map is the request's last item, so key 2 goes at the end.
+    fn with_fingerprint(req: &[u8], fp: u32) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.uint(5).tag(304).map(1);
+        let one = w.0;
+        let at = req.windows(one.len()).position(|x| x == one).unwrap();
+        let mut out = req.to_vec();
+        // map(1) -> map(2): 0xa1 -> 0xa2.
+        out[at + one.len() - 1] = 0xa2;
+        let mut w = Writer::new();
+        w.uint(2).uint(u64::from(fp));
+        out.extend(w.0);
+        out
+    }
+
+    #[test]
+    fn request_fingerprint_is_read_without_a_wallet() {
+        let req = transfer_request([0x11; 20], 1, 56);
+        assert_eq!(sign_request_fingerprint(req.clone()).unwrap(), None);
+        let ours = with_fingerprint(&req, 0x73c5da0a);
+        assert_eq!(
+            sign_request_fingerprint(ours.clone()).unwrap().as_deref(),
+            Some("73c5da0a")
+        );
+        // The review accepts it, so the request is well formed.
+        review(&ours, false, None).unwrap();
+        // Leading zeros are kept: always 8 digits.
+        let small = with_fingerprint(&req, 0x0000_0a0b);
+        assert_eq!(
+            sign_request_fingerprint(small.clone()).unwrap().as_deref(),
+            Some("00000a0b")
+        );
+        let e = review(&small, false, None).unwrap_err();
+        assert!(matches!(e, BunkerError::WrongAccount { .. }), "{e:?}");
+        // Malformed bytes are an error, not None.
+        assert!(sign_request_fingerprint(vec![0xa0]).is_err());
+        assert!(sign_request_fingerprint(req[..req.len() - 1].to_vec()).is_err());
     }
 
     #[test]
