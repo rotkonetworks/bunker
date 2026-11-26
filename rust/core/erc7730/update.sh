@@ -7,7 +7,8 @@
 # context.contract.deployments list is cut down to chain 56 (BSC), "includes"
 # is rewritten to the flattened local file name (owner--file.json), and the
 # JSON is re-indented. Included files are copied the same way. Nothing else
-# is edited. The list of files must match FILES in src/erc7730.rs (a unit
+# is edited. Only descriptors/ is rewritten: Bigner's own descriptors in
+# local/ (CC0, see local/LICENSE) are not touched. The list of files must match FILES in src/erc7730.rs (a unit
 # test checks the directory against it).
 #
 # Usage: rust/core/erc7730/update.sh   (needs git and python3; network)

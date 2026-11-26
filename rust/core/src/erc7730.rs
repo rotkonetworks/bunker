@@ -52,13 +52,101 @@ const FILES: &[(&str, &str)] = &[
     ("paraswap--calldata-AugustusSwapper-v5.json", include_str!("../erc7730/descriptors/paraswap--calldata-AugustusSwapper-v5.json")),
     ("paraswap--calldata-AugustusSwapper-v6.2.json", include_str!("../erc7730/descriptors/paraswap--calldata-AugustusSwapper-v6.2.json")),
     ("uniswap--calldata-Permit2.json", include_str!("../erc7730/descriptors/uniswap--calldata-Permit2.json")),
+    // Bigner's own descriptors (erc7730/local/, CC0-1.0). Each deployment
+    // address was checked against the source named here and has code on
+    // chain 56 (eth_getCode, 2026-11-26).
+    //
+    // PancakeSwap v2 Router: "Periphery", BSC row of
+    // https://developer.pancakeswap.finance/contracts/v2/addresses (fetched 2026-11-26).
+    (PANCAKE_V2, include_str!("../erc7730/local/pancakeswap--calldata-PancakeRouterV2.json")),
+    // PancakeSwap v3 SwapRouter and Smart Router: "SwapRouter (v3)" and "Smart
+    // Router" (BSC) on https://developer.pancakeswap.finance/contracts/v3/addresses
+    // (fetched 2026-11-26).
+    (PANCAKE_V3_SWAP_ROUTER, include_str!("../erc7730/local/pancakeswap--calldata-SwapRouterV3.json")),
+    (PANCAKE_SMART_ROUTER, include_str!("../erc7730/local/pancakeswap--calldata-SmartRouter.json")),
+    // WBNB: the built-in token table's WBNB entry (display::BSC_TOKENS);
+    // WETH()/WETH9() of the three PancakeSwap routers above return it.
+    ("wbnb--calldata-WBNB.json", include_str!("../erc7730/local/wbnb--calldata-WBNB.json")),
 ];
+
+/// Files of [`FILES`] that live in `erc7730/local/` (Bigner's own, CC0).
+#[cfg_attr(not(test), allow(dead_code))]
+const LOCAL_FILES: &[&str] = &[PANCAKE_V2, PANCAKE_V3_SWAP_ROUTER, PANCAKE_SMART_ROUTER, "wbnb--calldata-WBNB.json"];
+
+const PANCAKE_V2: &str = "pancakeswap--calldata-PancakeRouterV2.json";
+const PANCAKE_V3_SWAP_ROUTER: &str = "pancakeswap--calldata-SwapRouterV3.json";
+const PANCAKE_SMART_ROUTER: &str = "pancakeswap--calldata-SmartRouter.json";
+
+/// `bytes` parameters that hold a packed v3 route, `token (20 bytes) || fee
+/// (3 bytes) || token || ...`: (descriptor file, function name, parameter
+/// path, whether the route is encoded output token first). Only these may be
+/// sliced in a descriptor path (`[0:20]`, `[-20:]`), and their value is
+/// decoded strictly for the details; a malformed route refuses the call.
+const PACKED_PATHS: &[(&str, &str, &str, bool)] = &[
+    (PANCAKE_V3_SWAP_ROUTER, "exactInput", "params.path", false),
+    (PANCAKE_V3_SWAP_ROUTER, "exactOutput", "params.path", true),
+    (PANCAKE_SMART_ROUTER, "exactInput", "params.path", false),
+    (PANCAKE_SMART_ROUTER, "exactOutput", "params.path", true),
+];
+
+/// Most pools in one packed route.
+pub const MAX_ROUTE_HOPS: usize = 8;
+
+/// Placeholder recipients that mean "the router itself" (the contract keeps
+/// the tokens for a later step of the same multicall): (descriptor file,
+/// address). Shown as "(router)".
+///
+/// Checked on chain 56 from receipts (2026-11-26): Smart Router swaps with
+/// recipient 0x...02 paid the output to the router, which a later sweepToken
+/// forwarded (tx 0x7ad10cf0...); v3 SwapRouter exactInput with recipient zero
+/// paid the router, and unwrapWETH9 withdrew it (tx 0x872c3bd1...).
+const ROUTER_SELF: &[(&str, [u8; 20])] = &[
+    (PANCAKE_SMART_ROUTER, crate::display::hex20("0000000000000000000000000000000000000002")),
+    (PANCAKE_V3_SWAP_ROUTER, [0; 20]),
+];
+
+/// Amounts where zero means "the router's whole balance of the token" (the
+/// router pays from what an earlier step of the same multicall left it):
+/// (descriptor file, function name, parameter path). Checked on chain 56
+/// from receipts (2026-11-26): wrapETH then swapExactTokensForTokens with
+/// amountIn 0 swapped exactly the wrapped amount (tx 0xe7fe713c...), and an
+/// exactInput with amountIn 0 swapped the router's balance from the previous
+/// swap (tx 0x5ced6275...).
+const ROUTER_BALANCE_IF_ZERO: &[(&str, &str, &str)] = &[
+    (PANCAKE_SMART_ROUTER, "exactInputSingle", "params.amountIn"),
+    (PANCAKE_SMART_ROUTER, "exactInput", "params.amountIn"),
+    (PANCAKE_SMART_ROUTER, "swapExactTokensForTokens", "amountIn"),
+];
+
+/// Multicall entry points: (descriptor file, selectors). Every inner call
+/// must be a function of the same descriptor that Bigner fully shows.
+/// `multicall(bytes[])` is 0xac9650d8, `multicall(uint256,bytes[])`
+/// 0x5ae401dc; each was checked in the deployed bytecode.
+const MULTICALLS: &[(&str, &[[u8; 4]])] = &[
+    (PANCAKE_V3_SWAP_ROUTER, &[MULTICALL]),
+    (PANCAKE_SMART_ROUTER, &[MULTICALL, MULTICALL_DEADLINE]),
+];
+const MULTICALL: [u8; 4] = [0xac, 0x96, 0x50, 0xd8];
+const MULTICALL_DEADLINE: [u8; 4] = [0x5a, 0xe4, 0x01, 0xdc];
+
+/// Most inner calls in one multicall.
+pub const MAX_MULTICALL_CALLS: usize = 8;
 
 /// Largest fixed-array length accepted in a signature.
 const MAX_FIXED_ARRAY: usize = 1024;
 
 fn refuse(m: impl std::fmt::Display) -> BignerError {
     BignerError::cannot_display(format!("Bigner cannot show this contract call: {m}. It was not signed."))
+}
+
+/// The reason inside a refusal or decoding error, without the framing
+/// sentence, so it can be quoted inside another refusal.
+pub(crate) fn reason(e: &BignerError) -> String {
+    let m = e.message();
+    let m = m.strip_prefix("Bigner cannot show this contract call: ").unwrap_or(m);
+    let m = m.strip_prefix("Contract call arguments are not in the expected form: ").unwrap_or(m);
+    let m = m.strip_suffix(" It was not signed.").unwrap_or(m);
+    m.trim_end_matches('.').to_string()
 }
 
 // ---- registry ---------------------------------------------------------------
@@ -390,6 +478,15 @@ fn parse_signature(key: &str) -> std::result::Result<(String, Vec<Param>), Strin
 enum Seg {
     Name(String),
     Index(i64),
+    /// The first (`[0:20]`) or last (`[-20:]`) token of a packed route; only
+    /// on a parameter listed in [`PACKED_PATHS`], and only as the last segment.
+    RouteEnd(RouteEnd),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RouteEnd {
+    First,
+    Last,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -430,6 +527,14 @@ fn parse_path(p: &str) -> std::result::Result<Path, String> {
         while !rest.is_empty() {
             let close = rest.find(']').ok_or_else(|| format!("path {p} is not supported"))?;
             let inner = &rest[1..close];
+            if rest.starts_with('[') && (inner == "0:20" || inner == "-20:") {
+                if close + 1 != rest.len() {
+                    return Err(format!("path {p} is not supported"));
+                }
+                segs.push(Seg::RouteEnd(if inner == "0:20" { RouteEnd::First } else { RouteEnd::Last }));
+                rest = "";
+                continue;
+            }
             let ok = !inner.is_empty()
                 && inner.trim_start_matches('-').bytes().all(|b| b.is_ascii_digit())
                 && inner.len() <= 6
@@ -442,6 +547,9 @@ fn parse_path(p: &str) -> std::result::Result<Path, String> {
         }
     }
     if segs.is_empty() || !matches!(segs[0], Seg::Name(_)) {
+        return Err(format!("path {p} is not supported"));
+    }
+    if segs[..segs.len() - 1].iter().any(|s| matches!(s, Seg::RouteEnd(_))) {
         return Err(format!("path {p} is not supported"));
     }
     Ok(Path::Data(segs))
@@ -463,6 +571,7 @@ fn path_type(params: &[Param], path: &Path) -> std::result::Result<SigType, Stri
                 .map(|p| p.ty.clone())
                 .ok_or_else(|| format!("path names unknown parameter {n}"))?,
             (Seg::Index(_), SigType::Array(t)) => (**t).clone(),
+            (Seg::RouteEnd(_), SigType::Elem(e)) if e == "bytes" => SigType::Elem("address".into()),
             (Seg::Index(i), SigType::Fixed(t, n)) => {
                 if i.unsigned_abs() as usize > *n || *i == *n as i64 {
                     return Err("array index out of range".into());
@@ -495,6 +604,10 @@ fn resolve_at(path: &Path, params: &[Param], values: &[AbiValue], call: &Call) -
     let top = SigType::Tuple(params.to_vec());
     let top_value = AbiValue::Tuple(values.to_vec());
     let (mut ty, mut v) = (&top, &top_value);
+    let (end, segs) = match segs.split_last() {
+        Some((Seg::RouteEnd(e), rest)) => (Some(*e), rest),
+        _ => (None, &segs[..]),
+    };
     for seg in segs {
         (ty, v) = match (seg, ty, v) {
             (Seg::Name(n), SigType::Tuple(ps), AbiValue::Tuple(vs)) => {
@@ -515,7 +628,105 @@ fn resolve_at(path: &Path, params: &[Param], values: &[AbiValue], call: &Call) -
             _ => return Err(mismatch()),
         };
     }
+    if let Some(end) = end {
+        let (SigType::Elem(e), AbiValue::Bytes(b)) = (ty, v) else { return Err(mismatch()) };
+        if e != "bytes" {
+            return Err(mismatch());
+        }
+        let route = decode_route(b)?;
+        let token = match end {
+            RouteEnd::First => route.tokens[0],
+            RouteEnd::Last => route.tokens[route.tokens.len() - 1],
+        };
+        let at = format!("{at}[{}]", if end == RouteEnd::First { "0:20" } else { "-20:" });
+        return Ok((AbiValue::Address(token), Some(at)));
+    }
     Ok((v.clone(), Some(at)))
+}
+
+// ---- packed v3 routes -------------------------------------------------------------
+
+/// A packed route: `tokens.len() == fees.len() + 1`.
+struct Route {
+    tokens: Vec<[u8; 20]>,
+    fees: Vec<u32>,
+}
+
+/// Decode `token || fee || token || ...` (20 + 23n bytes, 1 <= n <=
+/// [`MAX_ROUTE_HOPS`]). Anything else is refused.
+fn decode_route(b: &[u8]) -> Result<Route> {
+    let bad = || refuse(format!("the swap route is {} bytes, not 20 + 23 bytes per pool for 1 to {MAX_ROUTE_HOPS} pools", b.len()));
+    if b.len() < 43 || (b.len() - 20) % 23 != 0 {
+        return Err(bad());
+    }
+    let hops = (b.len() - 20) / 23;
+    if hops > MAX_ROUTE_HOPS {
+        return Err(bad());
+    }
+    let token = |at: usize| -> [u8; 20] { b[at..at + 20].try_into().expect("20 bytes") };
+    let mut tokens = vec![token(0)];
+    let mut fees = Vec::new();
+    for h in 0..hops {
+        let at = 20 + 23 * h;
+        fees.push(u32::from_be_bytes([0, b[at], b[at + 1], b[at + 2]]));
+        tokens.push(token(at + 3));
+    }
+    Ok(Route { tokens, fees })
+}
+
+/// The route in trading order, e.g. "USDT 0x55d3... -> 0.01% pool -> WBNB 0xbb4C...".
+pub(crate) fn route_text(b: &[u8], output_first: bool, call: &Call) -> Result<String> {
+    let mut r = decode_route(b)?;
+    if output_first {
+        r.tokens.reverse();
+        r.fees.reverse();
+    }
+    let name = |a: &[u8; 20]| match call.tokens.info(call.chain_id, a) {
+        Some(t) => t.label(a),
+        None => format!("unknown token {}", checksum_address(a)),
+    };
+    let mut out = name(&r.tokens[0]);
+    for (fee, t) in r.fees.iter().zip(&r.tokens[1..]) {
+        out.push_str(&format!(" -> {}% pool -> {}", U256::from_u64(u64::from(*fee)).format_units(4), name(t)));
+    }
+    if output_first {
+        out.push_str(" (encoded output token first)");
+    }
+    Ok(out)
+}
+
+/// The [`PACKED_PATHS`] entry of a descriptor function's parameter, if any:
+/// whether it is encoded output token first.
+fn packed_path(file: &str, f: &Function, param: &str) -> Option<bool> {
+    let fname = &f.canonical[..f.canonical.find('(').unwrap_or(f.canonical.len())];
+    PACKED_PATHS.iter().find(|(d, n, p, _)| *d == file && *n == fname && *p == param).map(|e| e.3)
+}
+
+/// A calldata path of names only, as written in a descriptor ("params.amountIn").
+fn data_path_text(path: &Path) -> Option<String> {
+    let Path::Data(segs) = path else { return None };
+    segs.iter()
+        .map(|s| match s {
+            Seg::Name(n) => Some(n.clone()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|v| v.join("."))
+}
+
+/// The parameter path in front of a route-end segment ("params.path" for
+/// "params.path.[0:20]"), if the path has one.
+fn route_base(path: &Path) -> Option<String> {
+    let Path::Data(segs) = path else { return None };
+    let (Seg::RouteEnd(_), rest) = segs.split_last()? else { return None };
+    let mut out = Vec::new();
+    for s in rest {
+        match s {
+            Seg::Name(n) => out.push(n.clone()),
+            _ => return Some(String::new()), // never listed in PACKED_PATHS
+        }
+    }
+    Some(out.join("."))
 }
 
 /// Path of member `i` of a tuple (or of the parameter list when `parent` is
@@ -710,6 +921,7 @@ fn compile_field(d: &Descriptor, f: &Function, field: &Value, prefix: Option<&st
     }
     let path_str = spec.get("path").and_then(Value::as_str).ok_or("a field has no path (constant values are not supported)")?;
     let path = parse_path(path_str)?;
+    check_route_end(d, f, &path, path_str)?;
     let leaf = path_type(&f.params, &path).map_err(|e| format!("{path_str}: {e}"))?;
     let hidden = match spec.get("visible") {
         None => false,
@@ -776,6 +988,7 @@ fn compile_field(d: &Descriptor, f: &Function, field: &Value, prefix: Option<&st
             let token = match (str_param(params, "tokenPath")?, params.get("token")) {
                 (Some(p), None) => {
                     let tp = parse_path(p)?;
+                    check_route_end(d, f, &tp, p)?;
                     if !is_address(&path_type(&f.params, &tp).map_err(|e| format!("{p}: {e}"))?) {
                         return Err(format!("token path {p} is not an address"));
                     }
@@ -851,6 +1064,16 @@ fn compile_field(d: &Descriptor, f: &Function, field: &Value, prefix: Option<&st
         _ => unreachable!("checked above"),
     };
     Ok(FieldPlan { label, path, format: Some(format) })
+}
+
+/// A route-end slice (`[0:20]`, `[-20:]`) is allowed only on a parameter
+/// listed in [`PACKED_PATHS`] for this descriptor and function.
+fn check_route_end(d: &Descriptor, f: &Function, path: &Path, text: &str) -> std::result::Result<(), String> {
+    match route_base(path) {
+        None => Ok(()),
+        Some(base) if packed_path(d.file, f, &base).is_some() => Ok(()),
+        Some(_) => Err(format!("path {text} uses a slice or iteration, which is not supported")),
+    }
 }
 
 /// Check one function of a descriptor against everything this interpreter
@@ -933,7 +1156,7 @@ fn as_address(v: &AbiValue) -> Result<[u8; 20]> {
     }
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     let mut s = String::from("0x");
     for x in b {
         s.push_str(&format!("{x:02x}"));
@@ -942,6 +1165,8 @@ fn hex(b: &[u8]) -> String {
 }
 
 fn render_field(
+    file: &str,
+    f: &Function,
     plan: &FieldPlan,
     params: &[Param],
     values: &[AbiValue],
@@ -967,6 +1192,10 @@ fn render_field(
             if sender.contains(&a) {
                 a = call.from;
                 note = " (this account)";
+            } else if a == call.from {
+                note = " (this account)";
+            } else if ROUTER_SELF.iter().any(|(f, r)| *f == file && (*r == a || a == call.to)) {
+                note = " (router)";
             }
             if note.is_empty() && a == [0; 20] {
                 note = " (zero address)";
@@ -984,6 +1213,21 @@ fn render_field(
                 TokenRef::Const(a) => *a,
                 TokenRef::Path(p) => as_address(&resolve(p, params, values, call)?)?,
             };
+            let fname = &f.canonical[..f.canonical.find('(').unwrap_or(f.canonical.len())];
+            let balance_if_zero = ROUTER_BALANCE_IF_ZERO
+                .iter()
+                .any(|(d, n, p)| *d == file && *n == fname && data_path_text(&plan.path).as_deref() == Some(*p));
+            if balance_if_zero && amount.is_zero() {
+                let token = match call.tokens.info(call.chain_id, &addr) {
+                    Some(t) => format!("{}{}", t.symbol, t.source_note()),
+                    None => format!("unknown token {}", checksum_address(&addr)),
+                };
+                return Ok(Some(ReviewField::new(
+                    label,
+                    format!("everything the router holds of {token} (amount 0)"),
+                    FieldKind::TokenAmount,
+                )));
+            }
             let unlimited = threshold.as_ref().is_some_and(|t| ge(amount, t));
             let info = if native.contains(&addr) { None } else { call.tokens.info(call.chain_id, &addr) };
             let decimals = if native.contains(&addr) { Some(18) } else { info.as_ref().map(|t| t.decimals) };
@@ -1053,7 +1297,7 @@ fn render_field(
 /// A date, or "never expires" for the all-ones value of a type too wide to be a
 /// real date (Permit2's uint48 2^48 - 1, uint64/uint256 MAX). The uint32
 /// maximum is a real date in 2106 and is shown as one.
-fn format_date_of(u: &U256, bits: u16) -> String {
+pub(crate) fn format_date_of(u: &U256, bits: u16) -> String {
     let be = u.to_be_bytes();
     let width = usize::from(bits / 8).min(32);
     let max_of_type = be[..32 - width].iter().all(|&b| b == 0) && be[32 - width..].iter().all(|&b| b == 0xff);
@@ -1116,6 +1360,90 @@ impl CallHandler for Erc7730Handler {
     }
 }
 
+/// `multicall(bytes[])` and `multicall(uint256 deadline, bytes[])` on the
+/// contracts in [`MULTICALLS`]: shown only when every inner call is a function
+/// of the same descriptor that Bigner fully shows, each as a numbered step.
+pub struct MulticallHandler;
+
+fn find_multicall(chain_id: u64, to: &[u8; 20], selector: [u8; 4]) -> Option<&'static Descriptor> {
+    let reg = registry().ok()?;
+    let d = reg.descriptors.iter().find(|d| d.deployments.contains(&(chain_id, *to)))?;
+    MULTICALLS.iter().find(|(f, sels)| *f == d.file && sels.contains(&selector))?;
+    Some(d)
+}
+
+impl CallHandler for MulticallHandler {
+    fn matches(&self, chain_id: u64, to: &[u8; 20], selector: [u8; 4]) -> bool {
+        find_multicall(chain_id, to, selector).is_some()
+    }
+
+    fn render(&self, call: &Call) -> Result<CallDisplay> {
+        let d = find_multicall(call.chain_id, &call.to, call.selector())
+            .ok_or_else(|| refuse("no clear-signing descriptor for this multicall"))?;
+        let calls_ty = AbiType::Array(Box::new(AbiType::Bytes));
+        let with_deadline = call.selector() == MULTICALL_DEADLINE;
+        let types = if with_deadline { vec![AbiType::Uint(256), calls_ty] } else { vec![calls_ty] };
+        let values = abi::decode(&types, call.args())?;
+        let (deadline, inner) = match values.as_slice() {
+            [AbiValue::Uint(t), AbiValue::Array(c)] if with_deadline => (Some(*t), c),
+            [AbiValue::Array(c)] => (None, c),
+            _ => return Err(BignerError::internal("ABI decode returned unexpected types.")),
+        };
+        if inner.is_empty() {
+            return Err(refuse("the multicall has no calls"));
+        }
+        if inner.len() > MAX_MULTICALL_CALLS {
+            return Err(refuse(format!("the multicall has {} calls; Bigner shows at most {MAX_MULTICALL_CALLS}", inner.len())));
+        }
+        let contract = match &d.contract_name {
+            Some(n) => format!("{n} {}", checksum_address(&call.to)),
+            None => checksum_address(&call.to),
+        };
+        let mut fields = vec![
+            ReviewField::new("Protocol", d.owner.clone(), FieldKind::Raw),
+            ReviewField::new("Contract", contract, FieldKind::Raw),
+        ];
+        if let Some(t) = deadline {
+            fields.push(ReviewField::new("Deadline", format_date_of(&t, 256), FieldKind::Raw));
+        }
+        let (mut details, mut warnings, mut titles) = (Vec::new(), Vec::new(), Vec::<String>::new());
+        let n = inner.len();
+        for (i, data) in inner.iter().enumerate() {
+            let AbiValue::Bytes(data) = data else {
+                return Err(BignerError::internal("ABI decode returned unexpected types."));
+            };
+            let step = i + 1;
+            if data.len() < 4 {
+                return Err(refuse(format!("call {step} of the multicall is shorter than a selector")));
+            }
+            let sel = [data[0], data[1], data[2], data[3]];
+            let f = d.functions.iter().find(|f| f.selector == sel).ok_or_else(|| {
+                refuse(format!(
+                    "call {step} of the multicall (function 0x{}) is not one Bigner can show on this contract",
+                    sel.iter().map(|b| format!("{b:02x}")).collect::<String>()
+                ))
+            })?;
+            let inner_call = Call { data, ..*call };
+            let r = render_covered(d, f, &inner_call)
+                .map_err(|e| refuse(format!("call {step} of the multicall: {}", reason(&e))))?
+                .display;
+            fields.push(ReviewField::new(&format!("Step {step} of {n}"), r.title.clone(), FieldKind::Raw));
+            // The inner render starts with Protocol and Contract, shown once above.
+            for f in r.fields.into_iter().skip(2) {
+                fields.push(ReviewField { label: format!("{step}. {}", f.label), ..f });
+            }
+            for x in r.details {
+                details.push(ReviewField { label: format!("Step {step}: {}", x.label), ..x });
+            }
+            warnings.extend(r.warnings.into_iter().map(|w| format!("Step {step}: {w}")));
+            if !titles.contains(&r.title) {
+                titles.push(r.title);
+            }
+        }
+        Ok(CallDisplay { title: titles.join(" + "), fields, details, warnings })
+    }
+}
+
 /// Parameter and member names whose non-zero, non-empty values send part of
 /// the trade to someone: a fee or partner share. Matched against the nearest
 /// name above each leaf, so `feeReceivers[1]` counts as `feeReceivers`.
@@ -1133,7 +1461,7 @@ pub const FEE_NAMES: &[&str] = &[
 pub const MAX_DETAIL_BYTES: usize = 128;
 
 /// An honest raw rendering of a leaf for the "More details" list.
-fn detail_value(v: Option<&AbiValue>) -> (String, FieldKind) {
+pub(crate) fn detail_value(v: Option<&AbiValue>) -> (String, FieldKind) {
     match v {
         None => ("empty list".into(), FieldKind::Raw),
         Some(AbiValue::Address(a)) if *a == [0; 20] => (format!("{} (zero address)", checksum_address(a)), FieldKind::Raw),
@@ -1203,11 +1531,17 @@ fn render_covered(d: &Descriptor, f: &Function, call: &Call) -> Result<Rendered>
     let mut covered = Vec::new();
     for p in &plans {
         let (_, at) = resolve_at(&p.path, &f.params, &values, call)?;
-        if let Some(field) = render_field(p, &f.params, &values, call, &mut warnings)? {
+        if let Some(field) = render_field(d.file, f, p, &f.params, &values, call, &mut warnings)? {
             fields.push(field);
             covered.extend(at);
+            // A shown amount names its token, so the token argument counts
+            // as shown, except for an element of a route (`path.[0]`): the
+            // whole route stays in the details.
             if let Some(Format::TokenAmount { token: TokenRef::Path(tp), .. }) = &p.format {
-                covered.extend(resolve_at(tp, &f.params, &values, call)?.1);
+                let in_route = matches!(tp, Path::Data(s) if matches!(s.last(), Some(Seg::Index(_))));
+                if !in_route {
+                    covered.extend(resolve_at(tp, &f.params, &values, call)?.1);
+                }
             }
         }
     }
@@ -1221,7 +1555,10 @@ fn render_covered(d: &Descriptor, f: &Function, call: &Call) -> Result<Rendered>
         if leaf.value.is_some() && covered.contains(&leaf.path) {
             continue;
         }
-        let (value, kind) = detail_value(leaf.value);
+        let (value, kind) = match (packed_path(d.file, f, &leaf.path), leaf.value) {
+            (Some(output_first), Some(AbiValue::Bytes(b))) => (route_text(b, output_first, call)?, FieldKind::Raw),
+            _ => detail_value(leaf.value),
+        };
         details.push(ReviewField { label: leaf.path, value, kind });
     }
     let title = d
@@ -1306,6 +1643,29 @@ mod tests {
             ],
         ),
         ("uniswap--calldata-Permit2.json", &["approve"]),
+        (
+            PANCAKE_V2,
+            &[
+                "addLiquidity", "addLiquidityETH", "removeLiquidity", "removeLiquidityETH",
+                "removeLiquidityETHSupportingFeeOnTransferTokens", "removeLiquidityETHWithPermit",
+                "removeLiquidityETHWithPermitSupportingFeeOnTransferTokens", "removeLiquidityWithPermit",
+                "swapETHForExactTokens", "swapExactETHForTokens", "swapExactETHForTokensSupportingFeeOnTransferTokens",
+                "swapExactTokensForETH", "swapExactTokensForETHSupportingFeeOnTransferTokens", "swapExactTokensForTokens",
+                "swapExactTokensForTokensSupportingFeeOnTransferTokens", "swapTokensForExactETH", "swapTokensForExactTokens",
+            ],
+        ),
+        (
+            PANCAKE_V3_SWAP_ROUTER,
+            &["exactInput", "exactInputSingle", "exactOutput", "exactOutputSingle", "refundETH", "sweepToken", "unwrapWETH9"],
+        ),
+        (
+            PANCAKE_SMART_ROUTER,
+            &[
+                "exactInput", "exactInputSingle", "exactOutput", "exactOutputSingle", "refundETH", "swapExactTokensForTokens",
+                "swapTokensForExactTokens", "sweepToken", "unwrapWETH9", "wrapETH",
+            ],
+        ),
+        ("wbnb--calldata-WBNB.json", &["deposit", "withdraw"]),
     ];
 
     #[test]
@@ -1316,9 +1676,23 @@ mod tests {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         on_disk.sort();
-        let mut listed: Vec<String> = FILES.iter().map(|(n, _)| n.to_string()).collect();
+        let mut listed: Vec<String> =
+            FILES.iter().map(|(n, _)| n.to_string()).filter(|n| !LOCAL_FILES.contains(&n.as_str())).collect();
         listed.sort();
         assert_eq!(on_disk, listed);
+        // Bigner's own descriptors: every JSON file in local/ is listed, and
+        // the directory holds nothing else but its licence note.
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/erc7730/local");
+        let mut on_disk: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n != "LICENSE")
+            .collect();
+        on_disk.sort();
+        let mut local: Vec<String> = LOCAL_FILES.iter().map(|n| n.to_string()).collect();
+        local.sort();
+        assert_eq!(on_disk, local);
+        assert!(LOCAL_FILES.iter().all(|l| FILES.iter().any(|(n, _)| n == l)));
     }
 
     #[test]
@@ -1371,7 +1745,10 @@ mod tests {
         assert_eq!(parse_path("a.[0]").unwrap(), Path::Data(vec![Seg::Name("a".into()), Seg::Index(0)]));
         assert_eq!(parse_path("a[-1].b").unwrap(), parse_path("a.[-1].b").unwrap());
         assert_eq!(parse_path("@.from").unwrap(), Path::From);
-        for bad in ["a.[0:20]", "a.[-20:]", "a.[:1]", "a.[]", "a.[x]", "$.metadata.x", "@.chainId", "@.foo", "", "a..b", "[0]", "a.b c"] {
+        // Route ends parse; whether they are allowed depends on PACKED_PATHS.
+        assert_eq!(parse_path("a.[0:20]").unwrap(), Path::Data(vec![Seg::Name("a".into()), Seg::RouteEnd(RouteEnd::First)]));
+        assert_eq!(parse_path("a.b[-20:]").unwrap(), Path::Data(vec![Seg::Name("a".into()), Seg::Name("b".into()), Seg::RouteEnd(RouteEnd::Last)]));
+        for bad in ["a.[0:20].b", "a.[0:20][0]", "a.[0:21]", "a.[-21:]", "a.[20:40]", "a.[:1]", "a.[]", "a.[x]", "$.metadata.x", "@.chainId", "@.foo", "", "a..b", "[0]", "a.b c"] {
             assert!(parse_path(bad).is_err(), "{bad}");
         }
     }
@@ -1435,6 +1812,9 @@ mod tests {
             (json!([{"path": "nope", "label": "A", "format": "raw"}]), "unknown parameter"),
             (json!([{"path": "a.[0]", "label": "A", "format": "raw"}]), "does not match"),
             (json!([{"path": "c.[0:4]", "label": "A", "format": "raw"}]), "slice"),
+            // Route ends only on a PACKED_PATHS parameter.
+            (json!([{"path": "a", "label": "A", "format": "tokenAmount", "params": {"tokenPath": "c.[0:20]"}}]), "slice"),
+            (json!([{"path": "c.[-20:]", "label": "A", "format": "addressName"}]), "slice"),
             (json!([{"path": "a", "$ref": "$.metadata.x"}]), "reference"),
             (json!([{"path": "a", "label": "A", "format": "raw"}, {"label": "Hidden", "path": "zz", "visible": "never"}]), "zz"),
             (json!([{"path": "a", "label": "A", "format": "raw"}, {"path": "g", "label": "G", "fields": []}]), "group key label"),
@@ -1626,6 +2006,17 @@ mod tests {
                 let Ok((_, plans)) = compile(d, f) else { continue };
                 let mut n = 0;
                 let mut values: Vec<AbiValue> = f.params.iter().map(|p| sample(&p.ty, &mut n)).collect();
+                // Packed routes must be well formed: USDT, 0.01%, unknown, 0.25%, WBNB.
+                let fname = &f.canonical[..f.canonical.find('(').unwrap()];
+                for (_, _, path, _) in PACKED_PATHS.iter().filter(|(file, n, _, _)| *file == d.file && *n == fname) {
+                    let Path::Data(segs) = parse_path(path).unwrap() else { panic!() };
+                    let mut route = crate::display::hex20("55d398326f99059ff775485246999027b3197955").to_vec();
+                    route.extend([0, 0, 100]);
+                    route.extend([0x77; 20]);
+                    route.extend([0, 0x09, 0xc4]);
+                    route.extend(crate::display::hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"));
+                    set_at(&f.params, &mut values, &segs, AbiValue::Bytes(route));
+                }
                 // Enum fields need a key from the descriptor's list.
                 for p in &plans {
                     if let (Some(Format::Enum(entries)), Path::Data(segs)) = (&p.format, &p.path) {

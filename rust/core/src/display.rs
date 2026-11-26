@@ -82,7 +82,7 @@ pub trait CallHandler: Sync {
 }
 
 /// Handlers in priority order.
-pub static HANDLERS: &[&dyn CallHandler] = &[&Erc20Handler, &crate::erc7730::Erc7730Handler];
+pub static HANDLERS: &[&dyn CallHandler] = &[&Erc20Handler, &crate::erc7730::MulticallHandler, &crate::erc7730::Erc7730Handler];
 
 pub fn describe_call(call: &Call) -> Result<CallDisplay> {
     if call.data.len() < 4 {
