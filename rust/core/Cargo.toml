@@ -38,6 +38,18 @@ serde_json = "1"
 # Token list signatures (Ed25519, verify_strict). No default features: no
 # precomputed tables, one verification per review.
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["zeroize"] }
+# Banana Split restore (Apache-2.0), pinned to a commit of Parity's
+# repository. NOT the crates.io "banana-recovery" package, which is a
+# GPL-3.0 fork.
+banana_recovery = { git = "https://github.com/paritytech/banana-recovery-rust", rev = "a6d8d3214fa1abccca4a64a73a34d610ed02cb10" }
+# SLIP-39: HMAC-SHA256 digest and the PBKDF2 round function.
+hmac = "0.12"
+sha2 = "0.10"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+# Banana Split share checks before the crate sees a share: the crate's own
+# JSON parser and base64 engine (same versions, no new crates).
+json = "0.12"
+base64 = "0.21"
 
 [dev-dependencies]
 hex = "0.4"

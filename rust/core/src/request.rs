@@ -49,7 +49,7 @@ pub fn chain_name(chain_id: u64) -> &'static str {
 /// CBOR of the `crypto-hdkey` for m/44'/60'/0' with children 0/*, the form
 /// MetaMask's QR keyring pairs with (same fields Keystone emits for its
 /// "standard" Ethereum account).
-pub fn account_hdkey_cbor(seed: &[u8; 64]) -> Result<Vec<u8>> {
+pub fn account_hdkey_cbor<S: AsRef<[u8]> + ?Sized>(seed: &S) -> Result<Vec<u8>> {
     let x = keys::account_xpub(seed)?;
     let mut w = Writer::new();
     w.map(9);
@@ -256,7 +256,7 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
 
 /// [`check_public`] with the account derived from the seed, plus the signing
 /// key, whose address must be the one the public check derived.
-pub fn check(cbor_bytes: &[u8], seed: &[u8; 64], testnet: bool) -> Result<Checked> {
+pub fn check<S: AsRef<[u8]> + ?Sized>(cbor_bytes: &[u8], seed: &S, testnet: bool) -> Result<Checked> {
     let PublicChecked { request, tx, index, from } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
     let key = keys::signing_key(seed, index)?;
     if keys::address_of(key.verifying_key()) != from {

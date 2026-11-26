@@ -9,6 +9,9 @@ use zeroize::Zeroizing;
 use crate::error::{BunkerError, Result};
 
 const HARDENED: u32 = 0x8000_0000;
+/// BIP32 master seed lengths Bunker derives from: 16 and 32 bytes (SLIP-39
+/// master secrets) and 64 bytes (BIP39 seeds, also a valid SLIP-39 length).
+pub const SEED_LENGTHS: [usize; 3] = [16, 32, 64];
 /// m/44'/60'/0' as raw indices.
 pub const ACCOUNT_PATH: [u32; 3] = [44 | HARDENED, 60 | HARDENED, HARDENED];
 /// Highest address index Bunker will derive (non-hardened range).
@@ -71,7 +74,13 @@ pub fn seed_from_phrase(phrase: &str) -> Result<Zeroizing<[u8; 64]>> {
     Ok(Zeroizing::new(m.to_seed_normalized("")))
 }
 
-fn derive(seed: &[u8; 64], path: &[u32]) -> Result<XPrv> {
+/// BIP32 key at `path` from a master seed of 16, 32 or 64 bytes (a BIP39
+/// seed, or a SLIP-39 master secret used as the BIP32 seed).
+fn derive<S: AsRef<[u8]> + ?Sized>(seed: &S, path: &[u32]) -> Result<XPrv> {
+    let seed = seed.as_ref();
+    if !SEED_LENGTHS.contains(&seed.len()) {
+        return Err(BunkerError::internal("Key derivation failed: unsupported seed length."));
+    }
     let mut key = XPrv::new(seed).map_err(|_| BunkerError::internal("Key derivation failed."))?;
     for &i in path {
         key = key
@@ -89,7 +98,7 @@ pub struct AccountXpub {
     pub chain_code: [u8; 32],
 }
 
-pub fn account_xpub(seed: &[u8; 64]) -> Result<AccountXpub> {
+pub fn account_xpub<S: AsRef<[u8]> + ?Sized>(seed: &S) -> Result<AccountXpub> {
     let master = derive(seed, &[])?;
     let master_fingerprint = u32::from_be_bytes(master.public_key().fingerprint());
     let parent = derive(seed, &ACCOUNT_PATH[..2])?;
@@ -122,7 +131,7 @@ fn bad_account_key() -> BunkerError {
 }
 
 impl AccountPub {
-    pub fn from_seed(seed: &[u8; 64]) -> Result<Self> {
+    pub fn from_seed<S: AsRef<[u8]> + ?Sized>(seed: &S) -> Result<Self> {
         Ok(Self {
             master_fingerprint: master_fingerprint(seed)?,
             xpub: XPub::from(&derive(seed, &ACCOUNT_PATH)?),
@@ -171,13 +180,13 @@ impl AccountPub {
     }
 }
 
-pub fn master_fingerprint(seed: &[u8; 64]) -> Result<u32> {
+pub fn master_fingerprint<S: AsRef<[u8]> + ?Sized>(seed: &S) -> Result<u32> {
     let master = derive(seed, &[])?;
     Ok(u32::from_be_bytes(master.public_key().fingerprint()))
 }
 
 /// Signing key for m/44'/60'/0'/0/index.
-pub fn signing_key(seed: &[u8; 64], index: u32) -> Result<SigningKey> {
+pub fn signing_key<S: AsRef<[u8]> + ?Sized>(seed: &S, index: u32) -> Result<SigningKey> {
     if index > MAX_INDEX {
         return Err(BunkerError::wrong_account("Address index is out of range."));
     }
@@ -214,7 +223,7 @@ pub fn checksum_address(addr: &[u8; 20]) -> String {
     out
 }
 
-pub fn address_at(seed: &[u8; 64], index: u32) -> Result<[u8; 20]> {
+pub fn address_at<S: AsRef<[u8]> + ?Sized>(seed: &S, index: u32) -> Result<[u8; 20]> {
     let key = signing_key(seed, index)?;
     Ok(address_of(key.verifying_key()))
 }

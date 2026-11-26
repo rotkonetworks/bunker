@@ -9,6 +9,8 @@ use std::sync::Arc;
 use zeroize::Zeroizing;
 
 pub mod abi;
+pub mod backup;
+pub mod banana;
 pub mod cbor;
 pub mod display;
 pub mod erc7730;
@@ -21,6 +23,8 @@ pub mod tokenlist;
 pub mod tx;
 pub mod uint;
 pub mod ur_io;
+pub mod slip39;
+pub mod wallet;
 
 pub use display::{FieldKind, ReviewField};
 pub use error::BunkerError;
@@ -231,9 +235,23 @@ pub(crate) fn sign_with_key(
     token_list: Option<&[u8]>,
     key: &[u8; 32],
 ) -> Result<(TxReview, Vec<u8>)> {
-    let reviewed = keys::AccountPub::parse(account_xpub)?;
+    keys::AccountPub::parse(account_xpub)?;
     let seed = keys::seed_from_phrase(mnemonic)?;
-    if keys::AccountPub::from_seed(&seed)? != reviewed {
+    sign_with_seed(&seed[..], account_xpub, request_cbor, testnet, token_list, key)
+}
+
+/// [`sign_with_key`] from a BIP32 master seed (a BIP39 seed or a SLIP-39
+/// master secret): the one signing path behind every sign export.
+pub(crate) fn sign_with_seed(
+    seed: &[u8],
+    account_xpub: &str,
+    request_cbor: &[u8],
+    testnet: bool,
+    token_list: Option<&[u8]>,
+    key: &[u8; 32],
+) -> Result<(TxReview, Vec<u8>)> {
+    let reviewed = keys::AccountPub::parse(account_xpub)?;
+    if keys::AccountPub::from_seed(seed)? != reviewed {
         return Err(BunkerError::wrong_account(
             "The account key the review used does not belong to this recovery phrase, so the review may have \
              shown the wrong account. Nothing was signed. Unlock the account on the home screen to rebuild it, \
@@ -242,7 +260,7 @@ pub(crate) fn sign_with_key(
     }
     let list = tokenlist::load_for_chain(token_list, request::expected_chain(testnet), key)?;
     let tokens = display::Tokens::with_list(list.as_ref(), request::expected_chain(testnet));
-    let checked = request::check(request_cbor, &seed, testnet)?;
+    let checked = request::check(request_cbor, seed, testnet)?;
     let review = request::build_review_with(&checked, &tokens)?;
     let sig = request::sign_tx(&checked)?;
     Ok((review, request::signature_cbor(checked.request.request_id.as_ref(), &sig)))
