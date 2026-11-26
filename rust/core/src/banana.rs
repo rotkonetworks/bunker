@@ -44,7 +44,10 @@ fn check_share(text: &str) -> Result<()> {
         return Err(not_a_share());
     }
     let v = json::parse(text).map_err(|_| not_a_share())?;
-    if !v.is_object() || v.entries().any(|(k, _)| !matches!(k, "v" | "t" | "r" | "d" | "n")) {
+    if !v.is_object()
+        || v.entries()
+            .any(|(k, _)| !matches!(k, "v" | "t" | "r" | "d" | "n"))
+    {
         return Err(not_a_share());
     }
     let hex_body = if v["v"].is_null() {
@@ -52,7 +55,9 @@ fn check_share(text: &str) -> Result<()> {
     } else if v["v"].is_number() && v["v"].as_u64() == Some(1) {
         false
     } else {
-        return Err(BunkerError::qr("This Banana Split share is from a version Bunker does not know."));
+        return Err(BunkerError::qr(
+            "This Banana Split share is from a version Bunker does not know.",
+        ));
     };
     let title = v["t"].as_str().ok_or_else(not_a_share)?;
     if title.chars().count() > MAX_TITLE_CHARS {
@@ -89,7 +94,10 @@ fn decode_hex(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -129,7 +137,12 @@ impl BananaRestore {
 fn progress(s: &State) -> BananaProgress {
     let have = s.seen.len() as u32;
     let need = u32::from(s.need);
-    BananaProgress { title: s.title.clone(), have: have.min(need), need, complete: have >= need }
+    BananaProgress {
+        title: s.title.clone(),
+        have: have.min(need),
+        need,
+        complete: have >= need,
+    }
 }
 
 #[uniffi::export]
@@ -151,8 +164,12 @@ impl BananaRestore {
                 return Ok(progress(s));
             }
         }
-        let share = banana_recovery::Share::new(text.as_bytes().to_vec()).map_err(|_| not_a_share())?;
-        let need = u8::try_from(share.required_shards()).ok().filter(|r| *r >= 2).ok_or_else(not_a_share)?;
+        let share =
+            banana_recovery::Share::new(text.as_bytes().to_vec()).map_err(|_| not_a_share())?;
+        let need = u8::try_from(share.required_shards())
+            .ok()
+            .filter(|r| *r >= 2)
+            .ok_or_else(not_a_share)?;
         let title = share_title(&share);
         match guard.as_mut() {
             None => {
@@ -169,13 +186,22 @@ impl BananaRestore {
                     Ok(()) => s.seen.push(text),
                     // The same share id again, read from another rendering: not new.
                     Err(E::ShareAlreadyInSet) => {}
-                    Err(E::ShareTitleDifferent | E::ShareNonceDifferent | E::ShareRequiredShardsDifferent | E::ShareVersionDifferent) => {
+                    Err(
+                        E::ShareTitleDifferent
+                        | E::ShareNonceDifferent
+                        | E::ShareRequiredShardsDifferent
+                        | E::ShareVersionDifferent,
+                    ) => {
                         return Err(BunkerError::qr(format!(
                             "This share is from another Banana Split backup, not \"{}\".",
                             s.title
                         )))
                     }
-                    Err(_) => return Err(BunkerError::qr("This share does not fit the others; it may be damaged.")),
+                    Err(_) => {
+                        return Err(BunkerError::qr(
+                            "This share does not fit the others; it may be damaged.",
+                        ))
+                    }
                 }
             }
         }
@@ -196,9 +222,12 @@ impl BananaRestore {
     pub fn recover(&self, passphrase: String) -> Result<RecoveredWallet> {
         let passphrase = Zeroizing::new(passphrase);
         let guard = self.state();
-        let s = guard.as_ref().filter(|s| progress(s).complete).ok_or_else(|| {
-            BunkerError::InvalidMnemonic { message: "Not enough shares scanned yet.".into() }
-        })?;
+        let s = guard
+            .as_ref()
+            .filter(|s| progress(s).complete)
+            .ok_or_else(|| BunkerError::InvalidMnemonic {
+                message: "Not enough shares scanned yet.".into(),
+            })?;
         // Exactly as typed; a stray space at either end is forgiven on a second try.
         let mut attempt = s.set.recover_with_passphrase(&passphrase);
         if attempt.is_err() && passphrase.trim() != passphrase.as_str() {

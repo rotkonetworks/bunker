@@ -16,7 +16,10 @@ struct Vector {
 }
 
 fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
 }
 
 fn vectors() -> Vec<Vector> {
@@ -26,7 +29,12 @@ fn vectors() -> Vec<Vector> {
         .iter()
         .map(|c| Vector {
             name: c[0].as_str().unwrap().to_string(),
-            mnemonics: c[1].as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect(),
+            mnemonics: c[1]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m.as_str().unwrap().to_string())
+                .collect(),
             secret: unhex(c[2].as_str().unwrap()),
             xprv: c[3].as_str().unwrap().to_string(),
         })
@@ -49,7 +57,12 @@ fn official_vectors_combine() {
             assert_eq!(&got[..], &v.secret[..], "{}", v.name);
             // The master secret is the BIP32 seed.
             let root = XPrv::new(&v.secret).unwrap();
-            assert_eq!(&*root.to_string(Prefix::XPRV), v.xprv.as_str(), "{}", v.name);
+            assert_eq!(
+                &*root.to_string(Prefix::XPRV),
+                v.xprv.as_str(),
+                "{}",
+                v.name
+            );
             valid += 1;
         }
     }
@@ -70,7 +83,11 @@ fn official_vectors_through_the_restore_collector() {
                 break;
             }
         }
-        let recovered = if refused { None } else { r.recover("TREZOR".into()).ok() };
+        let recovered = if refused {
+            None
+        } else {
+            r.recover("TREZOR".into()).ok()
+        };
         if v.secret.is_empty() {
             assert!(recovered.is_none(), "{}: accepted", v.name);
             continue;
@@ -78,12 +95,19 @@ fn official_vectors_through_the_restore_collector() {
         let w = recovered.unwrap_or_else(|| panic!("{}: refused", v.name));
         let info = wallet_info(w.secret.clone()).unwrap();
         assert_eq!(info.kind, WalletKind::Slip39);
-        assert_eq!(info.words as usize, v.mnemonics[0].split(' ').count(), "{}", v.name);
+        assert_eq!(
+            info.words as usize,
+            v.mnemonics[0].split(' ').count(),
+            "{}",
+            v.name
+        );
         // Same account key as deriving straight from the vector's secret.
         let root = XPrv::new(&v.secret).unwrap();
         let expect_fp = u32::from_be_bytes(root.public_key().fingerprint());
         assert_eq!(w.fingerprint, format!("{expect_fp:08x}"), "{}", v.name);
-        assert!(wallet_account_xpub(w.secret).unwrap().starts_with(&format!("[{expect_fp:08x}/44'/60'/0']xpub")));
+        assert!(wallet_account_xpub(w.secret)
+            .unwrap()
+            .starts_with(&format!("[{expect_fp:08x}/44'/60'/0']xpub")));
     }
 }
 
@@ -93,7 +117,12 @@ fn official_vectors_through_the_restore_collector() {
 fn wrong_passphrase_gives_another_secret() {
     for v in vectors().iter().filter(|v| !v.secret.is_empty()) {
         let refs: Vec<&str> = v.mnemonics.iter().map(String::as_str).collect();
-        assert_ne!(&combine_mnemonics(&refs, "").unwrap()[..], &v.secret[..], "{}", v.name);
+        assert_ne!(
+            &combine_mnemonics(&refs, "").unwrap()[..],
+            &v.secret[..],
+            "{}",
+            v.name
+        );
     }
 }
 
@@ -107,7 +136,13 @@ fn dump_for_python() {
     for (t, n) in [(2, 3), (3, 5)] {
         let b = slip39::create(t, n, "TREZOR").unwrap();
         println!("SET {t} {n}");
-        println!("SECRET {}", b.master_secret.iter().map(|x| format!("{x:02x}")).collect::<String>());
+        println!(
+            "SECRET {}",
+            b.master_secret
+                .iter()
+                .map(|x| format!("{x:02x}"))
+                .collect::<String>()
+        );
         for s in &b.shares {
             println!("SHARE {}", s.as_str());
         }
@@ -137,11 +172,17 @@ fn python_made_shares_recover() {
     for (t, ms, shares) in PYTHON_SETS {
         let n = shares.len();
         for mask in 0u32..(1 << n) {
-            let pick: Vec<&str> = (0..n).filter(|i| mask & (1 << i) != 0).map(|i| shares[i]).collect();
+            let pick: Vec<&str> = (0..n)
+                .filter(|i| mask & (1 << i) != 0)
+                .map(|i| shares[i])
+                .collect();
             if pick.len() != *t {
                 continue;
             }
-            assert_eq!(&combine_mnemonics(&pick, "TREZOR").unwrap()[..], &unhex(ms)[..]);
+            assert_eq!(
+                &combine_mnemonics(&pick, "TREZOR").unwrap()[..],
+                &unhex(ms)[..]
+            );
         }
     }
 }
@@ -189,7 +230,10 @@ fn assert_all_subsets(sets: &[(usize, &str, &[&str])]) {
             assert!(!slip39::Share::parse(s).unwrap().extendable);
         }
         for mask in 0u32..(1 << n) {
-            let pick: Vec<&str> = (0..n).filter(|i| mask & (1 << i) != 0).map(|i| shares[i]).collect();
+            let pick: Vec<&str> = (0..n)
+                .filter(|i| mask & (1 << i) != 0)
+                .map(|i| shares[i])
+                .collect();
             let got = combine_mnemonics(&pick, "TREZOR");
             if pick.len() == *t {
                 assert_eq!(&got.unwrap()[..], &unhex(ms)[..]);

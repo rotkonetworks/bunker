@@ -76,7 +76,12 @@ impl U256 {
         if out[4..].iter().any(|&x| x != 0) {
             return None;
         }
-        Some(U256([out[0] as u64, out[1] as u64, out[2] as u64, out[3] as u64]))
+        Some(U256([
+            out[0] as u64,
+            out[1] as u64,
+            out[2] as u64,
+            out[3] as u64,
+        ]))
     }
 
     /// Divide in place by a small divisor, returning the remainder.
@@ -160,7 +165,10 @@ mod tests {
 
     #[test]
     fn add_overflow() {
-        assert_eq!(U256::from_u64(u64::MAX).checked_add(&U256::from_u64(1)), Some(U256([0, 1, 0, 0])));
+        assert_eq!(
+            U256::from_u64(u64::MAX).checked_add(&U256::from_u64(1)),
+            Some(U256([0, 1, 0, 0]))
+        );
         assert!(U256::MAX.checked_add(&U256::from_u64(1)).is_none());
     }
 

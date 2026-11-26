@@ -48,7 +48,8 @@ fn refuse(why: impl std::fmt::Display) -> BunkerError {
 }
 
 /// `encodeType` of the EIP-2612 permit.
-pub const PERMIT_2612: &str = "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)";
+pub const PERMIT_2612: &str =
+    "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)";
 
 /// What a typed-data review shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,17 +71,30 @@ struct Rendered {
 
 /// Describe typed data whose domain chain is `chain_id` (already checked by
 /// the caller) for the signing account `from`.
-pub fn describe(td: &TypedData, chain_id: u64, from: &[u8; 20], tokens: &Tokens) -> Result<TypedDisplay> {
+pub fn describe(
+    td: &TypedData,
+    chain_id: u64,
+    from: &[u8; 20],
+    tokens: &Tokens,
+) -> Result<TypedDisplay> {
     Ok(render(td, chain_id, from, tokens)?.display)
 }
 
 fn render(td: &TypedData, chain_id: u64, from: &[u8; 20], tokens: &Tokens) -> Result<Rendered> {
-    let contract = td.domain.verifying_contract.ok_or_else(|| refuse("the domain names no verifyingContract"))?;
+    let contract = td
+        .domain
+        .verifying_contract
+        .ok_or_else(|| refuse("the domain names no verifyingContract"))?;
     let mut r = if td.encode_type() == PERMIT_2612 {
         permit_2612(td, chain_id, &contract, from, tokens)?
     } else {
-        let (d, f) = find(chain_id, &contract, td)?
-            .ok_or_else(|| refuse(format_args!("no descriptor for {} on {}", td.primary_type, checksum_address(&contract))))?;
+        let (d, f) = find(chain_id, &contract, td)?.ok_or_else(|| {
+            refuse(format_args!(
+                "no descriptor for {} on {}",
+                td.primary_type,
+                checksum_address(&contract)
+            ))
+        })?;
         render_descriptor(d, f, td, chain_id, &contract, from, tokens)?
     };
     // The domain: the chain is the review's, the contract a field; the rest
@@ -91,12 +105,28 @@ fn render(td: &TypedData, chain_id: u64, from: &[u8; 20], tokens: &Tokens) -> Re
     for leaf in crate::eip712::leaves(&td.domain_value) {
         let path = format!("domain.{}", leaf.path);
         if !r.covered.contains(&path) {
-            details.push(ReviewField::new(&path, detail_text(leaf.value, from), FieldKind::Raw));
+            details.push(ReviewField::new(
+                &path,
+                detail_text(leaf.value, from),
+                FieldKind::Raw,
+            ));
         }
     }
-    details.push(ReviewField::new("Primary type", td.primary_type.clone(), FieldKind::Raw));
-    details.push(ReviewField::new("Domain hash", hex(&td.domain_separator), FieldKind::Raw));
-    details.push(ReviewField::new("Message hash", hex(&td.message_hash), FieldKind::Raw));
+    details.push(ReviewField::new(
+        "Primary type",
+        td.primary_type.clone(),
+        FieldKind::Raw,
+    ));
+    details.push(ReviewField::new(
+        "Domain hash",
+        hex(&td.domain_separator),
+        FieldKind::Raw,
+    ));
+    details.push(ReviewField::new(
+        "Message hash",
+        hex(&td.message_hash),
+        FieldKind::Raw,
+    ));
     r.display.details.extend(details);
     r.display.warnings.extend(tokens.take_warnings());
     Ok(r)
@@ -128,9 +158,15 @@ fn notice(td: &TypedData) -> String {
 
 fn address_text(a: &[u8; 20], from: &[u8; 20]) -> (String, FieldKind) {
     if a == from {
-        (format!("{} (this account)", checksum_address(a)), FieldKind::Raw)
+        (
+            format!("{} (this account)", checksum_address(a)),
+            FieldKind::Raw,
+        )
     } else if *a == [0; 20] {
-        (format!("{} (zero address)", checksum_address(a)), FieldKind::Raw)
+        (
+            format!("{} (zero address)", checksum_address(a)),
+            FieldKind::Raw,
+        )
     } else {
         (checksum_address(a), FieldKind::Address)
     }
@@ -150,9 +186,16 @@ fn raw_text(v: &Value, from: &[u8; 20]) -> (String, FieldKind) {
         Value::Int(n, u) => (int_text(*n, u), FieldKind::Raw),
         Value::FixedBytes(b) => (hex(b), FieldKind::Raw),
         Value::Bytes(b) if b.is_empty() => ("empty (0 bytes)".into(), FieldKind::Raw),
-        Value::Bytes(b) if b.len() <= erc7730::MAX_DETAIL_BYTES => (format!("{} ({} bytes)", hex(b), b.len()), FieldKind::Raw),
+        Value::Bytes(b) if b.len() <= erc7730::MAX_DETAIL_BYTES => {
+            (format!("{} ({} bytes)", hex(b), b.len()), FieldKind::Raw)
+        }
         Value::Bytes(b) => (
-            format!("{}... ({} bytes, first {} shown)", hex(&b[..erc7730::MAX_DETAIL_BYTES]), b.len(), erc7730::MAX_DETAIL_BYTES),
+            format!(
+                "{}... ({} bytes, first {} shown)",
+                hex(&b[..erc7730::MAX_DETAIL_BYTES]),
+                b.len(),
+                erc7730::MAX_DETAIL_BYTES
+            ),
             FieldKind::Raw,
         ),
         Value::String(s) if s.is_empty() => ("empty text".into(), FieldKind::Raw),
@@ -178,15 +221,30 @@ fn member<'a>(td: &'a TypedData, name: &str) -> Result<&'a Value> {
 
 // ---- EIP-2612 permit ------------------------------------------------------------------
 
-fn permit_2612(td: &TypedData, chain_id: u64, token: &[u8; 20], from: &[u8; 20], tokens: &Tokens) -> Result<Rendered> {
-    let (Value::Address(owner), Value::Address(spender), Value::Uint(value), Value::Uint(nonce), Value::Uint(deadline)) = (
+fn permit_2612(
+    td: &TypedData,
+    chain_id: u64,
+    token: &[u8; 20],
+    from: &[u8; 20],
+    tokens: &Tokens,
+) -> Result<Rendered> {
+    let (
+        Value::Address(owner),
+        Value::Address(spender),
+        Value::Uint(value),
+        Value::Uint(nonce),
+        Value::Uint(deadline),
+    ) = (
         member(td, "owner")?,
         member(td, "spender")?,
         member(td, "value")?,
         member(td, "nonce")?,
         member(td, "deadline")?,
-    ) else {
-        return Err(BunkerError::internal("Permit members have unexpected types."));
+    )
+    else {
+        return Err(BunkerError::internal(
+            "Permit members have unexpected types.",
+        ));
     };
     let info = tokens.info(chain_id, token);
     let mut warnings = Vec::new();
@@ -211,7 +269,9 @@ fn permit_2612(td: &TypedData, chain_id: u64, token: &[u8; 20], from: &[u8; 20],
                 .into(),
         );
     } else if !value.is_zero() {
-        warnings.push("The spender will be able to move this amount of the token from this account.".into());
+        warnings.push(
+            "The spender will be able to move this amount of the token from this account.".into(),
+        );
     }
     if owner != from {
         warnings.push(format!(
@@ -226,7 +286,9 @@ fn permit_2612(td: &TypedData, chain_id: u64, token: &[u8; 20], from: &[u8; 20],
         None => format!("Unknown token {}", checksum_address(token)),
     };
     let (owner_text, owner_kind) = address_text(owner, from);
-    let deadline_text = if deadline.top_bit() || format_date_of(deadline, 256).ends_with("(not a date before the year 10000)") {
+    let deadline_text = if deadline.top_bit()
+        || format_date_of(deadline, 256).ends_with("(not a date before the year 10000)")
+    {
         format!("never expires ({})", deadline.to_dec_string())
     } else {
         format_date_of(deadline, 256)
@@ -239,7 +301,10 @@ fn permit_2612(td: &TypedData, chain_id: u64, token: &[u8; 20], from: &[u8; 20],
         ReviewField::new("Valid until", deadline_text, FieldKind::Raw),
         ReviewField::new("Permit nonce", nonce.to_dec_string(), FieldKind::Raw),
     ];
-    let what = info.as_ref().map(|t| t.symbol.clone()).unwrap_or_else(|| "tokens".into());
+    let what = info
+        .as_ref()
+        .map(|t| t.symbol.clone())
+        .unwrap_or_else(|| "tokens".into());
     let notice = if value.is_zero() {
         format!(
             "Off-chain signature. Signing this sets the allowance of {} for {what} to zero once anyone submits it.",
@@ -254,13 +319,21 @@ fn permit_2612(td: &TypedData, chain_id: u64, token: &[u8; 20], from: &[u8; 20],
     };
     Ok(Rendered {
         display: TypedDisplay {
-            title: if value.is_zero() { "Permit: revoke token allowance" } else { "Permit token spending" }.into(),
+            title: if value.is_zero() {
+                "Permit: revoke token allowance"
+            } else {
+                "Permit token spending"
+            }
+            .into(),
             fields,
             details: Vec::new(),
             warnings,
             notice,
         },
-        covered: ["owner", "spender", "value", "nonce", "deadline"].iter().map(|s| s.to_string()).collect(),
+        covered: ["owner", "spender", "value", "nonce", "deadline"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
     })
 }
 
@@ -269,17 +342,32 @@ fn permit_2612(td: &TypedData, chain_id: u64, token: &[u8; 20], from: &[u8; 20],
 /// Vendored and local `eip712` descriptors. Include-only files are listed so
 /// that `includes` resolves.
 const EIP712_FILES: &[(&str, &str)] = &[
-    ("uniswap--common-eip712-uniswap.json", include_str!("../erc7730/descriptors/uniswap--common-eip712-uniswap.json")),
-    ("uniswap--eip712-uniswap-permit2.json", include_str!("../erc7730/descriptors/uniswap--eip712-uniswap-permit2.json")),
-    ("1inch--eip712-1inch-limit-order.json", include_str!("../erc7730/descriptors/1inch--eip712-1inch-limit-order.json")),
-    ("1inch--eip712-AggregationRouterV6.json", include_str!("../erc7730/descriptors/1inch--eip712-AggregationRouterV6.json")),
+    (
+        "uniswap--common-eip712-uniswap.json",
+        include_str!("../erc7730/descriptors/uniswap--common-eip712-uniswap.json"),
+    ),
+    (
+        "uniswap--eip712-uniswap-permit2.json",
+        include_str!("../erc7730/descriptors/uniswap--eip712-uniswap-permit2.json"),
+    ),
+    (
+        "1inch--eip712-1inch-limit-order.json",
+        include_str!("../erc7730/descriptors/1inch--eip712-1inch-limit-order.json"),
+    ),
+    (
+        "1inch--eip712-AggregationRouterV6.json",
+        include_str!("../erc7730/descriptors/1inch--eip712-AggregationRouterV6.json"),
+    ),
     // Bunker's own (erc7730/local/, CC0). PancakeSwap's Permit2: BSC row of
     // https://developer.pancakeswap.finance/contracts/permit2/addresses
     // (fetched 2026-11-26). Its DOMAIN_SEPARATOR() on chain 56 equals
     // hashStruct(EIP712Domain{name: "Permit2", chainId: 56,
     // verifyingContract}) (0x024cdb51...). The display section is the
     // registry's Uniswap Permit2 one.
-    (PANCAKE_PERMIT2, include_str!("../erc7730/local/pancakeswap--eip712-Permit2.json")),
+    (
+        PANCAKE_PERMIT2,
+        include_str!("../erc7730/local/pancakeswap--eip712-Permit2.json"),
+    ),
 ];
 
 const PANCAKE_PERMIT2: &str = "pancakeswap--eip712-Permit2.json";
@@ -341,7 +429,10 @@ fn load() -> std::result::Result<Vec<Descriptor>, String> {
         for dep in &d.deployments {
             for f in &d.formats {
                 if !seen.insert((*dep, f.type_hash)) {
-                    return Err(format!("{}: {} on {dep:?} is bound by two descriptors", d.file, f.primary));
+                    return Err(format!(
+                        "{}: {} on {dep:?} is bound by two descriptors",
+                        d.file, f.primary
+                    ));
                 }
             }
         }
@@ -350,18 +441,31 @@ fn load() -> std::result::Result<Vec<Descriptor>, String> {
 }
 
 fn build(file: &'static str, root: JsonValue) -> std::result::Result<Descriptor, String> {
-    let ctx = root.get("context").and_then(JsonValue::as_object).ok_or("no context")?;
+    let ctx = root
+        .get("context")
+        .and_then(JsonValue::as_object)
+        .ok_or("no context")?;
     if let Some(k) = ctx.keys().find(|k| *k != "eip712" && *k != "$id") {
         return Err(format!("context key {k} is not supported"));
     }
-    let e = ctx.get("eip712").and_then(JsonValue::as_object).ok_or("no context.eip712")?;
+    let e = ctx
+        .get("eip712")
+        .and_then(JsonValue::as_object)
+        .ok_or("no context.eip712")?;
     if let Some(k) = e.keys().find(|k| *k != "deployments" && *k != "domain") {
         // domainSeparator, schemas, and anything newer.
         return Err(format!("context.eip712.{k} is not supported"));
     }
     let mut deployments = Vec::new();
-    for d in e.get("deployments").and_then(JsonValue::as_array).ok_or("no deployments")? {
-        let chain = d.get("chainId").and_then(JsonValue::as_u64).ok_or("deployment without chainId")?;
+    for d in e
+        .get("deployments")
+        .and_then(JsonValue::as_array)
+        .ok_or("no deployments")?
+    {
+        let chain = d
+            .get("chainId")
+            .and_then(JsonValue::as_u64)
+            .ok_or("deployment without chainId")?;
         let addr = d
             .get("address")
             .and_then(JsonValue::as_str)
@@ -375,7 +479,10 @@ fn build(file: &'static str, root: JsonValue) -> std::result::Result<Descriptor,
     let (mut domain_name, mut domain_version) = (None, None);
     if let Some(dom) = e.get("domain") {
         for (k, v) in dom.as_object().ok_or("domain is not an object")? {
-            let s = v.as_str().ok_or_else(|| format!("domain.{k} is not a string"))?.to_string();
+            let s = v
+                .as_str()
+                .ok_or_else(|| format!("domain.{k} is not a string"))?
+                .to_string();
             match k.as_str() {
                 "name" => domain_name = Some(s),
                 "version" => domain_version = Some(s),
@@ -383,37 +490,74 @@ fn build(file: &'static str, root: JsonValue) -> std::result::Result<Descriptor,
             }
         }
     }
-    let owner = root.pointer("/metadata/owner").and_then(JsonValue::as_str).ok_or("no metadata.owner")?.to_string();
-    let contract_name = root.pointer("/metadata/contractName").and_then(JsonValue::as_str).map(str::to_string);
+    let owner = root
+        .pointer("/metadata/owner")
+        .and_then(JsonValue::as_str)
+        .ok_or("no metadata.owner")?
+        .to_string();
+    let contract_name = root
+        .pointer("/metadata/contractName")
+        .and_then(JsonValue::as_str)
+        .map(str::to_string);
     let mut formats = Vec::new();
-    for key in root.pointer("/display/formats").and_then(JsonValue::as_object).ok_or("no display.formats")?.keys() {
+    for key in root
+        .pointer("/display/formats")
+        .and_then(JsonValue::as_object)
+        .ok_or("no display.formats")?
+        .keys()
+    {
         let types = Types::from_encode_type(key).map_err(|e| format!("format key {key}: {e}"))?;
         let primary = types.0[0].name.clone();
         let type_hash = types.type_hash(&primary);
         if formats.iter().any(|f: &Format| f.type_hash == type_hash) {
             return Err(format!("two formats for {primary}"));
         }
-        formats.push(Format { key: key.clone(), types, primary, type_hash });
+        formats.push(Format {
+            key: key.clone(),
+            types,
+            primary,
+            type_hash,
+        });
     }
-    Ok(Descriptor { file, owner, contract_name, deployments, domain_name, domain_version, formats, root })
+    Ok(Descriptor {
+        file,
+        owner,
+        contract_name,
+        deployments,
+        domain_name,
+        domain_version,
+        formats,
+        root,
+    })
 }
 
 /// The descriptor and format for this message, if one is bound to its
 /// deployment and type. A bound descriptor whose domain constraint differs is
 /// a refusal, not a miss.
-fn find(chain_id: u64, contract: &[u8; 20], td: &TypedData) -> Result<Option<(&'static Descriptor, &'static Format)>> {
+fn find(
+    chain_id: u64,
+    contract: &[u8; 20],
+    td: &TypedData,
+) -> Result<Option<(&'static Descriptor, &'static Format)>> {
     let th = td.types.type_hash(&td.primary_type);
     for d in descriptors()? {
         if !d.deployments.contains(&(chain_id, *contract)) {
             continue;
         }
-        let Some(f) = d.formats.iter().find(|f| f.type_hash == th) else { continue };
-        for (what, want, got) in [("name", &d.domain_name, &td.domain.name), ("version", &d.domain_version, &td.domain.version)] {
+        let Some(f) = d.formats.iter().find(|f| f.type_hash == th) else {
+            continue;
+        };
+        for (what, want, got) in [
+            ("name", &d.domain_name, &td.domain.name),
+            ("version", &d.domain_version, &td.domain.version),
+        ] {
             if let Some(w) = want {
                 if got.as_ref() != Some(w) {
                     return Err(refuse(format_args!(
                         "the domain {what} is {}, but {}'s descriptor requires \"{w}\"",
-                        got.as_ref().map(|g| format!("\"{g}\"")).unwrap_or_else(|| "missing".into()),
+                        got.as_ref()
+                            .map(|g| format!("\"{g}\""))
+                            .unwrap_or_else(|| "missing".into()),
                         d.owner
                     )));
                 }
@@ -452,7 +596,9 @@ fn parse_path(p: &str) -> std::result::Result<Path, String> {
     if p.starts_with('@') || p.starts_with('$') {
         return Err(format!("path {p} is not supported"));
     }
-    Ok(Path::Message(parse_segments(p.strip_prefix("#.").unwrap_or(p))?))
+    Ok(Path::Message(parse_segments(
+        p.strip_prefix("#.").unwrap_or(p),
+    )?))
 }
 
 fn parse_segments(rel: &str) -> std::result::Result<Vec<Seg>, String> {
@@ -463,7 +609,10 @@ fn parse_segments(rel: &str) -> std::result::Result<Vec<Seg>, String> {
             None => (part, ""),
         };
         if !name.is_empty() {
-            if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$') {
+            if !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$')
+            {
                 return Err(format!("path {rel} is not supported"));
             }
             segs.push(Seg::Name(name.to_string()));
@@ -471,7 +620,9 @@ fn parse_segments(rel: &str) -> std::result::Result<Vec<Seg>, String> {
             return Err(format!("path {rel} is not supported"));
         }
         while !rest.is_empty() {
-            let close = rest.find(']').ok_or_else(|| format!("path {rel} is not supported"))?;
+            let close = rest
+                .find(']')
+                .ok_or_else(|| format!("path {rel} is not supported"))?;
             if !rest.starts_with('[') {
                 return Err(format!("path {rel} is not supported"));
             }
@@ -480,10 +631,17 @@ fn parse_segments(rel: &str) -> std::result::Result<Vec<Seg>, String> {
                 segs.push(Seg::All);
             } else {
                 let digits = inner.strip_prefix('-').unwrap_or(inner);
-                if digits.is_empty() || digits.len() > 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                if digits.is_empty()
+                    || digits.len() > 4
+                    || !digits.bytes().all(|b| b.is_ascii_digit())
+                {
                     return Err(format!("path {rel} uses a slice, which is not supported"));
                 }
-                segs.push(Seg::Index(inner.parse().map_err(|_| format!("path {rel} is not supported"))?));
+                segs.push(Seg::Index(
+                    inner
+                        .parse()
+                        .map_err(|_| format!("path {rel} is not supported"))?,
+                ));
             }
             rest = &rest[close + 1..];
         }
@@ -526,8 +684,15 @@ fn resolve<'a>(msg: &'a Value, segs: &[Seg], binding: &[usize]) -> Result<(&'a V
     for s in segs {
         v = match (s, v) {
             (Seg::Name(n), Value::Struct(ms)) => {
-                at = if at.is_empty() { n.clone() } else { format!("{at}.{n}") };
-                ms.iter().find(|(k, _)| k == n).map(|(_, x)| x).ok_or_else(mismatch)?
+                at = if at.is_empty() {
+                    n.clone()
+                } else {
+                    format!("{at}.{n}")
+                };
+                ms.iter()
+                    .find(|(k, _)| k == n)
+                    .map(|(_, x)| x)
+                    .ok_or_else(mismatch)?
             }
             (Seg::Index(i), Value::Array(xs)) => {
                 let len = xs.len() as i64;
@@ -559,7 +724,9 @@ fn bindings(msg: &Value, segs: &[Seg]) -> Result<Vec<Vec<usize>>> {
         let mut next = Vec::new();
         for b in &out {
             let (v, _) = resolve(msg, &segs[..k], b)?;
-            let Value::Array(xs) = v else { return Err(refuse("a descriptor iterates over a non-array")) };
+            let Value::Array(xs) = v else {
+                return Err(refuse("a descriptor iterates over a non-array"));
+            };
             for i in 0..xs.len() {
                 let mut nb = b.clone();
                 nb.push(i);
@@ -582,11 +749,24 @@ enum TokenRef {
 #[derive(Debug, Clone)]
 enum Fmt {
     Raw,
-    AddressName { sender: Vec<[u8; 20]>, token: bool },
-    TokenAmount { token: TokenRef, native: Vec<[u8; 20]>, threshold: Option<U256>, message: String },
-    Amount { threshold: Option<U256>, message: String },
+    AddressName {
+        sender: Vec<[u8; 20]>,
+        token: bool,
+    },
+    TokenAmount {
+        token: TokenRef,
+        native: Vec<[u8; 20]>,
+        threshold: Option<U256>,
+        message: String,
+    },
+    Amount {
+        threshold: Option<U256>,
+        message: String,
+    },
     /// Bit width of the member, to recognise its all-ones "never" value.
-    Date { bits: u16 },
+    Date {
+        bits: u16,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -601,12 +781,18 @@ struct FieldPlan {
 enum Plan {
     Field(FieldPlan),
     /// An iterated group: its members are rendered element by element.
-    Group { prefix: Vec<Seg>, fields: Vec<FieldPlan> },
+    Group {
+        prefix: Vec<Seg>,
+        fields: Vec<FieldPlan>,
+    },
 }
 
 const FIELD_KEYS: &[&str] = &["path", "label", "format", "params", "visible", "$id"];
 
-fn str_param<'a>(params: &'a Map<String, JsonValue>, k: &str) -> std::result::Result<Option<&'a str>, String> {
+fn str_param<'a>(
+    params: &'a Map<String, JsonValue>,
+    k: &str,
+) -> std::result::Result<Option<&'a str>, String> {
     match params.get(k) {
         None => Ok(None),
         Some(JsonValue::String(s)) => Ok(Some(s)),
@@ -627,7 +813,10 @@ fn constant_address(root: &JsonValue, v: &JsonValue) -> std::result::Result<[u8;
     parse_address(s).ok_or_else(|| format!("{s} is not an address"))
 }
 
-fn address_list(root: &JsonValue, v: Option<&JsonValue>) -> std::result::Result<Vec<[u8; 20]>, String> {
+fn address_list(
+    root: &JsonValue,
+    v: Option<&JsonValue>,
+) -> std::result::Result<Vec<[u8; 20]>, String> {
     match v {
         None => Ok(Vec::new()),
         Some(JsonValue::Array(a)) => a.iter().map(|x| constant_address(root, x)).collect(),
@@ -638,8 +827,13 @@ fn address_list(root: &JsonValue, v: Option<&JsonValue>) -> std::result::Result<
 fn threshold(v: Option<&JsonValue>) -> std::result::Result<Option<U256>, String> {
     match v {
         None => Ok(None),
-        Some(JsonValue::String(s)) => parse_u256(s).map(Some).ok_or_else(|| format!("bad threshold {s}")),
-        Some(JsonValue::Number(n)) => n.as_u64().map(|x| Some(U256::from_u64(x))).ok_or_else(|| "bad threshold".into()),
+        Some(JsonValue::String(s)) => parse_u256(s)
+            .map(Some)
+            .ok_or_else(|| format!("bad threshold {s}")),
+        Some(JsonValue::Number(n)) => n
+            .as_u64()
+            .map(|x| Some(U256::from_u64(x)))
+            .ok_or_else(|| "bad threshold".into()),
         Some(_) => Err("bad threshold".into()),
     }
 }
@@ -656,12 +850,20 @@ fn is_address(t: &FieldType) -> bool {
 }
 
 /// `prefix` is the group's path for a member of a group.
-fn compile_field(d: &Descriptor, f: &Format, field: &JsonValue, prefix: Option<&[Seg]>) -> std::result::Result<FieldPlan, String> {
+fn compile_field(
+    d: &Descriptor,
+    f: &Format,
+    field: &JsonValue,
+    prefix: Option<&[Seg]>,
+) -> std::result::Result<FieldPlan, String> {
     let obj = field.as_object().ok_or("a field is not an object")?;
     if let Some(k) = obj.keys().find(|k| !FIELD_KEYS.contains(&k.as_str())) {
         return Err(format!("field key {k} is not supported"));
     }
-    let path_str = obj.get("path").and_then(JsonValue::as_str).ok_or("a field has no path")?;
+    let path_str = obj
+        .get("path")
+        .and_then(JsonValue::as_str)
+        .ok_or("a field has no path")?;
     let join = |p: &str| -> std::result::Result<Path, String> {
         match (prefix, p.starts_with(['#', '@', '$'])) {
             (Some(pre), false) => {
@@ -679,7 +881,9 @@ fn compile_field(d: &Descriptor, f: &Format, field: &JsonValue, prefix: Option<&
     };
     if let (Some(pre), Path::Message(segs)) = (prefix, &path) {
         if iterations(segs) != iterations(pre) {
-            return Err(format!("{path_str}: iteration inside an iterated group is not supported"));
+            return Err(format!(
+                "{path_str}: iteration inside an iterated group is not supported"
+            ));
         }
     }
     let hidden = match obj.get("visible") {
@@ -688,14 +892,25 @@ fn compile_field(d: &Descriptor, f: &Format, field: &JsonValue, prefix: Option<&
         Some(JsonValue::String(s)) if s == "never" => true,
         Some(_) => return Err(format!("{path_str}: visibility rule is not supported")),
     };
-    let label = obj.get("label").and_then(JsonValue::as_str).unwrap_or("").to_string();
+    let label = obj
+        .get("label")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
     if hidden {
-        return Ok(FieldPlan { label, path, format: None });
+        return Ok(FieldPlan {
+            label,
+            path,
+            format: None,
+        });
     }
     if label.is_empty() {
         return Err(format!("{path_str}: shown field has no label"));
     }
-    let fmt = obj.get("format").and_then(JsonValue::as_str).ok_or_else(|| format!("{path_str}: shown field has no format"))?;
+    let fmt = obj
+        .get("format")
+        .and_then(JsonValue::as_str)
+        .ok_or_else(|| format!("{path_str}: shown field has no format"))?;
     let empty = Map::new();
     let params = match obj.get("params") {
         None => &empty,
@@ -706,18 +921,31 @@ fn compile_field(d: &Descriptor, f: &Format, field: &JsonValue, prefix: Option<&
         "raw" => &[],
         "date" => &["encoding"],
         "addressName" => &["types", "sources", "senderAddress"],
-        "tokenAmount" => &["tokenPath", "token", "nativeCurrencyAddress", "threshold", "message"],
+        "tokenAmount" => &[
+            "tokenPath",
+            "token",
+            "nativeCurrencyAddress",
+            "threshold",
+            "message",
+        ],
         "amount" => &["threshold", "message"],
         other => return Err(format!("format {other} is not supported")),
     };
     if let Some(k) = params.keys().find(|k| !allowed.contains(&k.as_str())) {
-        return Err(format!("{path_str}: parameter {k} of format {fmt} is not supported"));
+        return Err(format!(
+            "{path_str}: parameter {k} of format {fmt} is not supported"
+        ));
     }
-    let need_uint = || uint_bits(&leaf).ok_or_else(|| format!("{path_str}: format {fmt} needs an unsigned integer"));
+    let need_uint = || {
+        uint_bits(&leaf)
+            .ok_or_else(|| format!("{path_str}: format {fmt} needs an unsigned integer"))
+    };
     let format = match fmt {
         "raw" => {
             if !matches!(leaf, FieldType::Atomic(_)) {
-                return Err(format!("{path_str}: raw display of a struct or array is not supported"));
+                return Err(format!(
+                    "{path_str}: raw display of a struct or array is not supported"
+                ));
             }
             Fmt::Raw
         }
@@ -730,7 +958,10 @@ fn compile_field(d: &Descriptor, f: &Format, field: &JsonValue, prefix: Option<&
                 Some(JsonValue::Array(a)) => a.iter().any(|t| t.as_str() == Some("token")),
                 Some(_) => return Err("types is not an array".into()),
             };
-            Fmt::AddressName { sender: address_list(&d.root, params.get("senderAddress"))?, token }
+            Fmt::AddressName {
+                sender: address_list(&d.root, params.get("senderAddress"))?,
+                token,
+            }
         }
         "tokenAmount" => {
             need_uint()?;
@@ -749,20 +980,28 @@ fn compile_field(d: &Descriptor, f: &Format, field: &JsonValue, prefix: Option<&
                                 _ => 0,
                             };
                             if iterations(segs) > fi {
-                                return Err(format!("token path {p} iterates more than its amount"));
+                                return Err(format!(
+                                    "token path {p} iterates more than its amount"
+                                ));
                             }
                         }
                     }
                     TokenRef::Path(tp)
                 }
                 (None, Some(c)) => TokenRef::Const(constant_address(&d.root, c)?),
-                _ => return Err(format!("{path_str}: tokenAmount needs exactly one of tokenPath and token")),
+                _ => {
+                    return Err(format!(
+                        "{path_str}: tokenAmount needs exactly one of tokenPath and token"
+                    ))
+                }
             };
             Fmt::TokenAmount {
                 token,
                 native: address_list(&d.root, params.get("nativeCurrencyAddress"))?,
                 threshold: threshold(params.get("threshold"))?,
-                message: str_param(params, "message")?.unwrap_or("Unlimited").to_string(),
+                message: str_param(params, "message")?
+                    .unwrap_or("Unlimited")
+                    .to_string(),
             }
         }
         "amount" => {
@@ -781,7 +1020,11 @@ fn compile_field(d: &Descriptor, f: &Format, field: &JsonValue, prefix: Option<&
         }
         _ => unreachable!("checked above"),
     };
-    Ok(FieldPlan { label, path, format: Some(format) })
+    Ok(FieldPlan {
+        label,
+        path,
+        format: Some(format),
+    })
 }
 
 fn compile(d: &Descriptor, f: &Format) -> std::result::Result<Vec<Plan>, String> {
@@ -791,14 +1034,21 @@ fn compile(d: &Descriptor, f: &Format) -> std::result::Result<Vec<Plan>, String>
         .and_then(|x| x.get(&f.key))
         .and_then(JsonValue::as_object)
         .ok_or("format entry missing")?;
-    if let Some(k) = spec.keys().find(|k| !["$id", "intent", "interpolatedIntent", "fields"].contains(&k.as_str())) {
+    if let Some(k) = spec
+        .keys()
+        .find(|k| !["$id", "intent", "interpolatedIntent", "fields"].contains(&k.as_str()))
+    {
         return Err(format!("format key {k} is not supported"));
     }
     if !spec.get("intent").is_some_and(JsonValue::is_string) {
         return Err("intent is missing or not a plain string".into());
     }
     let mut plans = Vec::new();
-    for x in spec.get("fields").and_then(JsonValue::as_array).ok_or("no fields")? {
+    for x in spec
+        .get("fields")
+        .and_then(JsonValue::as_array)
+        .ok_or("no fields")?
+    {
         match x.get("fields") {
             None => plans.push(Plan::Field(compile_field(d, f, x, None)?)),
             Some(inner) => {
@@ -806,7 +1056,10 @@ fn compile(d: &Descriptor, f: &Format) -> std::result::Result<Vec<Plan>, String>
                 if let Some(k) = obj.keys().find(|k| *k != "path" && *k != "fields") {
                     return Err(format!("field group key {k} is not supported"));
                 }
-                let gp = obj.get("path").and_then(JsonValue::as_str).ok_or("field group without a path")?;
+                let gp = obj
+                    .get("path")
+                    .and_then(JsonValue::as_str)
+                    .ok_or("field group without a path")?;
                 let Path::Message(prefix) = parse_path(gp)? else {
                     return Err(format!("field group path {gp} is not supported"));
                 };
@@ -834,7 +1087,10 @@ fn compile(d: &Descriptor, f: &Format) -> std::result::Result<Vec<Plan>, String>
 
 /// Whether each format of a descriptor is supported, with the reason if not.
 pub fn support_report(d: &Descriptor) -> Vec<(String, std::result::Result<(), String>)> {
-    d.formats.iter().map(|f| (f.primary.clone(), compile(d, f).map(|_| ()))).collect()
+    d.formats
+        .iter()
+        .map(|f| (f.primary.clone(), compile(d, f).map(|_| ())))
+        .collect()
 }
 
 // ---- descriptor rendering -------------------------------------------------------------
@@ -853,7 +1109,11 @@ impl Ctx<'_> {
             Path::To => Ok((Value::Address(self.contract), None)),
             Path::From => Ok((Value::Address(self.from), None)),
             Path::Message(segs) => {
-                let (v, at) = resolve(&self.td.message, segs, &binding[..iterations(segs).min(binding.len())])?;
+                let (v, at) = resolve(
+                    &self.td.message,
+                    segs,
+                    &binding[..iterations(segs).min(binding.len())],
+                )?;
                 Ok((v.clone(), Some(at)))
             }
         }
@@ -863,8 +1123,19 @@ impl Ctx<'_> {
 fn label_of(label: &str, binding: &[usize], counts: &[usize]) -> String {
     match binding {
         [] => label.to_string(),
-        [i] => format!("{label} ({} of {})", i + 1, counts.first().copied().unwrap_or(0)),
-        _ => format!("{label} (item {})", binding.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(".")),
+        [i] => format!(
+            "{label} ({} of {})",
+            i + 1,
+            counts.first().copied().unwrap_or(0)
+        ),
+        _ => format!(
+            "{label} (item {})",
+            binding
+                .iter()
+                .map(|i| (i + 1).to_string())
+                .collect::<Vec<_>>()
+                .join(".")
+        ),
     }
 }
 
@@ -876,7 +1147,9 @@ fn render_plan(
     out: &mut Rendered,
 ) -> Result<()> {
     let (v, at) = cx.value_at(&plan.path, binding)?;
-    let Some(format) = &plan.format else { return Ok(()) };
+    let Some(format) = &plan.format else {
+        return Ok(());
+    };
     let label = label_of(&plan.label, binding, counts);
     let as_uint = |v: &Value| match v {
         Value::Uint(u) => Ok(*u),
@@ -895,7 +1168,11 @@ fn render_plan(
         Fmt::AddressName { sender, token } => {
             let a = as_address(&v)?;
             let a = if sender.contains(&a) { cx.from } else { a };
-            match if *token { cx.tokens.info(cx.chain_id, &a) } else { None } {
+            match if *token {
+                cx.tokens.info(cx.chain_id, &a)
+            } else {
+                None
+            } {
                 Some(t) => ReviewField::new(&label, t.label(&a), FieldKind::Raw),
                 None => {
                     let (text, kind) = address_text(&a, &cx.from);
@@ -903,7 +1180,12 @@ fn render_plan(
                 }
             }
         }
-        Fmt::TokenAmount { token, native, threshold, message } => {
+        Fmt::TokenAmount {
+            token,
+            native,
+            threshold,
+            message,
+        } => {
             let amount = as_uint(&v)?;
             let (addr, token_at) = match token {
                 TokenRef::Const(a) => (*a, None),
@@ -914,13 +1196,25 @@ fn render_plan(
             };
             out.covered.extend(token_at);
             let is_native = native.contains(&addr);
-            let unlimited = threshold.as_ref().is_some_and(|t| amount.to_be_bytes() >= t.to_be_bytes());
-            let info = if is_native { None } else { cx.tokens.info(cx.chain_id, &addr) };
-            let decimals = if is_native { Some(18) } else { info.as_ref().map(|t| t.decimals) };
+            let unlimited = threshold
+                .as_ref()
+                .is_some_and(|t| amount.to_be_bytes() >= t.to_be_bytes());
+            let info = if is_native {
+                None
+            } else {
+                cx.tokens.info(cx.chain_id, &addr)
+            };
+            let decimals = if is_native {
+                Some(18)
+            } else {
+                info.as_ref().map(|t| t.decimals)
+            };
             if unlimited {
                 warnings.push(threshold_warning(&label, message));
             } else if near_unlimited(&amount, decimals) {
-                warnings.push(format!("{label}: the amount is near-unlimited, far more than any real balance."));
+                warnings.push(format!(
+                    "{label}: the amount is near-unlimited, far more than any real balance."
+                ));
             }
             let text = if is_native {
                 if unlimited {
@@ -930,7 +1224,12 @@ fn render_plan(
                 }
             } else {
                 match info {
-                    Some(t) if unlimited => format!("{message} {} ({}){}", t.symbol, checksum_address(&addr), t.source_note()),
+                    Some(t) if unlimited => format!(
+                        "{message} {} ({}){}",
+                        t.symbol,
+                        checksum_address(&addr),
+                        t.source_note()
+                    ),
                     Some(t) => t.amount(&amount),
                     None => {
                         warnings.push(format!(
@@ -940,7 +1239,11 @@ fn render_plan(
                         if unlimited {
                             format!("{message} (unknown token {})", checksum_address(&addr))
                         } else {
-                            format!("{} raw units of unknown token {}", amount.to_dec_string(), checksum_address(&addr))
+                            format!(
+                                "{} raw units of unknown token {}",
+                                amount.to_dec_string(),
+                                checksum_address(&addr)
+                            )
                         }
                     }
                 }
@@ -949,14 +1252,22 @@ fn render_plan(
         }
         Fmt::Amount { threshold, message } => {
             let amount = as_uint(&v)?;
-            let unlimited = threshold.as_ref().is_some_and(|t| amount.to_be_bytes() >= t.to_be_bytes());
+            let unlimited = threshold
+                .as_ref()
+                .is_some_and(|t| amount.to_be_bytes() >= t.to_be_bytes());
             if unlimited {
                 warnings.push(threshold_warning(&label, message));
             }
-            let text = if unlimited { message.clone() } else { format!("{} BNB", amount.format_units(18)) };
+            let text = if unlimited {
+                message.clone()
+            } else {
+                format!("{} BNB", amount.format_units(18))
+            };
             ReviewField::new(&label, text, FieldKind::Amount)
         }
-        Fmt::Date { bits } => ReviewField::new(&label, format_date_of(&as_uint(&v)?, *bits), FieldKind::Raw),
+        Fmt::Date { bits } => {
+            ReviewField::new(&label, format_date_of(&as_uint(&v)?, *bits), FieldKind::Raw)
+        }
     };
     out.display.fields.push(field);
     out.covered.extend(at);
@@ -989,8 +1300,15 @@ fn render_descriptor(
     from: &[u8; 20],
     tokens: &Tokens,
 ) -> Result<Rendered> {
-    let plans = compile(d, f).map_err(|e| refuse(format_args!("{} {}: {e}", d.owner, f.primary)))?;
-    let cx = Ctx { td, chain_id, contract: *contract, from: *from, tokens };
+    let plans =
+        compile(d, f).map_err(|e| refuse(format_args!("{} {}: {e}", d.owner, f.primary)))?;
+    let cx = Ctx {
+        td,
+        chain_id,
+        contract: *contract,
+        from: *from,
+        tokens,
+    };
     let contract_text = match &d.contract_name {
         Some(n) => format!("{n} {}", checksum_address(contract)),
         None => checksum_address(contract),
@@ -1035,7 +1353,11 @@ fn render_descriptor(
         if leaf.value.is_some() && out.covered.contains(&leaf.path) {
             continue;
         }
-        out.display.details.push(ReviewField::new(&leaf.path, detail_text(leaf.value, from), FieldKind::Raw));
+        out.display.details.push(ReviewField::new(
+            &leaf.path,
+            detail_text(leaf.value, from),
+            FieldKind::Raw,
+        ));
     }
     out.display.title = d
         .root
@@ -1053,14 +1375,21 @@ pub(crate) mod tests {
     use super::*;
     use crate::eip712;
 
-    pub(crate) const FROM: [u8; 20] = crate::display::hex20("9858effd232b4033e47d90003d41ec34ecaeda94");
+    pub(crate) const FROM: [u8; 20] =
+        crate::display::hex20("9858effd232b4033e47d90003d41ec34ecaeda94");
 
     /// Formats of each descriptor that compile; everything else is refused.
     const SUPPORTED: &[(&str, &[&str])] = &[
-        ("uniswap--eip712-uniswap-permit2.json", &["PermitBatch", "PermitSingle", "PermitTransferFrom"]),
+        (
+            "uniswap--eip712-uniswap-permit2.json",
+            &["PermitBatch", "PermitSingle", "PermitTransferFrom"],
+        ),
         ("1inch--eip712-1inch-limit-order.json", &["Order"]),
         ("1inch--eip712-AggregationRouterV6.json", &["Order"]),
-        (PANCAKE_PERMIT2, &["PermitBatch", "PermitSingle", "PermitTransferFrom"]),
+        (
+            PANCAKE_PERMIT2,
+            &["PermitBatch", "PermitSingle", "PermitTransferFrom"],
+        ),
     ];
 
     #[test]
@@ -1069,10 +1398,19 @@ pub(crate) mod tests {
         assert_eq!(ds.len(), SUPPORTED.len());
         for d in ds {
             assert!(d.deployments.iter().all(|(c, _)| *c == 56), "{}", d.file);
-            let mut ok: Vec<String> =
-                support_report(d).into_iter().map(|(k, r)| r.map(|_| k.clone()).unwrap_or_else(|e| panic!("{} {k}: {e}", d.file))).collect();
+            let mut ok: Vec<String> = support_report(d)
+                .into_iter()
+                .map(|(k, r)| {
+                    r.map(|_| k.clone())
+                        .unwrap_or_else(|e| panic!("{} {k}: {e}", d.file))
+                })
+                .collect();
             ok.sort();
-            let want = SUPPORTED.iter().find(|(f, _)| *f == d.file).unwrap_or_else(|| panic!("{}", d.file)).1;
+            let want = SUPPORTED
+                .iter()
+                .find(|(f, _)| *f == d.file)
+                .unwrap_or_else(|| panic!("{}", d.file))
+                .1;
             assert_eq!(ok, want, "{}", d.file);
         }
     }
@@ -1086,21 +1424,40 @@ pub(crate) mod tests {
             .filter(|n| n.contains("eip712"))
             .collect();
         on_disk.sort();
-        let mut listed: Vec<String> =
-            EIP712_FILES.iter().map(|(n, _)| n.to_string()).filter(|n| !LOCAL_EIP712_FILES.contains(&n.as_str())).collect();
+        let mut listed: Vec<String> = EIP712_FILES
+            .iter()
+            .map(|(n, _)| n.to_string())
+            .filter(|n| !LOCAL_EIP712_FILES.contains(&n.as_str()))
+            .collect();
         listed.sort();
         assert_eq!(on_disk, listed);
         for l in LOCAL_EIP712_FILES {
-            assert!(std::path::Path::new(&format!("{}/erc7730/local/{l}", env!("CARGO_MANIFEST_DIR"))).exists());
+            assert!(std::path::Path::new(&format!(
+                "{}/erc7730/local/{l}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .exists());
         }
     }
 
     #[test]
     fn paths() {
-        assert_eq!(parse_path("details.[].amount").unwrap(), Path::Message(vec![Seg::Name("details".into()), Seg::All, Seg::Name("amount".into())]));
-        assert_eq!(parse_path("#.a[0]").unwrap(), Path::Message(vec![Seg::Name("a".into()), Seg::Index(0)]));
+        assert_eq!(
+            parse_path("details.[].amount").unwrap(),
+            Path::Message(vec![
+                Seg::Name("details".into()),
+                Seg::All,
+                Seg::Name("amount".into())
+            ])
+        );
+        assert_eq!(
+            parse_path("#.a[0]").unwrap(),
+            Path::Message(vec![Seg::Name("a".into()), Seg::Index(0)])
+        );
         assert_eq!(parse_path("@.to").unwrap(), Path::To);
-        for bad in ["a.[0:20]", "a.[-20:]", "$.x", "@.value", "", "a..b", "[0]", "a.b c", "a.[x]"] {
+        for bad in [
+            "a.[0:20]", "a.[-20:]", "$.x", "@.value", "", "a..b", "[0]", "a.b c", "a.[x]",
+        ] {
             assert!(parse_path(bad).is_err(), "{bad}");
         }
     }
@@ -1119,12 +1476,21 @@ pub(crate) mod tests {
             }
             FieldType::Atomic(Atomic::Bool) => "true".into(),
             FieldType::Atomic(Atomic::Uint(_) | Atomic::Int(_)) => format!("\"{}\"", k + 1),
-            FieldType::Atomic(Atomic::FixedBytes(w)) => format!("\"0x{}\"", format!("{:02x}", k as u8 | 1).repeat(usize::from(*w))),
-            FieldType::Atomic(Atomic::Bytes) => format!("\"0x{}\"", format!("{:02x}", k as u8 | 1).repeat(5)),
+            FieldType::Atomic(Atomic::FixedBytes(w)) => format!(
+                "\"0x{}\"",
+                format!("{:02x}", k as u8 | 1).repeat(usize::from(*w))
+            ),
+            FieldType::Atomic(Atomic::Bytes) => {
+                format!("\"0x{}\"", format!("{:02x}", k as u8 | 1).repeat(5))
+            }
             FieldType::Atomic(Atomic::String) => format!("\"text {k}\""),
             FieldType::Struct(s) => {
                 let d = types.get(s).unwrap();
-                let ms: Vec<String> = d.fields.iter().map(|f| format!("\"{}\":{}", f.name, sample(types, &f.ty, n))).collect();
+                let ms: Vec<String> = d
+                    .fields
+                    .iter()
+                    .map(|f| format!("\"{}\":{}", f.name, sample(types, &f.ty, n)))
+                    .collect();
                 format!("{{{}}}", ms.join(","))
             }
             FieldType::Array(t, len) => {
@@ -1139,7 +1505,11 @@ pub(crate) mod tests {
             .0
             .iter()
             .map(|s| {
-                let ms: Vec<String> = s.fields.iter().map(|f| format!(r#"{{"name":"{}","type":"{}"}}"#, f.name, f.ty.text())).collect();
+                let ms: Vec<String> = s
+                    .fields
+                    .iter()
+                    .map(|f| format!(r#"{{"name":"{}","type":"{}"}}"#, f.name, f.ty.text()))
+                    .collect();
                 format!("\"{}\":[{}]", s.name, ms.join(","))
             })
             .collect::<Vec<_>>()
@@ -1162,7 +1532,10 @@ pub(crate) mod tests {
         dom_types.push(r#"{"name":"chainId","type":"uint256"}"#.into());
         dom_types.push(r#"{"name":"verifyingContract","type":"address"}"#.into());
         dom.push("\"chainId\":56".into());
-        dom.push(format!("\"verifyingContract\":\"{}\"", checksum_address(&d.deployments[0].1)));
+        dom.push(format!(
+            "\"verifyingContract\":\"{}\"",
+            checksum_address(&d.deployments[0].1)
+        ));
         format!(
             r#"{{"types":{{"EIP712Domain":[{}],{}}},"primaryType":"{}","domain":{{{}}},"message":{message}}}"#,
             dom_types.join(","),
@@ -1196,18 +1569,36 @@ pub(crate) mod tests {
         ));
         for (what, doc) in docs {
             let td = eip712::parse(doc.as_bytes()).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let r = render(&td, 56, &FROM, &Tokens::builtin()).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let r = render(&td, 56, &FROM, &Tokens::builtin())
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
             let labels: Vec<&String> = r.display.details.iter().map(|x| &x.label).collect();
-            let mut want: Vec<String> = eip712::leaves(&td.message).into_iter().map(|l| l.path).collect();
-            want.extend(eip712::leaves(&td.domain_value).into_iter().map(|l| format!("domain.{}", l.path)));
+            let mut want: Vec<String> = eip712::leaves(&td.message)
+                .into_iter()
+                .map(|l| l.path)
+                .collect();
+            want.extend(
+                eip712::leaves(&td.domain_value)
+                    .into_iter()
+                    .map(|l| format!("domain.{}", l.path)),
+            );
             for leaf in &want {
                 let shown = r.covered.contains(leaf);
                 let listed = labels.contains(&leaf);
-                assert!(shown ^ listed, "{what}: {leaf} shown={shown} listed={listed}");
+                assert!(
+                    shown ^ listed,
+                    "{what}: {leaf} shown={shown} listed={listed}"
+                );
             }
             // Details: the uncovered leaves plus primary type and the two hashes.
-            assert_eq!(labels.len(), want.iter().filter(|l| !r.covered.contains(l)).count() + 3, "{what}");
-            assert!(r.display.notice.starts_with("Off-chain signature."), "{what}");
+            assert_eq!(
+                labels.len(),
+                want.iter().filter(|l| !r.covered.contains(l)).count() + 3,
+                "{what}"
+            );
+            assert!(
+                r.display.notice.starts_with("Off-chain signature."),
+                "{what}"
+            );
             checked += 1;
         }
         let formats: usize = SUPPORTED.iter().map(|(_, fs)| fs.len()).sum();
@@ -1219,7 +1610,8 @@ pub(crate) mod tests {
     #[test]
     fn permit_on_a_listed_token_has_review_sign_parity() {
         use crate::tokenlist::tests::{entry, key, list, SECRET};
-        let l = crate::tokenlist::tools::sign(&list(56, 7, vec![entry(0x11, "FOO", 6)]), &SECRET).unwrap();
+        let l = crate::tokenlist::tools::sign(&list(56, 7, vec![entry(0x11, "FOO", 6)]), &SECRET)
+            .unwrap();
         let doc = r#"{"types":{"EIP712Domain":[{"name":"chainId","type":"uint256"},{"name":"verifyingContract","type":"address"}],
           "Permit":[{"name":"owner","type":"address"},{"name":"spender","type":"address"},{"name":"value","type":"uint256"},{"name":"nonce","type":"uint256"},{"name":"deadline","type":"uint256"}]},
           "primaryType":"Permit","domain":{"chainId":56,"verifyingContract":"0x1111111111111111111111111111111111111111"},
@@ -1238,12 +1630,26 @@ pub(crate) mod tests {
         const XPUB: &str = "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4TU45Q7LPXWuNd8TMtVxRrgjtEshuqpK3mdhaWHPFsBngh5GFZaM6si3yZdUsT8ddYM3PwnATt";
         let r = crate::review_public_with_key(XPUB, &req, false, Some(&l), &key()).unwrap();
         assert_eq!(r.fields[3].value, "2.5 FOO (token list #7)");
-        assert!(r.warnings.iter().all(|w| w != UNKNOWN_CONTRACT_WARNING), "{:?}", r.warnings);
-        assert_eq!(crate::sign_with_key(MN, XPUB, &req, false, Some(&l), &key()).unwrap().0, r);
+        assert!(
+            r.warnings.iter().all(|w| w != UNKNOWN_CONTRACT_WARNING),
+            "{:?}",
+            r.warnings
+        );
+        assert_eq!(
+            crate::sign_with_key(MN, XPUB, &req, false, Some(&l), &key())
+                .unwrap()
+                .0,
+            r
+        );
         // Without the list: an unknown token, in review and signing alike.
         let bare = crate::review_public_with_key(XPUB, &req, false, None, &key()).unwrap();
         assert_eq!(bare.warnings[0], UNKNOWN_CONTRACT_WARNING);
-        assert_eq!(crate::sign_with_key(MN, XPUB, &req, false, None, &key()).unwrap().0, bare);
+        assert_eq!(
+            crate::sign_with_key(MN, XPUB, &req, false, None, &key())
+                .unwrap()
+                .0,
+            bare
+        );
     }
 
     #[test]
@@ -1259,19 +1665,58 @@ pub(crate) mod tests {
             compile(&d, &d.formats[0])
         };
         for (fields, want) in [
-            (serde_json::json!([{"path": "a", "label": "A", "format": "nftName"}]), "format nftName"),
-            (serde_json::json!([{"path": "a", "label": "A", "format": "calldata"}]), "format calldata"),
-            (serde_json::json!([{"path": "a", "label": "A", "format": "date", "params": {"encoding": "blockheight"}}]), "timestamp"),
-            (serde_json::json!([{"path": "a", "label": "A", "format": "raw", "visible": {"ifNotIn": ["0"]}}]), "visibility"),
-            (serde_json::json!([{"path": "t", "label": "T", "format": "tokenAmount"}]), "unsigned integer"),
-            (serde_json::json!([{"path": "a", "label": "A", "format": "addressName"}]), "needs an address"),
-            (serde_json::json!([{"path": "zz", "label": "A", "format": "raw"}]), "not in A"),
-            (serde_json::json!([{"path": "bs", "label": "A", "format": "raw"}]), "struct or array"),
-            (serde_json::json!([{"path": "c.[0:4]", "label": "A", "format": "raw"}]), "slice"),
-            (serde_json::json!([{"path": "a", "label": "A", "format": "raw", "value": 1}]), "field key value"),
-            (serde_json::json!([{"path": "bs.[]", "fields": [{"path": "x", "label": "X", "format": "raw"}], "label": "G"}]), "group key label"),
-            (serde_json::json!([{"path": "a", "label": "A", "format": "raw", "visible": "never"}]), "no field is shown"),
-            (serde_json::json!([{"path": "a", "label": "A", "format": "tokenAmount", "params": {"tokenPath": "bs.[].x"}}]), "not an address"),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "nftName"}]),
+                "format nftName",
+            ),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "calldata"}]),
+                "format calldata",
+            ),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "date", "params": {"encoding": "blockheight"}}]),
+                "timestamp",
+            ),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "raw", "visible": {"ifNotIn": ["0"]}}]),
+                "visibility",
+            ),
+            (
+                serde_json::json!([{"path": "t", "label": "T", "format": "tokenAmount"}]),
+                "unsigned integer",
+            ),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "addressName"}]),
+                "needs an address",
+            ),
+            (
+                serde_json::json!([{"path": "zz", "label": "A", "format": "raw"}]),
+                "not in A",
+            ),
+            (
+                serde_json::json!([{"path": "bs", "label": "A", "format": "raw"}]),
+                "struct or array",
+            ),
+            (
+                serde_json::json!([{"path": "c.[0:4]", "label": "A", "format": "raw"}]),
+                "slice",
+            ),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "raw", "value": 1}]),
+                "field key value",
+            ),
+            (
+                serde_json::json!([{"path": "bs.[]", "fields": [{"path": "x", "label": "X", "format": "raw"}], "label": "G"}]),
+                "group key label",
+            ),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "raw", "visible": "never"}]),
+                "no field is shown",
+            ),
+            (
+                serde_json::json!([{"path": "a", "label": "A", "format": "tokenAmount", "params": {"tokenPath": "bs.[].x"}}]),
+                "not an address",
+            ),
         ] {
             let e = base(fields.clone()).map(|_| ()).unwrap_err();
             assert!(e.contains(want), "{fields}: {e}");

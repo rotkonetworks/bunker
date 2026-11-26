@@ -67,7 +67,14 @@ pub fn account_hdkey_cbor<S: AsRef<[u8]> + ?Sized>(seed: &S) -> Result<Vec<u8>> 
     w.uint(4).bytes(&x.chain_code); // chain-code
     w.uint(5).tag(TAG_COININFO).map(1).uint(1).uint(60); // use-info: ETH coin type, mainnet (default)
     w.uint(6).tag(TAG_KEYPATH).map(3); // origin
-    w.uint(1).array(6).uint(44).bool(true).uint(60).bool(true).uint(0).bool(true);
+    w.uint(1)
+        .array(6)
+        .uint(44)
+        .bool(true)
+        .uint(60)
+        .bool(true)
+        .uint(0)
+        .bool(true);
     w.uint(2).uint(x.master_fingerprint as u64);
     w.uint(3).uint(3);
     w.uint(7).tag(TAG_KEYPATH).map(1); // children: 0/*
@@ -265,7 +272,11 @@ fn unsupported_chain(c: &dyn std::fmt::Display) -> BunkerError {
 /// 97 request with Testnet off is [`BunkerError::TestnetRequest`] (and 56 with
 /// it on [`BunkerError::MainnetRequest`]) before the account and path checks
 /// and the review.
-pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> Result<PublicChecked> {
+pub fn check_public(
+    cbor_bytes: &[u8],
+    account: &AccountPub,
+    testnet: bool,
+) -> Result<PublicChecked> {
     let request = parse_sign_request(cbor_bytes)?;
     // MetaMask's QR keyring sends no request chain id with typed data and
     // personal messages; when one is present it must be 56 or 97.
@@ -273,14 +284,24 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
         Some(c) if is_supported_chain(c) => {}
         Some(c) => return Err(unsupported_chain(&c)),
         None if matches!(request.data_type, 2 | 3) => {}
-        None => return Err(BunkerError::wrong_chain("The request does not name a chain.")),
+        None => {
+            return Err(BunkerError::wrong_chain(
+                "The request does not name a chain.",
+            ))
+        }
     }
     let disagree = |what: &str, inner: u64, outer: u64| {
-        BunkerError::wrong_chain(format!("The request is for chain {outer} but the {what} is for chain {inner}."))
+        BunkerError::wrong_chain(format!(
+            "The request is for chain {outer} but the {what} is for chain {inner}."
+        ))
     };
     let (payload, chain_id) = match request.data_type {
         1 | 4 => {
-            let tx = if request.data_type == 1 { tx::parse_legacy(&request.sign_data)? } else { tx::parse_typed(&request.sign_data)? };
+            let tx = if request.data_type == 1 {
+                tx::parse_legacy(&request.sign_data)?
+            } else {
+                tx::parse_typed(&request.sign_data)?
+            };
             tx::check_chain(&tx)?;
             match request.chain_id {
                 Some(r) if r != tx.chain_id => return Err(disagree("transaction", tx.chain_id, r)),
@@ -305,20 +326,36 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
                 Some(r) if r != c => return Err(disagree("typed data", c, r)),
                 _ => {}
             }
-            (Payload::Typed { data: Box::new(data), chain_id: c }, Some(c))
+            (
+                Payload::Typed {
+                    data: Box::new(data),
+                    chain_id: c,
+                },
+                Some(c),
+            )
         }
         3 => {
             let text = message::check(&request.sign_data)?;
-            (Payload::Message { bytes: request.sign_data.clone(), text }, request.chain_id)
+            (
+                Payload::Message {
+                    bytes: request.sign_data.clone(),
+                    text,
+                },
+                request.chain_id,
+            )
         }
         t => return Err(bad(&format!("unknown data type {t}"))),
     };
     match chain_id {
         Some(TESTNET) if !testnet => {
-            return Err(BunkerError::TestnetRequest { message: TESTNET_REQUEST_MESSAGE.into() })
+            return Err(BunkerError::TestnetRequest {
+                message: TESTNET_REQUEST_MESSAGE.into(),
+            })
         }
         Some(MAINNET) if testnet => {
-            return Err(BunkerError::MainnetRequest { message: MAINNET_REQUEST_MESSAGE.into() })
+            return Err(BunkerError::MainnetRequest {
+                message: MAINNET_REQUEST_MESSAGE.into(),
+            })
         }
         _ => {}
     }
@@ -347,18 +384,43 @@ pub fn check_public(cbor_bytes: &[u8], account: &AccountPub, testnet: bool) -> R
             )));
         }
     }
-    Ok(PublicChecked { request, payload, index, from, chain_id })
+    Ok(PublicChecked {
+        request,
+        payload,
+        index,
+        from,
+        chain_id,
+    })
 }
 
 /// [`check_public`] with the account derived from the seed, plus the signing
 /// key, whose address must be the one the public check derived.
-pub fn check<S: AsRef<[u8]> + ?Sized>(cbor_bytes: &[u8], seed: &S, testnet: bool) -> Result<Checked> {
-    let PublicChecked { request, payload, index, from, chain_id } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
+pub fn check<S: AsRef<[u8]> + ?Sized>(
+    cbor_bytes: &[u8],
+    seed: &S,
+    testnet: bool,
+) -> Result<Checked> {
+    let PublicChecked {
+        request,
+        payload,
+        index,
+        from,
+        chain_id,
+    } = check_public(cbor_bytes, &AccountPub::from_seed(seed)?, testnet)?;
     let key = keys::signing_key(seed, index)?;
     if keys::address_of(key.verifying_key()) != from {
-        return Err(BunkerError::internal("Public and private key derivation disagree."));
+        return Err(BunkerError::internal(
+            "Public and private key derivation disagree.",
+        ));
     }
-    Ok(Checked { request, payload, index, key, from, chain_id })
+    Ok(Checked {
+        request,
+        payload,
+        index,
+        key,
+        from,
+        chain_id,
+    })
 }
 
 // ---- review -----------------------------------------------------------------------
@@ -428,7 +490,14 @@ fn hex(b: &[u8]) -> String {
 
 fn uuid_string(id: &[u8; 16]) -> String {
     let h = hex(id);
-    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
 }
 
 /// The review of a checked request, built-in tokens only. Same output for
@@ -466,7 +535,17 @@ fn review_payload(
         Payload::Typed { data, chain_id } => {
             let d = typed_review::describe(data, *chain_id, from, tokens)?;
             let chain = chain_name(*chain_id).to_string();
-            (d.title, *chain_id, chain, "EIP-712 typed data", d.fields, d.details, d.warnings, ReviewKind::TypedData, d.notice)
+            (
+                d.title,
+                *chain_id,
+                chain,
+                "EIP-712 typed data",
+                d.fields,
+                d.details,
+                d.warnings,
+                ReviewKind::TypedData,
+                d.notice,
+            )
         }
         // The chain the request names, if any. The signature itself is valid
         // on any chain, which the notice says.
@@ -476,7 +555,11 @@ fn review_payload(
             chain_id.map_or(MESSAGE_CHAIN_NAME, chain_name).to_string(),
             "Personal message (EIP-191)",
             vec![ReviewField::new("Message", text.clone(), FieldKind::Raw)],
-            vec![ReviewField::new("Message length", format!("{} bytes", bytes.len()), FieldKind::Raw)],
+            vec![ReviewField::new(
+                "Message length",
+                format!("{} bytes", bytes.len()),
+                FieldKind::Raw,
+            )],
             Vec::new(),
             ReviewKind::Message,
             message::NOTICE.to_string(),
@@ -500,7 +583,13 @@ fn review_payload(
     })
 }
 
-fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens: &Tokens) -> Result<TxReview> {
+fn review_of(
+    request: &SignRequest,
+    tx: &Tx,
+    index: u32,
+    from: &[u8; 20],
+    tokens: &Tokens,
+) -> Result<TxReview> {
     let Some(to) = tx.to else {
         return Err(BunkerError::cannot_display(
             "This is a contract creation, a contract call Bunker cannot show. It was not signed.",
@@ -517,11 +606,22 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens
             ],
         )
     } else {
-        let d = describe_call(&Call { chain_id: tx.chain_id, from: *from, to, value: tx.value, data: &tx.data, tokens })?;
+        let d = describe_call(&Call {
+            chain_id: tx.chain_id,
+            from: *from,
+            to,
+            value: tx.value,
+            data: &tx.data,
+            tokens,
+        })?;
         warnings.extend(d.warnings);
         details = d.details;
         let mut f = d.fields;
-        f.push(ReviewField::new("BNB sent with call", bnb(&tx.value), FieldKind::Amount));
+        f.push(ReviewField::new(
+            "BNB sent with call",
+            bnb(&tx.value),
+            FieldKind::Amount,
+        ));
         if !tx.value.is_zero() {
             warnings.push("This contract call also sends BNB.".into());
         }
@@ -529,7 +629,10 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens
     };
     let max_fee = tx.max_fee_wei()?;
     if max_fee.to_be_bytes() > U256::from_u64(HIGH_FEE_WEI).to_be_bytes() {
-        warnings.push(format!("The maximum network fee is high: {}. Check the gas limit and gas price.", bnb(&max_fee)));
+        warnings.push(format!(
+            "The maximum network fee is high: {}. Check the gas limit and gas price.",
+            bnb(&max_fee)
+        ));
     }
     if !tx.value.is_zero() && max_fee.to_be_bytes() > tx.value.to_be_bytes() {
         warnings.push(format!(
@@ -538,16 +641,40 @@ fn review_of(request: &SignRequest, tx: &Tx, index: u32, from: &[u8; 20], tokens
             bnb(&tx.value)
         ));
     }
-    fields.push(ReviewField::new("Max network fee", bnb(&max_fee), FieldKind::Amount));
-    fields.push(ReviewField::new("Gas limit", tx.gas_limit.to_string(), FieldKind::Raw));
+    fields.push(ReviewField::new(
+        "Max network fee",
+        bnb(&max_fee),
+        FieldKind::Amount,
+    ));
+    fields.push(ReviewField::new(
+        "Gas limit",
+        tx.gas_limit.to_string(),
+        FieldKind::Raw,
+    ));
     match tx.max_priority_fee {
-        None => fields.push(ReviewField::new("Gas price", gwei(&tx.fee_per_gas), FieldKind::Raw)),
+        None => fields.push(ReviewField::new(
+            "Gas price",
+            gwei(&tx.fee_per_gas),
+            FieldKind::Raw,
+        )),
         Some(p) => {
-            fields.push(ReviewField::new("Max fee per gas", gwei(&tx.fee_per_gas), FieldKind::Raw));
-            fields.push(ReviewField::new("Max priority fee", gwei(&p), FieldKind::Raw));
+            fields.push(ReviewField::new(
+                "Max fee per gas",
+                gwei(&tx.fee_per_gas),
+                FieldKind::Raw,
+            ));
+            fields.push(ReviewField::new(
+                "Max priority fee",
+                gwei(&p),
+                FieldKind::Raw,
+            ));
         }
     }
-    fields.push(ReviewField::new("Nonce", tx.nonce.to_string(), FieldKind::Raw));
+    fields.push(ReviewField::new(
+        "Nonce",
+        tx.nonce.to_string(),
+        FieldKind::Raw,
+    ));
     Ok(TxReview {
         title,
         chain_name: chain_name(tx.chain_id).into(),
@@ -581,7 +708,9 @@ pub fn sign(c: &Checked) -> Result<[u8; 65]> {
     let (sig, recid) = c.key.sign_prehash_recoverable(&c.payload.signing_hash());
     // k256 already normalises to low-s and adjusts the recovery id.
     if sig.normalize_s() != sig {
-        return Err(BunkerError::internal("Signing produced a high-s signature."));
+        return Err(BunkerError::internal(
+            "Signing produced a high-s signature.",
+        ));
     }
     let rec = recid.is_y_odd() as u64;
     let v = match &c.payload {
@@ -591,7 +720,8 @@ pub fn sign(c: &Checked) -> Result<[u8; 65]> {
         },
         Payload::Typed { .. } | Payload::Message { .. } => rec + 27,
     };
-    let v = u8::try_from(v).map_err(|_| BunkerError::internal("Signature v does not fit a byte."))?;
+    let v =
+        u8::try_from(v).map_err(|_| BunkerError::internal("Signature v does not fit a byte."))?;
     let mut out = [0u8; 65];
     out[..64].copy_from_slice(&sig.to_bytes());
     out[64] = v;

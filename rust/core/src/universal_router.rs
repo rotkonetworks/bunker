@@ -20,7 +20,9 @@
 //! every argument appears on the review, as a field or in the details.
 
 use crate::abi::{self, AbiType, AbiValue};
-use crate::display::{hex20, near_unlimited, Call, CallDisplay, CallHandler, FieldKind, ReviewField};
+use crate::display::{
+    hex20, near_unlimited, Call, CallDisplay, CallHandler, FieldKind, ReviewField,
+};
 use crate::erc7730::{detail_value, format_date_of, reason, route_text};
 use crate::error::{BunkerError, Result};
 use crate::keys::checksum_address;
@@ -35,11 +37,21 @@ use crate::uint::U256;
 /// With the commands accepted on each: on the v3 Universal Router only those
 /// seen in its own chain-56 transactions.
 pub const DEPLOYMENTS: &[([u8; 20], &str, &[Command])] = &[
-    (hex20("d9c500dff816a1da21a48a732d3498bf09dc9aeb"), "PancakeSwap Infinity Universal Router", &Command::ALL),
+    (
+        hex20("d9c500dff816a1da21a48a732d3498bf09dc9aeb"),
+        "PancakeSwap Infinity Universal Router",
+        &Command::ALL,
+    ),
     (
         hex20("1a0a18ac4becddbd6389559687d1a73d8927e416"),
         "PancakeSwap v3 Universal Router",
-        &[Command::V3SwapExactIn, Command::V2SwapExactIn, Command::Permit2Permit, Command::WrapEth, Command::UnwrapWeth],
+        &[
+            Command::V3SwapExactIn,
+            Command::V2SwapExactIn,
+            Command::Permit2Permit,
+            Command::WrapEth,
+            Command::UnwrapWeth,
+        ],
     ),
 ];
 
@@ -85,7 +97,9 @@ fn max_u160() -> U256 {
 }
 
 fn refuse(m: impl std::fmt::Display) -> BunkerError {
-    BunkerError::cannot_display(format!("Bunker cannot show this Universal Router call: {m}. It was not signed."))
+    BunkerError::cannot_display(format!(
+        "Bunker cannot show this Universal Router call: {m}. It was not signed."
+    ))
 }
 
 pub struct UniversalRouterHandler;
@@ -94,7 +108,10 @@ fn deployment(chain_id: u64, to: &[u8; 20]) -> Option<(&'static str, &'static [C
     if chain_id != crate::request::MAINNET {
         return None;
     }
-    DEPLOYMENTS.iter().find(|(a, _, _)| a == to).map(|(_, n, c)| (*n, *c))
+    DEPLOYMENTS
+        .iter()
+        .find(|(a, _, _)| a == to)
+        .map(|(_, n, c)| (*n, *c))
 }
 
 impl CallHandler for UniversalRouterHandler {
@@ -182,10 +199,22 @@ impl Command {
         let u256 = || Uint(256);
         match self {
             Command::V3SwapExactIn => {
-                vec![("recipient", addr()), ("amountIn", u256()), ("amountOutMin", u256()), ("path", Bytes), ("payerIsUser", Bool)]
+                vec![
+                    ("recipient", addr()),
+                    ("amountIn", u256()),
+                    ("amountOutMin", u256()),
+                    ("path", Bytes),
+                    ("payerIsUser", Bool),
+                ]
             }
             Command::V3SwapExactOut => {
-                vec![("recipient", addr()), ("amountOut", u256()), ("amountInMax", u256()), ("path", Bytes), ("payerIsUser", Bool)]
+                vec![
+                    ("recipient", addr()),
+                    ("amountOut", u256()),
+                    ("amountInMax", u256()),
+                    ("path", Bytes),
+                    ("payerIsUser", Bool),
+                ]
             }
             Command::V2SwapExactIn => vec![
                 ("recipient", addr()),
@@ -201,14 +230,26 @@ impl Command {
                 ("path", Array(Box::new(Address))),
                 ("payerIsUser", Bool),
             ],
-            Command::Permit2TransferFrom => vec![("token", addr()), ("recipient", addr()), ("amount", Uint(160))],
-            Command::Sweep => vec![("token", addr()), ("recipient", addr()), ("amountMin", Uint(160))],
+            Command::Permit2TransferFrom => vec![
+                ("token", addr()),
+                ("recipient", addr()),
+                ("amount", Uint(160)),
+            ],
+            Command::Sweep => vec![
+                ("token", addr()),
+                ("recipient", addr()),
+                ("amountMin", Uint(160)),
+            ],
             Command::Transfer => vec![("token", addr()), ("recipient", addr()), ("value", u256())],
             Command::PayPortion => vec![("token", addr()), ("recipient", addr()), ("bips", u256())],
             Command::Permit2Permit => vec![
                 (
                     "permitSingle",
-                    Tuple(vec![Tuple(vec![Address, Uint(160), Uint(48), Uint(48)]), Address, Uint(256)]),
+                    Tuple(vec![
+                        Tuple(vec![Address, Uint(160), Uint(48), Uint(48)]),
+                        Address,
+                        Uint(256),
+                    ]),
                 ),
                 ("signature", Bytes),
             ],
@@ -221,24 +262,47 @@ impl Command {
     /// logs or balances), on the Infinity Universal Router.
     pub fn evidence(self) -> &'static str {
         match self {
-            Command::V3SwapExactIn => "0x50c508459c7df1d209be56c1fa2d0753723f7856bb184911ba576380532d3219",
-            Command::V3SwapExactOut => "0x4f86a46a43577bd899ecf8ffa11788a8124d67876265b4f71cdb2237253c365f",
-            Command::Permit2TransferFrom => "0xc27200b8aabde34af16516ede02b6d4d77f587dbdf3e175d52dc328d4362c5a7",
+            Command::V3SwapExactIn => {
+                "0x50c508459c7df1d209be56c1fa2d0753723f7856bb184911ba576380532d3219"
+            }
+            Command::V3SwapExactOut => {
+                "0x4f86a46a43577bd899ecf8ffa11788a8124d67876265b4f71cdb2237253c365f"
+            }
+            Command::Permit2TransferFrom => {
+                "0xc27200b8aabde34af16516ede02b6d4d77f587dbdf3e175d52dc328d4362c5a7"
+            }
             Command::Sweep => "0x4371ea63b2a1293b558a12d878ebfef236ab1b5a3ad02e9cd81dc13e7e0b907a",
-            Command::Transfer => "0x514ec1c523ec9d52c406f7200737ab32c01f858faa69a5316f99550ce410112b",
-            Command::PayPortion => "0xc27200b8aabde34af16516ede02b6d4d77f587dbdf3e175d52dc328d4362c5a7",
-            Command::V2SwapExactIn => "0x19f6c7d7644e1f70f97b91b770a0d1bd94eef9200026d3f9be50e3d568e7f655",
-            Command::V2SwapExactOut => "0x94539f54170af20a08bae778f3ebf3d25d54131173c7fad4280d49c4fcec8bd1",
-            Command::Permit2Permit => "0xe493d8900771d4d97c0fe6ba1e5c18c3221fc396f8c05c5b5ebe735c099cba47",
-            Command::WrapEth => "0x3d5b6b3eb62d6aff1ecd5e9421d32c87eb6cc24fd99757a02a8837ccf36e723e",
-            Command::UnwrapWeth => "0x19f6c7d7644e1f70f97b91b770a0d1bd94eef9200026d3f9be50e3d568e7f655",
+            Command::Transfer => {
+                "0x514ec1c523ec9d52c406f7200737ab32c01f858faa69a5316f99550ce410112b"
+            }
+            Command::PayPortion => {
+                "0xc27200b8aabde34af16516ede02b6d4d77f587dbdf3e175d52dc328d4362c5a7"
+            }
+            Command::V2SwapExactIn => {
+                "0x19f6c7d7644e1f70f97b91b770a0d1bd94eef9200026d3f9be50e3d568e7f655"
+            }
+            Command::V2SwapExactOut => {
+                "0x94539f54170af20a08bae778f3ebf3d25d54131173c7fad4280d49c4fcec8bd1"
+            }
+            Command::Permit2Permit => {
+                "0xe493d8900771d4d97c0fe6ba1e5c18c3221fc396f8c05c5b5ebe735c099cba47"
+            }
+            Command::WrapEth => {
+                "0x3d5b6b3eb62d6aff1ecd5e9421d32c87eb6cc24fd99757a02a8837ccf36e723e"
+            }
+            Command::UnwrapWeth => {
+                "0x19f6c7d7644e1f70f97b91b770a0d1bd94eef9200026d3f9be50e3d568e7f655"
+            }
         }
     }
 
     /// Step title shown on the review.
     pub fn title(self) -> &'static str {
         match self {
-            Command::V3SwapExactIn | Command::V3SwapExactOut | Command::V2SwapExactIn | Command::V2SwapExactOut => "Swap",
+            Command::V3SwapExactIn
+            | Command::V3SwapExactOut
+            | Command::V2SwapExactIn
+            | Command::V2SwapExactOut => "Swap",
             Command::Permit2TransferFrom => "Move tokens with Permit2",
             Command::Sweep => "Sweep",
             Command::Transfer => "Transfer from router",
@@ -287,21 +351,27 @@ struct Step {
 fn u256(v: &AbiValue) -> Result<U256> {
     match v {
         AbiValue::Uint(u) => Ok(*u),
-        _ => Err(BunkerError::internal("ABI decode returned unexpected types.")),
+        _ => Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        )),
     }
 }
 
 fn address(v: &AbiValue) -> Result<[u8; 20]> {
     match v {
         AbiValue::Address(a) => Ok(*a),
-        _ => Err(BunkerError::internal("ABI decode returned unexpected types.")),
+        _ => Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        )),
     }
 }
 
 fn boolean(v: &AbiValue) -> Result<bool> {
     match v {
         AbiValue::Bool(b) => Ok(*b),
-        _ => Err(BunkerError::internal("ABI decode returned unexpected types.")),
+        _ => Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        )),
     }
 }
 
@@ -309,13 +379,19 @@ fn boolean(v: &AbiValue) -> Result<bool> {
 /// 0x...01 and the signer's own address, "(router)" for 0x...02.
 fn recipient(call: &Call, a: &[u8; 20]) -> (String, Whose) {
     if *a == MSG_SENDER {
-        (format!("{} (this account)", checksum_address(&call.from)), Whose::Me)
+        (
+            format!("{} (this account)", checksum_address(&call.from)),
+            Whose::Me,
+        )
     } else if *a == call.from {
         (format!("{} (this account)", checksum_address(a)), Whose::Me)
     } else if *a == ADDRESS_THIS || *a == call.to {
         (format!("{} (router)", checksum_address(a)), Whose::Router)
     } else if *a == [0; 20] {
-        (format!("{} (zero address)", checksum_address(a)), Whose::Other)
+        (
+            format!("{} (zero address)", checksum_address(a)),
+            Whose::Other,
+        )
     } else {
         (checksum_address(a), Whose::Other)
     }
@@ -330,29 +406,46 @@ enum Whose {
 
 /// "2.5 USDT", BNB for the native placeholder where `native` allows it, or
 /// raw units with the token address (and a warning) for an unknown token.
-fn amount_of(call: &Call, token: &[u8; 20], amount: &U256, native: bool, label: &str, warnings: &mut Vec<String>) -> String {
+fn amount_of(
+    call: &Call,
+    token: &[u8; 20],
+    amount: &U256,
+    native: bool,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> String {
     if native && *token == NATIVE {
         if near_unlimited(amount, Some(18)) {
-            warnings.push(format!("{label}: the amount is near-unlimited, far more than any real balance."));
+            warnings.push(format!(
+                "{label}: the amount is near-unlimited, far more than any real balance."
+            ));
         }
         return format!("{} BNB", amount.format_units(18));
     }
     match call.tokens.info(call.chain_id, token) {
         Some(t) => {
             if near_unlimited(amount, Some(t.decimals)) {
-                warnings.push(format!("{label}: the amount is near-unlimited, far more than any real balance."));
+                warnings.push(format!(
+                    "{label}: the amount is near-unlimited, far more than any real balance."
+                ));
             }
             t.amount(amount)
         }
         None => {
             if near_unlimited(amount, None) {
-                warnings.push(format!("{label}: the amount is near-unlimited, far more than any real balance."));
+                warnings.push(format!(
+                    "{label}: the amount is near-unlimited, far more than any real balance."
+                ));
             }
             warnings.push(format!(
                 "{label}: token {} is not in Bunker's token list; the amount is in the token's raw units.",
                 checksum_address(token)
             ));
-            format!("{} raw units of unknown token {}", amount.to_dec_string(), checksum_address(token))
+            format!(
+                "{} raw units of unknown token {}",
+                amount.to_dec_string(),
+                checksum_address(token)
+            )
         }
     }
 }
@@ -374,7 +467,13 @@ fn not_mine(step: usize, what: &str, who: &str) -> String {
 
 fn swap(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<Step> {
     let exact_in = matches!(c, Command::V3SwapExactIn | Command::V2SwapExactIn);
-    let (rcpt, a1, a2, path, payer) = (address(&v[0])?, u256(&v[1])?, u256(&v[2])?, &v[3], boolean(&v[4])?);
+    let (rcpt, a1, a2, path, payer) = (
+        address(&v[0])?,
+        u256(&v[1])?,
+        u256(&v[2])?,
+        &v[3],
+        boolean(&v[4])?,
+    );
     let mut warnings = Vec::new();
     // Tokens in trading order, and the route for the details.
     let (token_in, token_out, route) = match (c, path) {
@@ -382,7 +481,8 @@ fn swap(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<Step> {
             // V3 routes are encoded output token first for exact output
             // (confirmed from tx 0x4f86a46a...).
             let output_first = c == Command::V3SwapExactOut;
-            let route = route_text(b, output_first, call).map_err(|e| refuse(format!("step {step}: {}", reason(&e))))?;
+            let route = route_text(b, output_first, call)
+                .map_err(|e| refuse(format!("step {step}: {}", reason(&e))))?;
             let first: [u8; 20] = b[..20].try_into().expect("route checked");
             let last: [u8; 20] = b[b.len() - 20..].try_into().expect("route checked");
             if output_first {
@@ -410,44 +510,90 @@ fn swap(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<Step> {
                 .join(" -> ");
             (tokens[0], tokens[tokens.len() - 1], route)
         }
-        _ => return Err(BunkerError::internal("ABI decode returned unexpected types.")),
+        _ => {
+            return Err(BunkerError::internal(
+                "ABI decode returned unexpected types.",
+            ))
+        }
     };
     let n = |s: &str| format!("{step}. {s}");
     let mut fields = Vec::new();
     let (pay_amount, receive_amount) = if exact_in { (a1, a2) } else { (a2, a1) };
     let pay_label = if exact_in { "Pay" } else { "Pay at most" };
     let pay = if exact_in && !payer && pay_amount == contract_balance() {
-        format!("everything the router holds of {}", token_name(call, &token_in, false))
+        format!(
+            "everything the router holds of {}",
+            token_name(call, &token_in, false)
+        )
     } else {
-        amount_of(call, &token_in, &pay_amount, false, &n(pay_label), &mut warnings)
+        amount_of(
+            call,
+            &token_in,
+            &pay_amount,
+            false,
+            &n(pay_label),
+            &mut warnings,
+        )
     };
     fields.push(ReviewField::new(&n(pay_label), pay, FieldKind::TokenAmount));
-    let recv_label = if exact_in { "Receive at least" } else { "Receive" };
-    let recv = amount_of(call, &token_out, &receive_amount, false, &n(recv_label), &mut warnings);
-    fields.push(ReviewField::new(&n(recv_label), recv, FieldKind::TokenAmount));
+    let recv_label = if exact_in {
+        "Receive at least"
+    } else {
+        "Receive"
+    };
+    let recv = amount_of(
+        call,
+        &token_out,
+        &receive_amount,
+        false,
+        &n(recv_label),
+        &mut warnings,
+    );
+    fields.push(ReviewField::new(
+        &n(recv_label),
+        recv,
+        FieldKind::TokenAmount,
+    ));
     let (who, whose) = recipient(call, &rcpt);
     if whose == Whose::Other {
         warnings.push(not_mine(step, "the swap output", &checksum_address(&rcpt)));
     }
     fields.push(ReviewField::new(&n("Recipient"), who, FieldKind::Raw));
-    let source = if payer { "this account (through Permit2)" } else { "tokens already held by the router" };
+    let source = if payer {
+        "this account (through Permit2)"
+    } else {
+        "tokens already held by the router"
+    };
     fields.push(ReviewField::new(&n("Paid from"), source, FieldKind::Raw));
-    let pool = if matches!(c, Command::V3SwapExactIn | Command::V3SwapExactOut) { "PancakeSwap v3" } else { "PancakeSwap v2" };
+    let pool = if matches!(c, Command::V3SwapExactIn | Command::V3SwapExactOut) {
+        "PancakeSwap v3"
+    } else {
+        "PancakeSwap v2"
+    };
     fields.push(ReviewField::new(&n("Pools"), pool, FieldKind::Raw));
     let covered = if exact_in {
         vec!["recipient", "amountIn", "amountOutMin", "payerIsUser"]
     } else {
         vec!["recipient", "amountOut", "amountInMax", "payerIsUser"]
     };
-    Ok(Step { fields, covered, details: vec![("path", route)], warnings })
+    Ok(Step {
+        fields,
+        covered,
+        details: vec![("path", route)],
+        warnings,
+    })
 }
 
 fn permit(call: &Call, v: &[AbiValue], step: usize) -> Result<Step> {
     let (AbiValue::Tuple(ps), AbiValue::Bytes(_)) = (&v[0], &v[1]) else {
-        return Err(BunkerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        ));
     };
     let AbiValue::Tuple(d) = &ps[0] else {
-        return Err(BunkerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        ));
     };
     let (token, amount, expiration) = (address(&d[0])?, u256(&d[1])?, u256(&d[2])?);
     let (spender, sig_deadline) = (address(&ps[1])?, u256(&ps[2])?);
@@ -479,7 +625,11 @@ fn permit(call: &Call, v: &[AbiValue], step: usize) -> Result<Step> {
         checksum_address(&spender)
     };
     let expires = format_date_of(&expiration, 48);
-    let what = if unlimited { format!("any amount of {}", token_name(call, &token, false)) } else { format!("up to {allowance}") };
+    let what = if unlimited {
+        format!("any amount of {}", token_name(call, &token, false))
+    } else {
+        format!("up to {allowance}")
+    };
     warnings.push(format!(
         "Step {step}: this transaction carries a signed Permit2 allowance. Once it runs, {} can move {what} from this account through Permit2 until {expires}.",
         checksum_address(&spender),
@@ -494,7 +644,11 @@ fn permit(call: &Call, v: &[AbiValue], step: usize) -> Result<Step> {
         ReviewField::new(&n("Allowance"), allowance, FieldKind::TokenAmount),
         ReviewField::new(&n("Spender"), spender_text, FieldKind::Raw),
         ReviewField::new(&n("Allowance expires"), expires, FieldKind::Raw),
-        ReviewField::new(&n("Signature valid until"), format_date_of(&sig_deadline, 256), FieldKind::Raw),
+        ReviewField::new(
+            &n("Signature valid until"),
+            format_date_of(&sig_deadline, 256),
+            FieldKind::Raw,
+        ),
     ];
     Ok(Step {
         fields,
@@ -514,9 +668,10 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
     let n = |s: &str| format!("{step}. {s}");
     let mut warnings = Vec::new();
     let step_out = match c {
-        Command::V3SwapExactIn | Command::V3SwapExactOut | Command::V2SwapExactIn | Command::V2SwapExactOut => {
-            return swap(call, c, v, step)
-        }
+        Command::V3SwapExactIn
+        | Command::V3SwapExactOut
+        | Command::V2SwapExactIn
+        | Command::V2SwapExactOut => return swap(call, c, v, step),
         Command::Permit2Permit => return permit(call, v, step),
         Command::Permit2TransferFrom => {
             let (token, to, amount) = (address(&v[0])?, address(&v[1])?, u256(&v[2])?);
@@ -526,8 +681,19 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
             }
             Step {
                 fields: vec![
-                    ReviewField::new(&n("Amount"), amount_of(call, &token, &amount, false, &n("Amount"), &mut warnings), FieldKind::TokenAmount),
-                    ReviewField::new(&n("From"), format!("{} (this account, through Permit2)", checksum_address(&call.from)), FieldKind::Raw),
+                    ReviewField::new(
+                        &n("Amount"),
+                        amount_of(call, &token, &amount, false, &n("Amount"), &mut warnings),
+                        FieldKind::TokenAmount,
+                    ),
+                    ReviewField::new(
+                        &n("From"),
+                        format!(
+                            "{} (this account, through Permit2)",
+                            checksum_address(&call.from)
+                        ),
+                        FieldKind::Raw,
+                    ),
                     ReviewField::new(&n("To"), who, FieldKind::Raw),
                 ],
                 covered: vec!["token", "recipient", "amount"],
@@ -543,8 +709,19 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
             }
             Step {
                 fields: vec![
-                    ReviewField::new(&n("Token"), format!("everything the router holds of {}", token_name(call, &token, true)), FieldKind::Raw),
-                    ReviewField::new(&n("At least"), amount_of(call, &token, &min, true, &n("At least"), &mut warnings), FieldKind::TokenAmount),
+                    ReviewField::new(
+                        &n("Token"),
+                        format!(
+                            "everything the router holds of {}",
+                            token_name(call, &token, true)
+                        ),
+                        FieldKind::Raw,
+                    ),
+                    ReviewField::new(
+                        &n("At least"),
+                        amount_of(call, &token, &min, true, &n("At least"), &mut warnings),
+                        FieldKind::TokenAmount,
+                    ),
                     ReviewField::new(&n("Recipient"), who, FieldKind::Raw),
                 ],
                 covered: vec!["token", "recipient", "amountMin"],
@@ -560,7 +737,11 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
             }
             Step {
                 fields: vec![
-                    ReviewField::new(&n("Amount"), amount_of(call, &token, &value, true, &n("Amount"), &mut warnings), FieldKind::TokenAmount),
+                    ReviewField::new(
+                        &n("Amount"),
+                        amount_of(call, &token, &value, true, &n("Amount"), &mut warnings),
+                        FieldKind::TokenAmount,
+                    ),
                     ReviewField::new(&n("From"), "tokens held by the router", FieldKind::Raw),
                     ReviewField::new(&n("Recipient"), who, FieldKind::Raw),
                 ],
@@ -573,7 +754,12 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
             let (token, to, bips) = (address(&v[0])?, address(&v[1])?, u256(&v[2])?);
             let b = (bips.0[1] == 0 && bips.0[2] == 0 && bips.0[3] == 0 && bips.0[0] <= MAX_BIPS)
                 .then_some(bips.0[0])
-                .ok_or_else(|| refuse(format!("step {step}: a share of {} basis points is more than 100%", bips.to_dec_string())))?;
+                .ok_or_else(|| {
+                    refuse(format!(
+                        "step {step}: a share of {} basis points is more than 100%",
+                        bips.to_dec_string()
+                    ))
+                })?;
             let (who, whose) = recipient(call, &to);
             if whose != Whose::Me {
                 warnings.push(format!(
@@ -587,7 +773,11 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
                 fields: vec![
                     ReviewField::new(
                         &n("Share"),
-                        format!("{}% of what the router holds of {}", U256::from_u64(b).format_units(2), token_name(call, &token, true)),
+                        format!(
+                            "{}% of what the router holds of {}",
+                            U256::from_u64(b).format_units(2),
+                            token_name(call, &token, true)
+                        ),
                         FieldKind::Raw,
                     ),
                     ReviewField::new(&n("Recipient"), who, FieldKind::Raw),
@@ -627,7 +817,11 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
             Step {
                 fields: vec![
                     ReviewField::new(&n("Amount"), "all WBNB the router holds", FieldKind::Raw),
-                    ReviewField::new(&n("At least"), amount_of(call, &NATIVE, &min, true, &n("At least"), &mut warnings), FieldKind::Amount),
+                    ReviewField::new(
+                        &n("At least"),
+                        amount_of(call, &NATIVE, &min, true, &n("At least"), &mut warnings),
+                        FieldKind::Amount,
+                    ),
                     ReviewField::new(&n("BNB to"), who, FieldKind::Raw),
                 ],
                 covered: vec!["recipient", "amountMin"],
@@ -636,7 +830,10 @@ fn render_step(call: &Call, c: Command, v: &[AbiValue], step: usize) -> Result<S
             }
         }
     };
-    Ok(Step { warnings: [step_out.warnings, warnings].concat(), ..step_out })
+    Ok(Step {
+        warnings: [step_out.warnings, warnings].concat(),
+        ..step_out
+    })
 }
 
 /// Leaves of a decoded input, by name, in ABI order.
@@ -655,7 +852,8 @@ fn named_leaves(c: Command, v: &[AbiValue]) -> Vec<(String, AbiValue)> {
 
 /// Render an `execute` call; also returns what each step's fields cover.
 pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
-    let (name, allowed) = deployment(call.chain_id, &call.to).ok_or_else(|| refuse("not a known Universal Router"))?;
+    let (name, allowed) = deployment(call.chain_id, &call.to)
+        .ok_or_else(|| refuse("not a known Universal Router"))?;
     let with_deadline = call.selector() == EXECUTE_DEADLINE;
     let mut types = vec![AbiType::Bytes, AbiType::Array(Box::new(AbiType::Bytes))];
     if with_deadline {
@@ -663,25 +861,43 @@ pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
     }
     let values = abi::decode(&types, call.args())?;
     let (AbiValue::Bytes(commands), AbiValue::Array(inputs)) = (&values[0], &values[1]) else {
-        return Err(BunkerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        ));
     };
     if commands.is_empty() {
         return Err(refuse("there are no commands"));
     }
     if commands.len() > MAX_COMMANDS {
-        return Err(refuse(format!("there are {} commands; Bunker shows at most {MAX_COMMANDS}", commands.len())));
+        return Err(refuse(format!(
+            "there are {} commands; Bunker shows at most {MAX_COMMANDS}",
+            commands.len()
+        )));
     }
     if commands.len() != inputs.len() {
-        return Err(refuse(format!("{} commands come with {} inputs", commands.len(), inputs.len())));
+        return Err(refuse(format!(
+            "{} commands come with {} inputs",
+            commands.len(),
+            inputs.len()
+        )));
     }
     let mut fields = vec![
         ReviewField::new("Protocol", "PancakeSwap", FieldKind::Raw),
-        ReviewField::new("Contract", format!("{name} {}", checksum_address(&call.to)), FieldKind::Raw),
+        ReviewField::new(
+            "Contract",
+            format!("{name} {}", checksum_address(&call.to)),
+            FieldKind::Raw,
+        ),
     ];
     let mut warnings = Vec::new();
     match values.get(2) {
-        Some(AbiValue::Uint(t)) => fields.push(ReviewField::new("Deadline", format_date_of(t, 256), FieldKind::Raw)),
-        _ => warnings.push("This call has no deadline: it can be executed at any later time.".to_string()),
+        Some(AbiValue::Uint(t)) => fields.push(ReviewField::new(
+            "Deadline",
+            format_date_of(t, 256),
+            FieldKind::Raw,
+        )),
+        _ => warnings
+            .push("This call has no deadline: it can be executed at any later time.".to_string()),
     }
     let (mut details, mut titles, mut covered) = (Vec::new(), Vec::<&str>::new(), Covered::new());
     let total = commands.len();
@@ -689,12 +905,20 @@ pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
         let step = i + 1;
         let c = Command::from_byte(byte & COMMAND_MASK)
             .filter(|c| allowed.contains(c))
-            .ok_or_else(|| refuse(format!("step {step} is command 0x{:02x}, which Bunker does not decode on this router", byte & COMMAND_MASK)))?;
+            .ok_or_else(|| {
+                refuse(format!(
+                    "step {step} is command 0x{:02x}, which Bunker does not decode on this router",
+                    byte & COMMAND_MASK
+                ))
+            })?;
         let AbiValue::Bytes(input) = input else {
-            return Err(BunkerError::internal("ABI decode returned unexpected types."));
+            return Err(BunkerError::internal(
+                "ABI decode returned unexpected types.",
+            ));
         };
         let types: Vec<AbiType> = c.params().into_iter().map(|(_, t)| t).collect();
-        let v = abi::decode(&types, input).map_err(|e| refuse(format!("step {step} ({}): {}", c.name(), reason(&e))))?;
+        let v = abi::decode(&types, input)
+            .map_err(|e| refuse(format!("step {step} ({}): {}", c.name(), reason(&e))))?;
         let s = render_step(call, c, &v, step)?;
         let mut header = c.title().to_string();
         if byte & FLAG_ALLOW_REVERT != 0 {
@@ -704,7 +928,11 @@ pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
                 c.title()
             ));
         }
-        fields.push(ReviewField::new(&format!("Step {step} of {total}"), header, FieldKind::Raw));
+        fields.push(ReviewField::new(
+            &format!("Step {step} of {total}"),
+            header,
+            FieldKind::Raw,
+        ));
         fields.extend(s.fields);
         warnings.extend(s.warnings);
         for (leaf, value) in named_leaves(c, &v) {
@@ -715,14 +943,26 @@ pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
                 Some((_, t)) => (t.clone(), FieldKind::Raw),
                 None => detail_value(Some(&value)),
             };
-            details.push(ReviewField { label: format!("Step {step}: {leaf}"), value: text, kind });
+            details.push(ReviewField {
+                label: format!("Step {step}: {leaf}"),
+                value: text,
+                kind,
+            });
         }
         covered.push((c, s.covered.iter().map(|x| x.to_string()).collect()));
         if !titles.contains(&c.title()) {
             titles.push(c.title());
         }
     }
-    Ok((CallDisplay { title: titles.join(" + "), fields, details, warnings }, covered))
+    Ok((
+        CallDisplay {
+            title: titles.join(" + "),
+            fields,
+            details,
+            warnings,
+        },
+        covered,
+    ))
 }
 
 #[cfg(test)]
@@ -733,10 +973,16 @@ mod tests {
 
     #[test]
     fn selectors() {
-        assert_eq!(keccak256(b"execute(bytes,bytes[],uint256)")[..4], EXECUTE_DEADLINE);
+        assert_eq!(
+            keccak256(b"execute(bytes,bytes[],uint256)")[..4],
+            EXECUTE_DEADLINE
+        );
         assert_eq!(keccak256(b"execute(bytes,bytes[])")[..4], EXECUTE);
         assert_eq!(contract_balance().to_be_bytes()[0], 0x80);
-        assert_eq!(max_u160().to_dec_string(), "1461501637330902918203684832716283019655932542975");
+        assert_eq!(
+            max_u160().to_dec_string(),
+            "1461501637330902918203684832716283019655932542975"
+        );
     }
 
     /// A sample input for a command, with distinct non-zero values.
@@ -753,16 +999,28 @@ mod tests {
         };
         match c {
             Command::V3SwapExactIn | Command::V3SwapExactOut => {
-                vec![a(0x11), u(5), u(6), AbiValue::Bytes(route), AbiValue::Bool(true)]
+                vec![
+                    a(0x11),
+                    u(5),
+                    u(6),
+                    AbiValue::Bytes(route),
+                    AbiValue::Bool(true),
+                ]
             }
             Command::V2SwapExactIn | Command::V2SwapExactOut => vec![
                 a(0x11),
                 u(5),
                 u(6),
-                AbiValue::Array(vec![AbiValue::Address(usdt), a(0x33), AbiValue::Address(wbnb)]),
+                AbiValue::Array(vec![
+                    AbiValue::Address(usdt),
+                    a(0x33),
+                    AbiValue::Address(wbnb),
+                ]),
                 AbiValue::Bool(false),
             ],
-            Command::Permit2TransferFrom | Command::Sweep | Command::Transfer => vec![AbiValue::Address(usdt), a(0x11), u(7)],
+            Command::Permit2TransferFrom | Command::Sweep | Command::Transfer => {
+                vec![AbiValue::Address(usdt), a(0x11), u(7)]
+            }
             Command::PayPortion => vec![AbiValue::Address(usdt), a(0x11), u(25)],
             Command::Permit2Permit => vec![
                 AbiValue::Tuple(vec![
@@ -801,14 +1059,30 @@ mod tests {
         for c in Command::ALL {
             let v = sample(c);
             let data = execute(&[c.byte()], vec![abi::encode(&v)], Some(1_800_000_000));
-            let call = Call { chain_id: 56, from: [0xaa; 20], to: DEPLOYMENTS[0].0, value: U256::ZERO, data: &data, tokens: &tokens };
-            let (d, covered) = render_covered(&call).unwrap_or_else(|e| panic!("{}: {e}", c.name()));
+            let call = Call {
+                chain_id: 56,
+                from: [0xaa; 20],
+                to: DEPLOYMENTS[0].0,
+                value: U256::ZERO,
+                data: &data,
+                tokens: &tokens,
+            };
+            let (d, covered) =
+                render_covered(&call).unwrap_or_else(|e| panic!("{}: {e}", c.name()));
             let shown = &covered[0].1;
             let names = leaf_names(c);
             assert_eq!(names.len(), named_leaves(c, &v).len(), "{}", c.name());
             for leaf in &names {
-                let listed = d.details.iter().any(|x| x.label == format!("Step 1: {leaf}"));
-                assert!(shown.contains(leaf) ^ listed, "{}: {leaf} shown={} listed={listed}", c.name(), shown.contains(leaf));
+                let listed = d
+                    .details
+                    .iter()
+                    .any(|x| x.label == format!("Step 1: {leaf}"));
+                assert!(
+                    shown.contains(leaf) ^ listed,
+                    "{}: {leaf} shown={} listed={listed}",
+                    c.name(),
+                    shown.contains(leaf)
+                );
             }
             assert_eq!(d.details.len(), names.len() - shown.len(), "{}", c.name());
             for s in shown {
@@ -822,7 +1096,14 @@ mod tests {
         let tokens = Tokens::builtin();
         let to = DEPLOYMENTS[0].0;
         let render = |data: &[u8]| {
-            let call = Call { chain_id: 56, from: [0xaa; 20], to, value: U256::ZERO, data, tokens: &tokens };
+            let call = Call {
+                chain_id: 56,
+                from: [0xaa; 20],
+                to,
+                value: U256::ZERO,
+                data,
+                tokens: &tokens,
+            };
             render_covered(&call).map(|r| r.0)
         };
         let wrap = abi::encode(&sample(Command::WrapEth));
@@ -834,24 +1115,40 @@ mod tests {
             assert!(e.message().contains("does not decode"), "{b:#x}: {e}");
         }
         // Command and input counts must match; empty and over-long streams.
-        assert!(render(&execute(&[0x0b, 0x0b], vec![wrap.clone()], None)).unwrap_err().message().contains("2 commands come with 1"));
+        assert!(render(&execute(&[0x0b, 0x0b], vec![wrap.clone()], None))
+            .unwrap_err()
+            .message()
+            .contains("2 commands come with 1"));
         assert!(render(&execute(&[], vec![], None)).is_err());
-        assert!(render(&execute(&[0x0b; 9], vec![wrap.clone(); 9], None)).unwrap_err().message().contains("at most 8"));
+        assert!(render(&execute(&[0x0b; 9], vec![wrap.clone(); 9], None))
+            .unwrap_err()
+            .message()
+            .contains("at most 8"));
         // Truncated and padded inputs.
-        assert!(render(&execute(&[0x0b], vec![wrap[..wrap.len() - 1].to_vec()], None)).is_err());
+        assert!(render(&execute(
+            &[0x0b],
+            vec![wrap[..wrap.len() - 1].to_vec()],
+            None
+        ))
+        .is_err());
         let mut long = wrap.clone();
         long.extend([0; 32]);
         assert!(render(&execute(&[0x0b], vec![long], None)).is_err());
         // A V3 route of the wrong length.
         let mut v = sample(Command::V3SwapExactIn);
-        let AbiValue::Bytes(b) = &mut v[3] else { panic!() };
+        let AbiValue::Bytes(b) = &mut v[3] else {
+            panic!()
+        };
         b.push(0);
         let e = render(&execute(&[0x00], vec![abi::encode(&v)], None)).unwrap_err();
         assert!(e.message().contains("swap route is 44 bytes"), "{e}");
         // A V2 path of one token.
         let mut v = sample(Command::V2SwapExactIn);
         v[3] = AbiValue::Array(vec![AbiValue::Address([1; 20])]);
-        assert!(render(&execute(&[0x08], vec![abi::encode(&v)], None)).unwrap_err().message().contains("1 tokens"));
+        assert!(render(&execute(&[0x08], vec![abi::encode(&v)], None))
+            .unwrap_err()
+            .message()
+            .contains("1 tokens"));
         // More than 100% in PAY_PORTION.
         let mut v = sample(Command::PayPortion);
         v[2] = AbiValue::Uint(U256::from_u64(10_001));
@@ -864,24 +1161,51 @@ mod tests {
         assert!(render(&data).is_ok());
         // The v3 Universal Router takes only the commands seen on it.
         let v3 = |data: &[u8]| {
-            let call = Call { chain_id: 56, from: [0xaa; 20], to: DEPLOYMENTS[1].0, value: U256::ZERO, data, tokens: &tokens };
+            let call = Call {
+                chain_id: 56,
+                from: [0xaa; 20],
+                to: DEPLOYMENTS[1].0,
+                value: U256::ZERO,
+                data,
+                tokens: &tokens,
+            };
             render_covered(&call).map(|r| r.0)
         };
         assert!(v3(&data).is_ok());
         let sweep = abi::encode(&sample(Command::Sweep));
-        assert!(v3(&execute(&[0x04], vec![sweep.clone()], None)).unwrap_err().message().contains("on this router"));
+        assert!(v3(&execute(&[0x04], vec![sweep.clone()], None))
+            .unwrap_err()
+            .message()
+            .contains("on this router"));
         assert!(render(&execute(&[0x04], vec![sweep], None)).is_ok());
     }
 
     #[test]
     fn allow_revert_flag_and_placeholders() {
         let tokens = Tokens::builtin();
-        let wrap = abi::encode(&[AbiValue::Address(ADDRESS_THIS), AbiValue::Uint(contract_balance())]);
-        let unwrap = abi::encode(&[AbiValue::Address(MSG_SENDER), AbiValue::Uint(U256::from_u64(1))]);
+        let wrap = abi::encode(&[
+            AbiValue::Address(ADDRESS_THIS),
+            AbiValue::Uint(contract_balance()),
+        ]);
+        let unwrap = abi::encode(&[
+            AbiValue::Address(MSG_SENDER),
+            AbiValue::Uint(U256::from_u64(1)),
+        ]);
         let data = execute(&[0x8b, 0x0c], vec![wrap, unwrap], None);
-        let call = Call { chain_id: 56, from: [0xaa; 20], to: DEPLOYMENTS[0].0, value: U256::ZERO, data: &data, tokens: &tokens };
+        let call = Call {
+            chain_id: 56,
+            from: [0xaa; 20],
+            to: DEPLOYMENTS[0].0,
+            value: U256::ZERO,
+            data: &data,
+            tokens: &tokens,
+        };
         let (d, _) = render_covered(&call).unwrap();
-        let f: Vec<(&str, &str)> = d.fields.iter().map(|f| (f.label.as_str(), f.value.as_str())).collect();
+        let f: Vec<(&str, &str)> = d
+            .fields
+            .iter()
+            .map(|f| (f.label.as_str(), f.value.as_str()))
+            .collect();
         assert_eq!(
             f,
             [
@@ -898,7 +1222,11 @@ mod tests {
         );
         assert_eq!(d.title, "Wrap BNB + Unwrap WBNB");
         assert!(d.warnings[0].contains("no deadline"), "{:?}", d.warnings);
-        assert!(d.warnings[1].contains("Step 1 (Wrap BNB) is allowed to fail"), "{:?}", d.warnings);
+        assert!(
+            d.warnings[1].contains("Step 1 (Wrap BNB) is allowed to fail"),
+            "{:?}",
+            d.warnings
+        );
         assert!(d.details.is_empty());
     }
 }

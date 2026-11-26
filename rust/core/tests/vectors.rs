@@ -16,10 +16,13 @@ use bunker_core::request::{self, check, parse_sign_request};
 use bunker_core::uint::U256;
 use bunker_core::{keys, BunkerError, UrDecoder};
 
-const MN: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const MN: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect()
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
+        .collect()
 }
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -87,9 +90,15 @@ fn review_both(req: &[u8], testnet: bool) -> Result<bunker_core::TxReview, Bunke
 }
 
 /// The seed check + review and the public check + review, compared.
-fn review_both_internal(seed: &[u8; 64], acct: &keys::AccountPub, req: &[u8], testnet: bool) -> Result<bunker_core::TxReview, BunkerError> {
+fn review_both_internal(
+    seed: &[u8; 64],
+    acct: &keys::AccountPub,
+    req: &[u8],
+    testnet: bool,
+) -> Result<bunker_core::TxReview, BunkerError> {
     let a = check(req, seed, testnet).and_then(|c| request::build_review(&c));
-    let b = request::check_public(req, acct, testnet).and_then(|c| request::build_review_public(&c));
+    let b =
+        request::check_public(req, acct, testnet).and_then(|c| request::build_review_public(&c));
     assert_eq!(a, b);
     a
 }
@@ -99,9 +108,16 @@ fn signature_of(case: &Case) -> Vec<u8> {
     // eth-signature: {1: 37(uuid), 2: bytes(65), 3: "Bunker"}
     let v = bunker_core::cbor::decode(&out).unwrap();
     let m = v.map_with_keys(&[1, 2, 3]).unwrap();
-    let id = bunker_core::cbor::find(&m, 1).unwrap().untag(37).unwrap().clone();
+    let id = bunker_core::cbor::find(&m, 1)
+        .unwrap()
+        .untag(37)
+        .unwrap()
+        .clone();
     let req = parse_sign_request(&unhex(case.cbor)).unwrap();
-    assert_eq!(id, bunker_core::cbor::Value::Bytes(req.request_id.unwrap().to_vec()));
+    assert_eq!(
+        id,
+        bunker_core::cbor::Value::Bytes(req.request_id.unwrap().to_vec())
+    );
     match bunker_core::cbor::find(&m, 2).unwrap() {
         bunker_core::cbor::Value::Bytes(b) => b.clone(),
         _ => panic!("signature is not bytes"),
@@ -113,7 +129,10 @@ fn assert_case(case: &Case) {
     assert_recovers_to(&c, &request::sign_tx(&c).unwrap());
     let review = review_both(&unhex(case.cbor), case.testnet).unwrap();
     assert_eq!(review.signing_hash, format!("0x{}", case.hash));
-    assert_eq!(review.from_address, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
+    assert_eq!(
+        review.from_address,
+        "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+    );
     let sig = signature_of(case);
     assert_eq!(sig.len(), 65);
     assert_eq!(hex(&sig[..32]), case.r);
@@ -124,24 +143,43 @@ fn assert_case(case: &Case) {
 #[test]
 fn legacy_bsc_matches_eth_account() {
     assert_case(&LEGACY_56_NATIVE);
-    let r = bunker_core::review_sign_request(MN.into(), unhex(LEGACY_56_NATIVE.cbor), false).unwrap();
+    let r =
+        bunker_core::review_sign_request(MN.into(), unhex(LEGACY_56_NATIVE.cbor), false).unwrap();
     assert_eq!(r.title, "Send BNB");
     assert_eq!(r.chain_name, "BNB Smart Chain");
     assert_eq!(r.tx_type, "Legacy (EIP-155)");
-    let f = |l: &str| r.fields.iter().find(|x| x.label == l).unwrap().value.clone();
+    let f = |l: &str| {
+        r.fields
+            .iter()
+            .find(|x| x.label == l)
+            .unwrap()
+            .value
+            .clone()
+    };
     assert_eq!(f("To"), "0x3535353535353535353535353535353535353535");
     assert_eq!(f("Amount"), "1.5 BNB");
     assert_eq!(f("Max network fee"), "0.000063 BNB");
     assert_eq!(f("Nonce"), "9");
-    assert_eq!(r.request_id.as_deref(), Some("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb60"));
+    assert_eq!(
+        r.request_id.as_deref(),
+        Some("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb60")
+    );
 }
 
 #[test]
 fn eip1559_usdt_matches_eth_account() {
     assert_case(&EIP1559_56_USDT);
-    let r = bunker_core::review_sign_request(MN.into(), unhex(EIP1559_56_USDT.cbor), false).unwrap();
+    let r =
+        bunker_core::review_sign_request(MN.into(), unhex(EIP1559_56_USDT.cbor), false).unwrap();
     assert_eq!(r.title, "Send token");
-    let f = |l: &str| r.fields.iter().find(|x| x.label == l).unwrap().value.clone();
+    let f = |l: &str| {
+        r.fields
+            .iter()
+            .find(|x| x.label == l)
+            .unwrap()
+            .value
+            .clone()
+    };
     assert_eq!(f("To"), "0x1111111111111111111111111111111111111111");
     assert_eq!(f("Amount"), "12.5 USDT");
     assert_eq!(f("BNB sent with call"), "0 BNB");
@@ -152,13 +190,20 @@ fn eip1559_usdt_matches_eth_account() {
 #[test]
 fn legacy_testnet_unlimited_approve_matches_eth_account() {
     assert_case(&LEGACY_97_APPROVE);
-    let r = bunker_core::review_sign_request(MN.into(), unhex(LEGACY_97_APPROVE.cbor), true).unwrap();
+    let r =
+        bunker_core::review_sign_request(MN.into(), unhex(LEGACY_97_APPROVE.cbor), true).unwrap();
     assert_eq!(r.title, "Approve token spending");
     // The token list is mainnet-only, so on testnet the contract is unknown.
     assert_eq!(r.warnings.len(), 2);
-    assert_eq!(r.warnings[0], bunker_core::display::UNKNOWN_CONTRACT_WARNING);
+    assert_eq!(
+        r.warnings[0],
+        bunker_core::display::UNKNOWN_CONTRACT_WARNING
+    );
     assert!(r.warnings[1].starts_with("Unlimited approval"));
-    assert!(r.fields.iter().any(|f| f.label == "Token" && f.value.starts_with("Unknown token")));
+    assert!(r
+        .fields
+        .iter()
+        .any(|f| f.label == "Token" && f.value.starts_with("Unknown token")));
 }
 
 #[test]
@@ -181,7 +226,14 @@ fn multipart_from_js_encoder() {
 // ---- refusals ------------------------------------------------------------------
 
 /// Build a request with our own CBOR writer (fields as in ERC-4527).
-fn build_request(sign_data: &[u8], data_type: u64, chain: u64, path: &[(u64, bool)], fp: Option<u32>, address: Option<[u8; 20]>) -> Vec<u8> {
+fn build_request(
+    sign_data: &[u8],
+    data_type: u64,
+    chain: u64,
+    path: &[(u64, bool)],
+    fp: Option<u32>,
+    address: Option<[u8; 20]>,
+) -> Vec<u8> {
     let mut w = Writer::new();
     let n = 5 + address.is_some() as usize;
     w.map(n);
@@ -189,7 +241,11 @@ fn build_request(sign_data: &[u8], data_type: u64, chain: u64, path: &[(u64, boo
     w.uint(2).bytes(sign_data);
     w.uint(3).uint(data_type);
     w.uint(4).uint(chain);
-    w.uint(5).tag(304).map(1 + fp.is_some() as usize).uint(1).array(path.len() * 2);
+    w.uint(5)
+        .tag(304)
+        .map(1 + fp.is_some() as usize)
+        .uint(1)
+        .array(path.len() * 2);
     for (i, h) in path {
         w.uint(*i).bool(*h);
     }
@@ -210,7 +266,9 @@ fn legacy_payload() -> Vec<u8> {
 }
 
 fn err_of(req: &[u8], testnet: bool) -> BunkerError {
-    let e = check(req, &seed(), testnet).and_then(|c| request::build_review(&c)).unwrap_err();
+    let e = check(req, &seed(), testnet)
+        .and_then(|c| request::build_review(&c))
+        .unwrap_err();
     assert_eq!(review_both(req, testnet).unwrap_err(), e);
     e
 }
@@ -226,10 +284,15 @@ fn refuses_wrong_chain() {
     assert!(matches!(e, BunkerError::TestnetRequest { .. }), "{e:?}");
     assert_eq!(e.message(), request::TESTNET_REQUEST_MESSAGE);
     // Request and transaction disagree, either way, in either setting.
-    let tx97 = parse_sign_request(&unhex(LEGACY_97_APPROVE.cbor)).unwrap().sign_data;
+    let tx97 = parse_sign_request(&unhex(LEGACY_97_APPROVE.cbor))
+        .unwrap()
+        .sign_data;
     for testnet in [false, true] {
         let req = build_request(&tx97, 1, 56, STD_PATH, None, None);
-        assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }));
+        assert!(matches!(
+            err_of(&req, testnet),
+            BunkerError::WrongChain { .. }
+        ));
         let req = build_request(&legacy_payload(), 1, 97, STD_PATH, None, None);
         let e = err_of(&req, testnet);
         assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
@@ -243,13 +306,22 @@ fn refuses_wrong_chain() {
     for testnet in [false, true] {
         for chain in [1u64, 137] {
             let req = build_request(&legacy_payload(), 1, chain, STD_PATH, None, None);
-            assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }), "{chain}");
+            assert!(
+                matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }),
+                "{chain}"
+            );
         }
         tx1[n - 3] = 0x01;
         let req = build_request(&tx1, 1, 1, STD_PATH, None, None);
-        assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }));
+        assert!(matches!(
+            err_of(&req, testnet),
+            BunkerError::WrongChain { .. }
+        ));
         let req = build_request(&tx1, 1, 56, STD_PATH, None, None);
-        assert!(matches!(err_of(&req, testnet), BunkerError::WrongChain { .. }));
+        assert!(matches!(
+            err_of(&req, testnet),
+            BunkerError::WrongChain { .. }
+        ));
     }
 }
 
@@ -265,46 +337,105 @@ fn legacy_payload_97() -> Vec<u8> {
 fn testnet_transfer_is_accepted_with_testnet_on() {
     let req = build_request(&legacy_payload_97(), 1, 97, STD_PATH, None, None);
     let r = review_both(&req, true).unwrap();
-    assert_eq!((r.chain_id, r.is_testnet, r.chain_name.as_str()), (97, true, "BNB Smart Chain Testnet"));
+    assert_eq!(
+        (r.chain_id, r.is_testnet, r.chain_name.as_str()),
+        (97, true, "BNB Smart Chain Testnet")
+    );
     assert_eq!(r.title, "Send BNB");
-    assert_eq!(review_both_internal(&seed(), &keys::AccountPub::from_seed(&seed()).unwrap(), &req, true).unwrap(), r);
+    assert_eq!(
+        review_both_internal(
+            &seed(),
+            &keys::AccountPub::from_seed(&seed()).unwrap(),
+            &req,
+            true
+        )
+        .unwrap(),
+        r
+    );
     let c = check(&req, &seed(), true).unwrap();
     let sig = request::sign_tx(&c).unwrap();
     assert_recovers_to(&c, &sig);
-    assert!(sig[64] == 229 || sig[64] == 230, "EIP-155 v for chain 97: {}", sig[64]);
+    assert!(
+        sig[64] == 229 || sig[64] == 230,
+        "EIP-155 v for chain 97: {}",
+        sig[64]
+    );
     // The mainnet review of the same transfer says mainnet.
     let m = review_both(&unhex(LEGACY_56_NATIVE.cbor), false).unwrap();
-    assert_eq!((m.chain_id, m.is_testnet, m.chain_name.as_str()), (56, false, "BNB Smart Chain"));
+    assert_eq!(
+        (m.chain_id, m.is_testnet, m.chain_name.as_str()),
+        (56, false, "BNB Smart Chain")
+    );
 }
 
 #[test]
 fn testnet_eip1559_token_transfer_is_accepted_with_testnet_on() {
     // EIP1559_56_USDT with the chain id byte (0x02 || f86c || 38 ...) set to 97.
-    let mut tx = parse_sign_request(&unhex(EIP1559_56_USDT.cbor)).unwrap().sign_data;
+    let mut tx = parse_sign_request(&unhex(EIP1559_56_USDT.cbor))
+        .unwrap()
+        .sign_data;
     assert_eq!(&tx[..4], &[0x02, 0xf8, 0x6c, 0x38]);
     tx[3] = 0x61;
     let req = build_request(&tx, 4, 97, STD_PATH, None, None);
     let r = review_both(&req, true).unwrap();
-    assert_eq!((r.chain_id, r.is_testnet, r.tx_type.as_str()), (97, true, "EIP-1559"));
+    assert_eq!(
+        (r.chain_id, r.is_testnet, r.tx_type.as_str()),
+        (97, true, "EIP-1559")
+    );
     // USDT is a mainnet built-in: on chain 97 the contract is unknown.
-    assert_eq!(r.warnings[0], bunker_core::display::UNKNOWN_CONTRACT_WARNING);
-    assert!(r.fields.iter().any(|f| f.value.contains("raw units of an unknown token")), "{:?}", r.fields);
+    assert_eq!(
+        r.warnings[0],
+        bunker_core::display::UNKNOWN_CONTRACT_WARNING
+    );
+    assert!(
+        r.fields
+            .iter()
+            .any(|f| f.value.contains("raw units of an unknown token")),
+        "{:?}",
+        r.fields
+    );
     let c = check(&req, &seed(), true).unwrap();
     let sig = request::sign_tx(&c).unwrap();
     assert_recovers_to(&c, &sig);
     assert!(sig[64] <= 1, "EIP-1559 v is the y parity: {}", sig[64]);
-    assert!(matches!(err_of(&req, false), BunkerError::TestnetRequest { .. }));
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::TestnetRequest { .. }
+    ));
 }
 
 #[test]
 fn the_testnet_error_comes_after_decoding_and_before_the_rest() {
     // A chain 97 request for another wallet: the setting is named first.
-    let req = build_request(&legacy_payload_97(), 1, 97, STD_PATH, Some(0xdeadbeef), None);
-    assert!(matches!(err_of(&req, false), BunkerError::TestnetRequest { .. }));
-    assert!(matches!(err_of(&req, true), BunkerError::WrongAccount { .. }));
+    let req = build_request(
+        &legacy_payload_97(),
+        1,
+        97,
+        STD_PATH,
+        Some(0xdeadbeef),
+        None,
+    );
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::TestnetRequest { .. }
+    ));
+    assert!(matches!(
+        err_of(&req, true),
+        BunkerError::WrongAccount { .. }
+    ));
     // A path Bunker does not sign for, on chain 56 with Testnet on.
-    let req56 = build_request(&legacy_payload(), 1, 56, &[(44, true), (60, true), (0, true), (1, false), (0, false)], None, None);
-    assert!(matches!(err_of(&req56, true), BunkerError::MainnetRequest { .. }));
+    let req56 = build_request(
+        &legacy_payload(),
+        1,
+        56,
+        &[(44, true), (60, true), (0, true), (1, false), (0, false)],
+        None,
+        None,
+    );
+    assert!(matches!(
+        err_of(&req56, true),
+        BunkerError::MainnetRequest { .. }
+    ));
     // Garbage naming chain 97 is malformed, not a testnet request.
     let req = build_request(&[0xde, 0xad], 1, 97, STD_PATH, None, None);
     assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
@@ -315,28 +446,57 @@ fn the_testnet_error_comes_after_decoding_and_before_the_rest() {
 #[test]
 fn refuses_mismatched_account() {
     let req = build_request(&legacy_payload(), 1, 56, STD_PATH, None, Some([0x42; 20]));
-    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::WrongAccount { .. }
+    ));
     let ok_addr = keys::address_at(&seed(), 0).unwrap();
-    let req = build_request(&legacy_payload(), 1, 56, STD_PATH, Some(0x73c5da0a), Some(ok_addr));
+    let req = build_request(
+        &legacy_payload(),
+        1,
+        56,
+        STD_PATH,
+        Some(0x73c5da0a),
+        Some(ok_addr),
+    );
     assert!(check(&req, &seed(), false).is_ok());
     let req = build_request(&legacy_payload(), 1, 56, STD_PATH, Some(0xdeadbeef), None);
-    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::WrongAccount { .. }
+    ));
     let ledger_live = &[(44, true), (60, true), (0, true), (0, false)];
     let req = build_request(&legacy_payload(), 1, 56, ledger_live, None, None);
-    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::WrongAccount { .. }
+    ));
     let hardened_leaf = &[(44, true), (60, true), (0, true), (0, false), (0, true)];
     let req = build_request(&legacy_payload(), 1, 56, hardened_leaf, None, None);
-    assert!(matches!(err_of(&req, false), BunkerError::WrongAccount { .. }));
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::WrongAccount { .. }
+    ));
 }
 
 fn legacy_tx(to: &[u8], data: &[u8]) -> Vec<u8> {
     // rlp([nonce=1, gasPrice=1 gwei, gas=100000, to, value=0, data, 56, 0, 0])
-    legacy_tx_with(&[0x3b, 0x9a, 0xca, 0x00], &[0x01, 0x86, 0xa0], to, &[], data)
+    legacy_tx_with(
+        &[0x3b, 0x9a, 0xca, 0x00],
+        &[0x01, 0x86, 0xa0],
+        to,
+        &[],
+        data,
+    )
 }
 
 /// Minimal big-endian bytes of `v` (RLP integers have no leading zeros).
 fn be(v: u128) -> Vec<u8> {
-    v.to_be_bytes().iter().copied().skip_while(|&b| b == 0).collect()
+    v.to_be_bytes()
+        .iter()
+        .copied()
+        .skip_while(|&b| b == 0)
+        .collect()
 }
 
 fn legacy_tx_with(gas_price: &[u8], gas: &[u8], to: &[u8], value: &[u8], data: &[u8]) -> Vec<u8> {
@@ -403,20 +563,34 @@ fn high_network_fees_are_warned() {
         let tx = legacy_tx_with(&be(gas_price), &be(gas), &[0x55; 20], &be(value), &[]);
         review_both(&build_request(&tx, 1, 56, STD_PATH, None, None), false).unwrap()
     };
-    let high = |r: &bunker_core::TxReview| r.warnings.iter().any(|w| w.starts_with("The maximum network fee is high"));
-    let over_value = |r: &bunker_core::TxReview| r.warnings.iter().any(|w| w.contains("is more than the BNB being sent"));
+    let high = |r: &bunker_core::TxReview| {
+        r.warnings
+            .iter()
+            .any(|w| w.starts_with("The maximum network fee is high"))
+    };
+    let over_value = |r: &bunker_core::TxReview| {
+        r.warnings
+            .iter()
+            .any(|w| w.contains("is more than the BNB being sent"))
+    };
 
     // 10^6 gwei x 30M gas = 30 000 BNB.
     let r = review(1_000_000 * GWEI, 30_000_000, 0);
     assert!(high(&r) && !over_value(&r), "{:?}", r.warnings);
-    assert_eq!(r.warnings[0], "The maximum network fee is high: 30000 BNB. Check the gas limit and gas price.");
+    assert_eq!(
+        r.warnings[0],
+        "The maximum network fee is high: 30000 BNB. Check the gas limit and gas price."
+    );
     // 0.05 BNB exactly is not "high"; one wei more is.
     assert!(!high(&review(5 * GWEI, 10_000_000, 0)));
     assert!(high(&review(5 * GWEI + 1, 10_000_000, 0)));
     // Fee 0.0021 BNB against 0.001 BNB sent: more than the value.
     let r = review(100 * GWEI, 21_000, BNB / 1000);
     assert!(over_value(&r) && !high(&r), "{:?}", r.warnings);
-    assert_eq!(r.warnings, ["The maximum network fee (0.0021 BNB) is more than the BNB being sent (0.001 BNB)."]);
+    assert_eq!(
+        r.warnings,
+        ["The maximum network fee (0.0021 BNB) is more than the BNB being sent (0.001 BNB)."]
+    );
     // Fee below the value, or nothing sent: no warning.
     assert!(review(100 * GWEI, 21_000, BNB).warnings.is_empty());
     assert!(review(GWEI, 21_000, 0).warnings.is_empty());
@@ -430,9 +604,19 @@ fn high_network_fees_are_warned() {
 #[test]
 fn contract_call_details_reach_the_review() {
     use bunker_core::abi::{self, AbiValue as V};
-    let d = bunker_core::erc7730::descriptors().unwrap().iter().find(|d| d.file.contains("AugustusSwapper-v6.2")).unwrap();
-    let f = d.functions.iter().find(|f| f.key.starts_with("swapExactAmountIn(")).unwrap();
-    let usdt = unhex("55d398326f99059ff775485246999027b3197955").try_into().unwrap();
+    let d = bunker_core::erc7730::descriptors()
+        .unwrap()
+        .iter()
+        .find(|d| d.file.contains("AugustusSwapper-v6.2"))
+        .unwrap();
+    let f = d
+        .functions
+        .iter()
+        .find(|f| f.key.starts_with("swapExactAmountIn("))
+        .unwrap();
+    let usdt = unhex("55d398326f99059ff775485246999027b3197955")
+        .try_into()
+        .unwrap();
     let swap = V::Tuple(vec![
         V::Address(usdt),
         V::Address([0xee; 20]),
@@ -443,14 +627,44 @@ fn contract_call_details_reach_the_review() {
         V::Address([0; 20]),
     ]);
     let mut data = f.selector.to_vec();
-    data.extend(abi::encode(&[V::Address([0x99; 20]), swap, V::Uint(U256::from_u64(1)), V::Bytes(vec![]), V::Bytes(vec![1, 2, 3])]));
-    let req = build_request(&legacy_tx(&d.deployments[0].1, &data), 1, 56, STD_PATH, None, None);
+    data.extend(abi::encode(&[
+        V::Address([0x99; 20]),
+        swap,
+        V::Uint(U256::from_u64(1)),
+        V::Bytes(vec![]),
+        V::Bytes(vec![1, 2, 3]),
+    ]));
+    let req = build_request(
+        &legacy_tx(&d.deployments[0].1, &data),
+        1,
+        56,
+        STD_PATH,
+        None,
+        None,
+    );
     let r = review_both(&req, false).unwrap();
     let labels: Vec<&str> = r.details.iter().map(|f| f.label.as_str()).collect();
-    assert_eq!(labels, ["executor", "swapData.quotedAmount", "swapData.metadata", "partnerAndFee", "permit", "executorData"]);
+    assert_eq!(
+        labels,
+        [
+            "executor",
+            "swapData.quotedAmount",
+            "swapData.metadata",
+            "partnerAndFee",
+            "permit",
+            "executorData"
+        ]
+    );
     assert_eq!(r.details[5].value, "0x010203 (3 bytes)");
-    assert!(r.warnings.iter().any(|w| w.contains("partnerAndFee is 1")), "{:?}", r.warnings);
-    assert!(review_both(&unhex(LEGACY_56_NATIVE.cbor), false).unwrap().details.is_empty());
+    assert!(
+        r.warnings.iter().any(|w| w.contains("partnerAndFee is 1")),
+        "{:?}",
+        r.warnings
+    );
+    assert!(review_both(&unhex(LEGACY_56_NATIVE.cbor), false)
+        .unwrap()
+        .details
+        .is_empty());
 }
 
 /// Reviewer PoC `fuzz`, reduced for debug builds: random calldata for random
@@ -484,7 +698,14 @@ fn fuzz_descriptor_calls() {
             }
             data.extend(w);
         }
-        let req = build_request(&legacy_tx(&d.deployments[0].1, &data), 1, 56, STD_PATH, None, None);
+        let req = build_request(
+            &legacy_tx(&d.deployments[0].1, &data),
+            1,
+            56,
+            STD_PATH,
+            None,
+            None,
+        );
         if let Ok(review) = review_both_internal(&seed, &acct, &req, false) {
             shown += 1;
             // The signing path re-derives the seed (PBKDF2, slow in debug):
@@ -521,7 +742,10 @@ fn typed_data_and_messages_are_checked() {
     let r = review_both(&req, false).unwrap();
     assert_eq!(r.kind, bunker_core::ReviewKind::Message);
     let req = build_request(b"hello", 3, 1, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BunkerError::WrongChain { .. }));
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::WrongChain { .. }
+    ));
 }
 
 #[test]
@@ -529,14 +753,19 @@ fn refuses_type_mismatch_and_other_tx_types() {
     // data-type 4 carrying a legacy payload, and the reverse.
     let req = build_request(&legacy_payload(), 4, 56, STD_PATH, None, None);
     assert!(err_of(&req, false).message().contains("not one"));
-    let typed = parse_sign_request(&unhex(EIP1559_56_USDT.cbor)).unwrap().sign_data;
+    let typed = parse_sign_request(&unhex(EIP1559_56_USDT.cbor))
+        .unwrap()
+        .sign_data;
     let req = build_request(&typed, 1, 56, STD_PATH, None, None);
     assert!(matches!(err_of(&req, false), BunkerError::Malformed { .. }));
     // EIP-2930 (type 0x01).
     let mut t1 = typed.clone();
     t1[0] = 0x01;
     let req = build_request(&t1, 4, 56, STD_PATH, None, None);
-    assert!(matches!(err_of(&req, false), BunkerError::CannotDisplay { .. }));
+    assert!(matches!(
+        err_of(&req, false),
+        BunkerError::CannotDisplay { .. }
+    ));
 }
 
 #[test]
@@ -545,19 +774,36 @@ fn account_xpub_is_stable_and_public_review_matches() {
     for case in [&LEGACY_56_NATIVE, &EIP1559_56_USDT, &LEGACY_97_APPROVE] {
         // Both directions of the testnet switch: one review, one testnet or
         // mainnet error.
-        assert_eq!(review_both(&unhex(case.cbor), case.testnet).unwrap().is_testnet, case.testnet);
+        assert_eq!(
+            review_both(&unhex(case.cbor), case.testnet)
+                .unwrap()
+                .is_testnet,
+            case.testnet
+        );
         let e = review_both(&unhex(case.cbor), !case.testnet).unwrap_err();
-        assert!(matches!(e, BunkerError::TestnetRequest { .. } | BunkerError::MainnetRequest { .. }), "{e:?}");
+        assert!(
+            matches!(
+                e,
+                BunkerError::TestnetRequest { .. } | BunkerError::MainnetRequest { .. }
+            ),
+            "{e:?}"
+        );
     }
     // Another wallet's account key: the fingerprint check refuses.
     let other = bunker_core::account_xpub(
         "legal winner thank year wave sausage worth useful legal winner thank yellow".into(),
     )
     .unwrap();
-    let e = bunker_core::review_sign_request_public(other, unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    let e = bunker_core::review_sign_request_public(other, unhex(LEGACY_56_NATIVE.cbor), false)
+        .unwrap_err();
     assert!(matches!(e, BunkerError::WrongAccount { .. }));
     // A malformed account key is refused before the request is looked at.
-    let e = bunker_core::review_sign_request_public(XPUB.replace("xpub", "tpub"), unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    let e = bunker_core::review_sign_request_public(
+        XPUB.replace("xpub", "tpub"),
+        unhex(LEGACY_56_NATIVE.cbor),
+        false,
+    )
+    .unwrap_err();
     assert!(matches!(e, BunkerError::Malformed { .. }));
 }
 
@@ -569,22 +815,37 @@ fn account_xpub_is_stable_and_public_review_matches() {
 fn signing_refuses_an_account_key_the_seed_does_not_have() {
     const MN2: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
     let other = bunker_core::account_xpub(MN2.into()).unwrap();
-    let forged = format!("[73c5da0a/44'/60'/0']{}", &other[other.find(']').unwrap() + 1..]);
+    let forged = format!(
+        "[73c5da0a/44'/60'/0']{}",
+        &other[other.find(']').unwrap() + 1..]
+    );
     // Requests without an address (and one with this wallet's fingerprint),
     // as the reviewer built them: the public review alone cannot tell.
     let tx = legacy_tx(&[0x55; 20], &[]);
     for (fp, key) in [(None, &other), (Some(0x73c5da0a), &forged)] {
         let req = build_request(&tx, 1, 56, STD_PATH, fp, None);
-        let shown = bunker_core::review_sign_request_public(key.clone(), req.clone(), false).unwrap();
-        assert_ne!(shown.from_address, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
+        let shown =
+            bunker_core::review_sign_request_public(key.clone(), req.clone(), false).unwrap();
+        assert_ne!(
+            shown.from_address,
+            "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+        );
         let e = bunker_core::sign_request_cbor(MN, key, &req, false).unwrap_err();
         assert!(matches!(e, BunkerError::WrongAccount { .. }), "{e:?}");
-        assert!(bunker_core::sign_request(MN.into(), key.clone(), req.clone(), false, 200).is_err());
+        assert!(
+            bunker_core::sign_request(MN.into(), key.clone(), req.clone(), false, 200).is_err()
+        );
         // The genuine key signs the same request.
         assert!(bunker_core::sign_request_cbor(MN, XPUB, &req, false).is_ok());
     }
     // A malformed key is refused before the seed is used.
-    let e = bunker_core::sign_request_cbor(MN, &XPUB.replace("xpub", "tpub"), &unhex(LEGACY_56_NATIVE.cbor), false).unwrap_err();
+    let e = bunker_core::sign_request_cbor(
+        MN,
+        &XPUB.replace("xpub", "tpub"),
+        &unhex(LEGACY_56_NATIVE.cbor),
+        false,
+    )
+    .unwrap_err();
     assert!(matches!(e, BunkerError::Malformed { .. }));
 }
 
@@ -600,10 +861,7 @@ fn hdkey_export_layout() {
     // Checked by decoding Bunker's ur:crypto-hdkey with
     // @keystonehq/bc-ur-registry 0.5.4 CryptoHDKey: getBip32Key() equals that
     // xpub, origin path m/44'/60'/0', source fingerprint 73c5da0a, children 0/*.
-    assert_eq!(
-        hex(&cbor),
-        EXPECTED_HDKEY_CBOR,
-    );
+    assert_eq!(hex(&cbor), EXPECTED_HDKEY_CBOR,);
 }
 
 const EXPECTED_HDKEY_CBOR: &str = include_str!("hdkey_abandon.hex");
@@ -649,8 +907,12 @@ fn assert_recovers_to(c: &request::Checked, sig: &[u8; 65]) {
         },
         None => sig[64] as u64 - 27,
     };
-    let key =
-        VerifyingKey::recover_from_prehash(&c.payload.signing_hash(), &s, RecoveryId::from_byte(recid as u8).unwrap()).unwrap();
+    let key = VerifyingKey::recover_from_prehash(
+        &c.payload.signing_hash(),
+        &s,
+        RecoveryId::from_byte(recid as u8).unwrap(),
+    )
+    .unwrap();
     assert_eq!(keys::address_of(&key), c.from);
 }
 
@@ -661,9 +923,18 @@ fn assert_recovers_to(c: &request::Checked, sig: &[u8; 65]) {
 fn dump_for_js() {
     let enc = bunker_core::export_account(MN.into(), 1000).unwrap();
     println!("HDKEY {}", enc.next_part().unwrap());
-    println!("HDKEY_CBOR {}", hex(&request::account_hdkey_cbor(&seed()).unwrap()));
-    for (name, case) in [("legacy56_native", &LEGACY_56_NATIVE), ("eip1559_56_usdt", &EIP1559_56_USDT), ("legacy97_approve", &LEGACY_97_APPROVE)] {
-        let enc = bunker_core::sign_request(MN.into(), XPUB.into(), unhex(case.cbor), case.testnet, 1000).unwrap();
+    println!(
+        "HDKEY_CBOR {}",
+        hex(&request::account_hdkey_cbor(&seed()).unwrap())
+    );
+    for (name, case) in [
+        ("legacy56_native", &LEGACY_56_NATIVE),
+        ("eip1559_56_usdt", &EIP1559_56_USDT),
+        ("legacy97_approve", &LEGACY_97_APPROVE),
+    ] {
+        let enc =
+            bunker_core::sign_request(MN.into(), XPUB.into(), unhex(case.cbor), case.testnet, 1000)
+                .unwrap();
         println!("SIG {name} {}", enc.next_part().unwrap());
     }
 }

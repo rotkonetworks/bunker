@@ -39,7 +39,11 @@ pub struct Slip39NewWallet {
 /// [`slip39::NEW_EXTENDABLE`]), iteration exponent 1. Every
 /// threshold-subset of the shares is recombined before this returns.
 #[uniffi::export]
-pub fn slip39_create(threshold: u8, share_count: u8, passphrase: String) -> Result<Slip39NewWallet> {
+pub fn slip39_create(
+    threshold: u8,
+    share_count: u8,
+    passphrase: String,
+) -> Result<Slip39NewWallet> {
     let passphrase = Zeroizing::new(passphrase);
     let b = slip39::create(threshold, share_count, &passphrase)?;
     let w = WalletSecret::Slip39 {
@@ -54,7 +58,10 @@ pub fn slip39_create(threshold: u8, share_count: u8, passphrase: String) -> Resu
             member_count: share_count,
         },
     };
-    Ok(Slip39NewWallet { shares: b.shares.iter().map(|s| s.to_string()).collect(), wallet: RecoveredWallet::of(&w)? })
+    Ok(Slip39NewWallet {
+        shares: b.shares.iter().map(|s| s.to_string()).collect(),
+        wallet: RecoveredWallet::of(&w)?,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -100,11 +107,18 @@ fn set_progress(shares: &[Share]) -> Slip39SetProgress {
     for s in shares {
         match groups.iter_mut().find(|g| g.group_index == s.group_index) {
             Some(g) => g.entered += 1,
-            None => groups.push(Slip39GroupProgress { group_index: s.group_index, member_threshold: s.member_threshold, entered: 1 }),
+            None => groups.push(Slip39GroupProgress {
+                group_index: s.group_index,
+                member_threshold: s.member_threshold,
+                entered: 1,
+            }),
         }
     }
     groups.sort_by_key(|g| g.group_index);
-    let done = groups.iter().filter(|g| g.entered >= g.member_threshold).count();
+    let done = groups
+        .iter()
+        .filter(|g| g.entered >= g.member_threshold)
+        .count();
     let complete = done >= c.group_threshold as usize;
     let summary = if c.group_count == 1 {
         let g = &groups[0];
@@ -112,9 +126,20 @@ fn set_progress(shares: &[Share]) -> Slip39SetProgress {
     } else {
         let detail: Vec<String> = groups
             .iter()
-            .map(|g| format!("group {}: {} of {}", g.group_index + 1, g.entered, g.member_threshold))
+            .map(|g| {
+                format!(
+                    "group {}: {} of {}",
+                    g.group_index + 1,
+                    g.entered,
+                    g.member_threshold
+                )
+            })
             .collect();
-        format!("{done} of {} groups complete ({})", c.group_threshold, detail.join(", "))
+        format!(
+            "{done} of {} groups complete ({})",
+            c.group_threshold,
+            detail.join(", ")
+        )
     };
     Slip39SetProgress {
         identifier: c.identifier,
@@ -135,8 +160,20 @@ fn minimal(shares: &[Share]) -> Option<slip39::Groups> {
         return None;
     }
     let mut out = slip39::Groups::new();
-    for g in p.groups.iter().filter(|g| g.entered >= g.member_threshold).take(p.group_threshold as usize) {
-        out.insert(g.group_index, shares.iter().filter(|s| s.group_index == g.group_index).cloned().collect());
+    for g in p
+        .groups
+        .iter()
+        .filter(|g| g.entered >= g.member_threshold)
+        .take(p.group_threshold as usize)
+    {
+        out.insert(
+            g.group_index,
+            shares
+                .iter()
+                .filter(|s| s.group_index == g.group_index)
+                .cloned()
+                .collect(),
+        );
     }
     Some(out)
 }
@@ -158,14 +195,20 @@ impl Slip39Restore {
         let sets: Vec<Slip39SetProgress> = sets.iter().map(|s| set_progress(s)).collect();
         Slip39Progress {
             complete: sets.iter().any(|s| s.complete),
-            shares_entered: sets.iter().map(|s| s.groups.iter().map(|g| u32::from(g.entered)).sum::<u32>()).sum(),
+            shares_entered: sets
+                .iter()
+                .map(|s| s.groups.iter().map(|g| u32::from(g.entered)).sum::<u32>())
+                .sum(),
             sets,
         }
     }
 
     fn complete_ems(&self) -> Result<slip39::Ems> {
         let sets = self.sets();
-        let groups = sets.iter().find_map(|s| minimal(s)).ok_or_else(|| invalid("Not enough shares yet."))?;
+        let groups = sets
+            .iter()
+            .find_map(|s| minimal(s))
+            .ok_or_else(|| invalid("Not enough shares yet."))?;
         slip39::recover_ems(&groups)
     }
 }
@@ -188,7 +231,10 @@ impl Slip39Restore {
             return Err(invalid("Bunker restores SLIP-39 backups of 128, 256 or 512 bits (shares of 20, 33 or 59 words)."));
         }
         let mut sets = self.sets();
-        match sets.iter_mut().find(|s| s[0].identifier == share.identifier) {
+        match sets
+            .iter_mut()
+            .find(|s| s[0].identifier == share.identifier)
+        {
             Some(set) => {
                 if set[0].common() != share.common() {
                     return Err(invalid(
@@ -199,8 +245,14 @@ impl Slip39Restore {
                 if set.iter().any(|s| s == &share) {
                     return Err(invalid("You already entered this share."));
                 }
-                let group: Vec<&Share> = set.iter().filter(|s| s.group_index == share.group_index).collect();
-                if group.iter().any(|s| s.member_threshold != share.member_threshold) {
+                let group: Vec<&Share> = set
+                    .iter()
+                    .filter(|s| s.group_index == share.group_index)
+                    .collect();
+                if group
+                    .iter()
+                    .any(|s| s.member_threshold != share.member_threshold)
+                {
                     return Err(invalid("This share's group needs a different number of shares than the others of its group; it was typed wrongly or is from another backup."));
                 }
                 if group.iter().any(|s| s.member_index == share.member_index) {
@@ -210,7 +262,9 @@ impl Slip39Restore {
                     return Err(invalid("You already entered enough shares of this group."));
                 }
                 if set_progress(set).complete {
-                    return Err(invalid("You already entered enough shares. Continue with the passphrase."));
+                    return Err(invalid(
+                        "You already entered enough shares. Continue with the passphrase.",
+                    ));
                 }
                 set.push(share);
             }
@@ -263,8 +317,14 @@ impl Slip39Restore {
     pub fn check_wallet(&self, secret: Vec<u8>, passphrase: String) -> Result<Slip39BackupCheck> {
         let secret = Zeroizing::new(secret);
         let passphrase = Zeroizing::new(passphrase);
-        let WalletSecret::Slip39 { master_secret, params } = WalletSecret::decode(&secret)? else {
-            return Err(BunkerError::NotSupported { message: "This wallet is not a SLIP-39 wallet.".into() });
+        let WalletSecret::Slip39 {
+            master_secret,
+            params,
+        } = WalletSecret::decode(&secret)?
+        else {
+            return Err(BunkerError::NotSupported {
+                message: "This wallet is not a SLIP-39 wallet.".into(),
+            });
         };
         let ems = self.complete_ems()?;
         let ms = ems.decrypt(&passphrase)?;
@@ -292,7 +352,10 @@ impl Slip39Restore {
     /// Member threshold of the complete single-group set.
     fn complete_threshold(&self) -> u8 {
         let sets = self.sets();
-        sets.iter().find(|s| set_progress(s).complete).map(|s| s[0].member_threshold).unwrap_or(0)
+        sets.iter()
+            .find(|s| set_progress(s).complete)
+            .map(|s| s[0].member_threshold)
+            .unwrap_or(0)
     }
 }
 
@@ -316,7 +379,10 @@ mod tests {
         assert!(r.recover("pass".into()).is_err(), "not enough");
         let p = r.add_share(format!("  {}  ", created.shares[0])).unwrap();
         assert!(p.complete);
-        assert!(r.add_share(created.shares[1].clone()).is_err(), "already enough");
+        assert!(
+            r.add_share(created.shares[1].clone()).is_err(),
+            "already enough"
+        );
 
         let back = r.recover("pass".into()).unwrap();
         assert_eq!(back.first_address, created.wallet.first_address);
@@ -327,12 +393,22 @@ mod tests {
         assert_eq!(back.secret[..9], created.wallet.secret[..9]);
         assert_eq!(back.secret[10..], created.wallet.secret[10..]);
 
-        assert!(r.check_wallet(created.wallet.secret.clone(), "pass".into()).unwrap().matches);
-        let wrong = r.check_wallet(created.wallet.secret.clone(), "Pass".into()).unwrap();
+        assert!(
+            r.check_wallet(created.wallet.secret.clone(), "pass".into())
+                .unwrap()
+                .matches
+        );
+        let wrong = r
+            .check_wallet(created.wallet.secret.clone(), "Pass".into())
+            .unwrap();
         assert!(!wrong.matches);
         assert!(wrong.message.contains("passphrase"), "{}", wrong.message);
         let other = slip39_create(2, 3, "pass".into()).unwrap();
-        assert!(!r.check_wallet(other.wallet.secret, "pass".into()).unwrap().matches);
+        assert!(
+            !r.check_wallet(other.wallet.secret, "pass".into())
+                .unwrap()
+                .matches
+        );
         let bip39 = crate::wallet::bip39_wallet_secret(
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about".into(),
         )
@@ -356,7 +432,10 @@ mod tests {
         assert_eq!(p.sets[1].summary, "2 of 3 shares entered");
         let p = r.add_share(a.shares[1].clone()).unwrap();
         assert!(p.complete && p.sets[0].complete && !p.sets[1].complete);
-        assert_eq!(r.recover(String::new()).unwrap().first_address, a.wallet.first_address);
+        assert_eq!(
+            r.recover(String::new()).unwrap().first_address,
+            a.wallet.first_address
+        );
     }
 
     #[test]
@@ -369,7 +448,15 @@ mod tests {
             assert!(r.add_share(words.join(" ")).is_err());
         }
         assert!(r.add_share(a.shares[0].replacen(' ', "  x ", 1)).is_err());
-        assert!(r.add_share(a.shares[0].split(' ').take(32).collect::<Vec<_>>().join(" ")).is_err());
+        assert!(r
+            .add_share(
+                a.shares[0]
+                    .split(' ')
+                    .take(32)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            )
+            .is_err());
         assert_eq!(r.progress().shares_entered, 0);
     }
 }

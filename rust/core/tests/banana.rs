@@ -9,7 +9,8 @@ use bunker_core::banana::BananaRestore;
 use bunker_core::wallet::{wallet_info, wallet_recovery_phrase, WalletKind};
 use bunker_core::BunkerError;
 
-const SECRET_SEEDPHRASE: &str = "bottom drive obey lake curtain smoke basket hold race lonely fit walk";
+const SECRET_SEEDPHRASE: &str =
+    "bottom drive obey lake curtain smoke basket hold race lonely fit walk";
 
 // 2 of 3, title "Alice tries BananaSplit again".
 const SCAN_A1: &str = "7b2276223a312c2274223a22416c6963652074726965732042616e616e6153706c697420616761696e222c2272223a322c2264223a223841666c74524d465a42425930326b3675457262364e747a375855364957796747764649444c4247566167542f6e7a5365507a55304e7a436e7175795975363765666634675462674564445542787671594f4d32557048326c6758544c673667583437546c694958554d66317562322f7675726c7479727769516b564e5636505158673d3d222c226e223a226f39446270426939723755574a484f726975444172523456726330564f6f336c227d";
@@ -29,7 +30,10 @@ const SCAN_C3: &str = "7b2276223a312c2274223a22616c6963652068617320746f6f206d616
 const PASSPHRASE_C: &str = "appetizer-deserving-accompany-cusp";
 
 fn text(hex: &str) -> String {
-    let b: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+    let b: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect();
     String::from_utf8(b).unwrap()
 }
 
@@ -42,8 +46,14 @@ fn two_of_three_recovers_the_phrase() {
     for pair in [[SCAN_A1, SCAN_A2], [SCAN_A1, SCAN_A3], [SCAN_A3, SCAN_A2]] {
         let r = BananaRestore::new();
         let p = r.add_qr(text(pair[0])).unwrap();
-        assert_eq!((p.title.as_str(), p.have, p.need, p.complete), ("Alice tries BananaSplit again", 1, 2, false));
-        assert!(r.recover(PASSPHRASE_A.into()).is_err(), "one share is not enough");
+        assert_eq!(
+            (p.title.as_str(), p.have, p.need, p.complete),
+            ("Alice tries BananaSplit again", 1, 2, false)
+        );
+        assert!(
+            r.recover(PASSPHRASE_A.into()).is_err(),
+            "one share is not enough"
+        );
         // The camera reads the same code many times: ignored.
         assert_eq!(r.add_qr(text(pair[0])).unwrap(), p);
         let p = r.add_qr(text(pair[1])).unwrap();
@@ -53,8 +63,14 @@ fn two_of_three_recovers_the_phrase() {
         let info = wallet_info(w.secret.clone()).unwrap();
         assert_eq!(info.kind, WalletKind::Bip39);
         assert!(info.banana_split);
-        assert_eq!(info.backup, "12-word recovery phrase, restored from Banana Split");
-        assert_eq!(wallet_recovery_phrase(w.secret).unwrap().join(" "), SECRET_SEEDPHRASE);
+        assert_eq!(
+            info.backup,
+            "12-word recovery phrase, restored from Banana Split"
+        );
+        assert_eq!(
+            wallet_recovery_phrase(w.secret).unwrap().join(" "),
+            SECRET_SEEDPHRASE
+        );
     }
 }
 
@@ -67,7 +83,10 @@ fn three_of_five_needs_three() {
     assert!(r.recover(PASSPHRASE_C.into()).is_err());
     assert!(r.add_qr(text(SCAN_C2)).unwrap().complete);
     // A stray space typed at the end is forgiven.
-    assert_eq!(r.recover(format!("{PASSPHRASE_C} ")).unwrap().first_address, first_address());
+    assert_eq!(
+        r.recover(format!("{PASSPHRASE_C} ")).unwrap().first_address,
+        first_address()
+    );
 }
 
 #[test]
@@ -85,7 +104,10 @@ fn wrong_passphrase_and_non_phrase_secrets_are_refused() {
     assert_eq!(p.title, r#"terrible"truth\"escaping"#);
     r.add_qr(text(SCAN_B2)).unwrap();
     let e = r.recover(PASSPHRASE_B.into()).unwrap_err();
-    assert!(e.message().contains("does not hold an English BIP39"), "{e}");
+    assert!(
+        e.message().contains("does not hold an English BIP39"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -93,7 +115,11 @@ fn shares_of_another_backup_are_refused() {
     let r = BananaRestore::new();
     r.add_qr(text(SCAN_A1)).unwrap();
     let e = r.add_qr(text(SCAN_C1)).unwrap_err();
-    assert!(matches!(e, BunkerError::InvalidQr { .. }) && e.message().contains("another Banana Split backup"), "{e}");
+    assert!(
+        matches!(e, BunkerError::InvalidQr { .. })
+            && e.message().contains("another Banana Split backup"),
+        "{e}"
+    );
     assert_eq!(r.progress().unwrap().have, 1);
     r.reset();
     assert!(r.progress().is_none());
@@ -168,9 +194,14 @@ fn mutated_shares_never_panic() {
         for x in [0x01u8, 0x20, 0x80] {
             let mut m = good.clone();
             m[i] ^= x;
-            let Ok(s) = String::from_utf8(m) else { continue };
+            let Ok(s) = String::from_utf8(m) else {
+                continue;
+            };
             let r = BananaRestore::new();
-            assert!(std::panic::catch_unwind(|| r.add_qr(s.clone())).is_ok(), "panicked on {s}");
+            assert!(
+                std::panic::catch_unwind(|| r.add_qr(s.clone())).is_ok(),
+                "panicked on {s}"
+            );
         }
     }
 }
@@ -181,13 +212,17 @@ fn mutated_shares_never_panic() {
 fn crate_made_24_word_set() {
     let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
                   abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
-    let shares = banana_recovery::encrypt(phrase, "my BSC wallet", "some-four-word-pass", 5, 3).unwrap();
+    let shares =
+        banana_recovery::encrypt(phrase, "my BSC wallet", "some-four-word-pass", 5, 3).unwrap();
     let r = BananaRestore::new();
     for s in &shares[1..4] {
         r.add_qr(s.clone()).unwrap();
     }
     let w = r.recover("some-four-word-pass".into()).unwrap();
-    assert_eq!(w.first_address, bunker_core::derive_address(phrase.into(), 0).unwrap());
+    assert_eq!(
+        w.first_address,
+        bunker_core::derive_address(phrase.into(), 0).unwrap()
+    );
     assert_eq!(wallet_info(w.secret).unwrap().words, 24);
 }
 
@@ -212,9 +247,14 @@ fn share_set_from_the_real_banana_split_tool() {
         let p = r.add_qr(REAL_TOOL_SHARES[pair[0]].into()).unwrap();
         assert_eq!((p.title.as_str(), p.need), ("Bunker test split", 2));
         assert!(r.add_qr(REAL_TOOL_SHARES[pair[1]].into()).unwrap().complete);
-        assert!(r.recover("certainly-cosponsor-cubicle-clam".into()).is_err());
+        assert!(r
+            .recover("certainly-cosponsor-cubicle-clam".into())
+            .is_err());
         let w = r.recover(REAL_TOOL_PASSPHRASE.into()).unwrap();
-        assert_eq!(w.first_address, bunker_core::derive_address(phrase.into(), 0).unwrap());
+        assert_eq!(
+            w.first_address,
+            bunker_core::derive_address(phrase.into(), 0).unwrap()
+        );
         assert_eq!(wallet_recovery_phrase(w.secret).unwrap().join(" "), phrase);
     }
 }

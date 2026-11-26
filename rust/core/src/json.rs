@@ -65,12 +65,21 @@ pub fn parse(input: &[u8], limits: Limits) -> Result<Json, String> {
         return Err("it starts with a byte order mark".into());
     }
     let text = std::str::from_utf8(input).map_err(|_| "it is not UTF-8 text".to_string())?;
-    let mut p = Parser { s: text.as_bytes(), text, i: 0, values: 0, limits };
+    let mut p = Parser {
+        s: text.as_bytes(),
+        text,
+        i: 0,
+        values: 0,
+        limits,
+    };
     p.ws();
     let v = p.value(1)?;
     p.ws();
     if p.i != p.s.len() {
-        return Err(format!("unexpected text after the JSON value at byte {}", p.i));
+        return Err(format!(
+            "unexpected text after the JSON value at byte {}",
+            p.i
+        ));
     }
     Ok(v)
 }
@@ -115,19 +124,28 @@ impl Parser<'_> {
     fn value(&mut self, depth: usize) -> Result<Json, String> {
         self.values += 1;
         if self.values > self.limits.max_values {
-            return Err(format!("it has more than {} values", self.limits.max_values));
+            return Err(format!(
+                "it has more than {} values",
+                self.limits.max_values
+            ));
         }
         match self.peek() {
             None => Err("it ends early".into()),
             Some(b'{') => {
                 if depth > self.limits.max_depth {
-                    return Err(format!("it is nested deeper than {} levels", self.limits.max_depth));
+                    return Err(format!(
+                        "it is nested deeper than {} levels",
+                        self.limits.max_depth
+                    ));
                 }
                 self.object(depth)
             }
             Some(b'[') => {
                 if depth > self.limits.max_depth {
-                    return Err(format!("it is nested deeper than {} levels", self.limits.max_depth));
+                    return Err(format!(
+                        "it is nested deeper than {} levels",
+                        self.limits.max_depth
+                    ));
                 }
                 self.array(depth)
             }
@@ -156,7 +174,10 @@ impl Parser<'_> {
             let at = self.i;
             let name = self.string()?;
             if members.iter().any(|(k, _)| *k == name) {
-                return Err(format!("member \"{}\" appears twice in one object (byte {at})", escape(&name)));
+                return Err(format!(
+                    "member \"{}\" appears twice in one object (byte {at})",
+                    escape(&name)
+                ));
             }
             self.ws();
             self.expect(b':')?;
@@ -238,7 +259,10 @@ impl Parser<'_> {
     }
 
     fn hex4(&mut self) -> Result<u32, String> {
-        let h = self.s.get(self.i..self.i + 4).ok_or("a \\u escape ends early")?;
+        let h = self
+            .s
+            .get(self.i..self.i + 4)
+            .ok_or("a \\u escape ends early")?;
         let h = std::str::from_utf8(h).map_err(|_| "bad \\u escape")?;
         if !h.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("bad \\u escape at byte {}", self.i));
@@ -253,7 +277,10 @@ impl Parser<'_> {
         loop {
             let start = self.i;
             // Copy a run of plain characters at once.
-            while self.peek().is_some_and(|c| c != b'"' && c != b'\\' && c >= 0x20) {
+            while self
+                .peek()
+                .is_some_and(|c| c != b'"' && c != b'\\' && c >= 0x20)
+            {
                 self.i += 1;
             }
             out.push_str(&self.text[start..self.i]);
@@ -299,7 +326,12 @@ impl Parser<'_> {
                         _ => return Err(format!("invalid escape at byte {}", self.i - 1)),
                     }
                 }
-                Some(_) => return Err(format!("a raw control character in a string at byte {}", self.i)),
+                Some(_) => {
+                    return Err(format!(
+                        "a raw control character in a string at byte {}",
+                        self.i
+                    ))
+                }
             }
         }
     }
@@ -326,7 +358,10 @@ pub fn escape(s: &str) -> String {
 mod tests {
     use super::*;
 
-    const L: Limits = Limits { max_depth: 8, max_values: 1000 };
+    const L: Limits = Limits {
+        max_depth: 8,
+        max_values: 1000,
+    };
 
     fn ok(s: &str) -> Json {
         parse(s.as_bytes(), L).unwrap_or_else(|e| panic!("{s}: {e}"))
@@ -339,10 +374,19 @@ mod tests {
     #[test]
     fn values() {
         assert_eq!(ok(" null "), Json::Null);
-        assert_eq!(ok("[true,false]"), Json::Array(vec![Json::Bool(true), Json::Bool(false)]));
+        assert_eq!(
+            ok("[true,false]"),
+            Json::Array(vec![Json::Bool(true), Json::Bool(false)])
+        );
         assert_eq!(ok("-0.5e+3"), Json::Number("-0.5e+3".into()));
-        assert_eq!(ok("123456789012345678901234567890"), Json::Number("123456789012345678901234567890".into()));
-        assert_eq!(ok(r#""a\"\\\/\b\f\n\r\té😀""#), Json::String("a\"\\/\u{8}\u{c}\n\r\té😀".into()));
+        assert_eq!(
+            ok("123456789012345678901234567890"),
+            Json::Number("123456789012345678901234567890".into())
+        );
+        assert_eq!(
+            ok(r#""a\"\\\/\b\f\n\r\té😀""#),
+            Json::String("a\"\\/\u{8}\u{c}\n\r\té😀".into())
+        );
         let o = ok(r#"{"b":1,"a":{"c":[]}}"#);
         let Json::Object(m) = &o else { panic!() };
         assert_eq!(m[0].0, "b"); // document order kept

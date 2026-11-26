@@ -15,20 +15,20 @@ pub mod cbor;
 pub mod display;
 pub mod eip712;
 pub mod erc7730;
-pub mod universal_router;
 pub mod error;
 pub mod json;
 pub mod keys;
 pub mod message;
 pub mod request;
 pub mod rlp;
+pub mod slip39;
+pub mod text;
 pub mod tokenlist;
 pub mod tx;
 pub mod typed_review;
-pub mod text;
 pub mod uint;
+pub mod universal_router;
 pub mod ur_io;
-pub mod slip39;
 pub mod wallet;
 
 pub use display::{FieldKind, ReviewField};
@@ -55,7 +55,10 @@ pub fn generate_mnemonic() -> Result<String> {
 /// word picker (so the system keyboard never sees a recovery phrase).
 #[uniffi::export]
 pub fn bip39_english_words() -> Vec<String> {
-    keys::english_words().iter().map(|w| w.to_string()).collect()
+    keys::english_words()
+        .iter()
+        .map(|w| w.to_string())
+        .collect()
 }
 
 /// Check a typed recovery phrase. Returns it normalised (lower case, single
@@ -89,7 +92,11 @@ pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrE
     let mnemonic = Zeroizing::new(mnemonic);
     let seed = keys::seed_from_phrase(&mnemonic)?;
     let cbor = request::account_hdkey_cbor(&seed)?;
-    Ok(Arc::new(UrEncoder::new(&cbor, request::UR_HDKEY, max_fragment_len)?))
+    Ok(Arc::new(UrEncoder::new(
+        &cbor,
+        request::UR_HDKEY,
+        max_fragment_len,
+    )?))
 }
 
 /// Decode and check a scanned `eth-sign-request` (the `cbor` of a complete
@@ -99,10 +106,20 @@ pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrE
 /// or [`BunkerError::MainnetRequest`], so the app can offer to flip the
 /// setting and review the same bytes again; any other chain is `WrongChain`.
 #[uniffi::export]
-pub fn review_sign_request(mnemonic: String, request_cbor: Vec<u8>, testnet: bool) -> Result<TxReview> {
+pub fn review_sign_request(
+    mnemonic: String,
+    request_cbor: Vec<u8>,
+    testnet: bool,
+) -> Result<TxReview> {
     let mnemonic = Zeroizing::new(mnemonic);
     let seed = keys::seed_from_phrase(&mnemonic)?;
-    review_with_account(&keys::AccountPub::from_seed(&seed)?, &request_cbor, testnet, None, &tokenlist::TOKEN_LIST_PUBLIC_KEY)
+    review_with_account(
+        &keys::AccountPub::from_seed(&seed)?,
+        &request_cbor,
+        testnet,
+        None,
+        &tokenlist::TOKEN_LIST_PUBLIC_KEY,
+    )
 }
 
 /// The account's public key with its origin, for [`review_sign_request_public`]:
@@ -119,7 +136,11 @@ pub fn account_xpub(mnemonic: String) -> Result<String> {
 /// review, with addresses derived from `account_xpub` (as returned by
 /// [`account_xpub`], parsed strictly).
 #[uniffi::export]
-pub fn review_sign_request_public(account_xpub: String, request_cbor: Vec<u8>, testnet: bool) -> Result<TxReview> {
+pub fn review_sign_request_public(
+    account_xpub: String,
+    request_cbor: Vec<u8>,
+    testnet: bool,
+) -> Result<TxReview> {
     review_sign_request_public_with_tokens(account_xpub, request_cbor, testnet, None)
 }
 
@@ -166,7 +187,10 @@ fn review_with_account(
 ) -> Result<TxReview> {
     let list = tokenlist::load_for_chain(token_list, request::expected_chain(testnet), key)?;
     let tokens = display::Tokens::with_list(list.as_ref(), request::expected_chain(testnet));
-    request::build_review_public_with(&request::check_public(request_cbor, account, testnet)?, &tokens)
+    request::build_review_public_with(
+        &request::check_public(request_cbor, account, testnet)?,
+        &tokens,
+    )
 }
 
 /// Whether this build has a token list key. Without one, every list is
@@ -181,7 +205,10 @@ pub fn token_list_key_set() -> bool {
 /// build has no key (all zero).
 #[uniffi::export]
 pub fn verify_token_list(token_list: Vec<u8>) -> Result<TokenListInfo> {
-    Ok(tokenlist::info_of(&tokenlist::verify_with_key(&token_list, &tokenlist::TOKEN_LIST_PUBLIC_KEY)?))
+    Ok(tokenlist::info_of(&tokenlist::verify_with_key(
+        &token_list,
+        &tokenlist::TOKEN_LIST_PUBLIC_KEY,
+    )?))
 }
 
 /// Sign the same request bytes that were reviewed. Every check and the review
@@ -200,7 +227,14 @@ pub fn sign_request(
     testnet: bool,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
-    sign_request_with_tokens(mnemonic, account_xpub, request_cbor, testnet, None, max_fragment_len)
+    sign_request_with_tokens(
+        mnemonic,
+        account_xpub,
+        request_cbor,
+        testnet,
+        None,
+        max_fragment_len,
+    )
 }
 
 /// [`sign_request`] with the signed token list the review used
@@ -224,12 +258,29 @@ pub fn sign_request_with_tokens(
         token_list.as_deref(),
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )?;
-    Ok(Arc::new(UrEncoder::new(&cbor, request::UR_SIGNATURE, max_fragment_len)?))
+    Ok(Arc::new(UrEncoder::new(
+        &cbor,
+        request::UR_SIGNATURE,
+        max_fragment_len,
+    )?))
 }
 
 /// Rust-side helper: the CBOR body of the `eth-signature` UR.
-pub fn sign_request_cbor(mnemonic: &str, account_xpub: &str, request_cbor: &[u8], testnet: bool) -> Result<Vec<u8>> {
-    Ok(sign_with_key(mnemonic, account_xpub, request_cbor, testnet, None, &tokenlist::TOKEN_LIST_PUBLIC_KEY)?.1)
+pub fn sign_request_cbor(
+    mnemonic: &str,
+    account_xpub: &str,
+    request_cbor: &[u8],
+    testnet: bool,
+) -> Result<Vec<u8>> {
+    Ok(sign_with_key(
+        mnemonic,
+        account_xpub,
+        request_cbor,
+        testnet,
+        None,
+        &tokenlist::TOKEN_LIST_PUBLIC_KEY,
+    )?
+    .1)
 }
 
 /// The signing path behind every sign export: the review it rebuilt (the
@@ -245,7 +296,14 @@ pub(crate) fn sign_with_key(
 ) -> Result<(TxReview, Vec<u8>)> {
     keys::AccountPub::parse(account_xpub)?;
     let seed = keys::seed_from_phrase(mnemonic)?;
-    sign_with_seed(&seed[..], account_xpub, request_cbor, testnet, token_list, key)
+    sign_with_seed(
+        &seed[..],
+        account_xpub,
+        request_cbor,
+        testnet,
+        token_list,
+        key,
+    )
 }
 
 /// [`sign_with_key`] from a BIP32 master seed (a BIP39 seed or a SLIP-39
@@ -271,7 +329,10 @@ pub(crate) fn sign_with_seed(
     let checked = request::check(request_cbor, seed, testnet)?;
     let review = request::build_review_with(&checked, &tokens)?;
     let sig = request::sign(&checked)?;
-    Ok((review, request::signature_cbor(checked.request.request_id.as_ref(), &sig)))
+    Ok((
+        review,
+        request::signature_cbor(checked.request.request_id.as_ref(), &sig),
+    ))
 }
 
 /// Token list review/sign parity, with a test key (the built-in key is
@@ -299,9 +360,18 @@ mod token_list_tests {
     /// A legacy EIP-155 transaction calling `transfer(0x66.., amount)` on `token`.
     fn transfer_request(token: [u8; 20], amount: u64, chain: u8) -> Vec<u8> {
         let mut data = vec![0xa9, 0x05, 0x9c, 0xbb];
-        data.extend(abi::encode(&[abi::AbiValue::Address([0x66; 20]), abi::AbiValue::Uint(uint::U256::from_u64(amount))]));
+        data.extend(abi::encode(&[
+            abi::AbiValue::Address([0x66; 20]),
+            abi::AbiValue::Uint(uint::U256::from_u64(amount)),
+        ]));
         let mut body = Vec::new();
-        for f in [&[1u8][..], &[0x3b, 0x9a, 0xca, 0x00], &[0x01, 0x86, 0xa0], &token, &[]] {
+        for f in [
+            &[1u8][..],
+            &[0x3b, 0x9a, 0xca, 0x00],
+            &[0x01, 0x86, 0xa0],
+            &token,
+            &[],
+        ] {
             body.extend(rlp_bytes(f));
         }
         body.extend([0xb8, data.len() as u8]);
@@ -338,16 +408,31 @@ mod token_list_tests {
         let r = review(&req, false, Some(&l)).unwrap();
         assert_eq!(signed(&req, false, Some(&l)).unwrap(), r);
         assert_eq!(r.fields[2].value, "2.5 FOO (token list #7)");
-        assert!(r.fields[0].value.ends_with("(FOO Token, issuer Example Issuer; token list #7)"), "{}", r.fields[0].value);
+        assert!(
+            r.fields[0]
+                .value
+                .ends_with("(FOO Token, issuer Example Issuer; token list #7)"),
+            "{}",
+            r.fields[0].value
+        );
         assert!(r.warnings.is_empty(), "{:?}", r.warnings);
         // The same request without the list: unknown token, also identical.
         let bare = review(&req, false, None).unwrap();
         assert_eq!(signed(&req, false, None).unwrap(), bare);
-        assert_eq!(bare.fields[2].value, "2500000 (raw units of an unknown token)");
+        assert_eq!(
+            bare.fields[2].value,
+            "2500000 (raw units of an unknown token)"
+        );
         assert_eq!(bare.warnings[0], display::UNKNOWN_CONTRACT_WARNING);
         // The old exports are the new ones without a list.
-        assert_eq!(review_sign_request_public(XPUB.into(), req.clone(), false).unwrap(), bare);
-        assert_eq!(review_sign_request_public_with_tokens(XPUB.into(), req.clone(), false, None).unwrap(), bare);
+        assert_eq!(
+            review_sign_request_public(XPUB.into(), req.clone(), false).unwrap(),
+            bare
+        );
+        assert_eq!(
+            review_sign_request_public_with_tokens(XPUB.into(), req.clone(), false, None).unwrap(),
+            bare
+        );
         // The signature itself does not depend on the list.
         let (_, a) = sign_with_key(MN, XPUB, &req, false, Some(&l), &key()).unwrap();
         assert_eq!(a, sign_request_cbor(MN, XPUB, &req, false).unwrap());
@@ -363,9 +448,17 @@ mod token_list_tests {
         assert_eq!(signed(&req, false, Some(&l)).unwrap_err(), e);
         // Under the built-in (disabled) key, the exports refuse any list.
         let good = sign(&list(56, 7, vec![entry(0x11, "FOO", 6)]), &SECRET).unwrap();
-        let e = review_sign_request_public_with_tokens(XPUB.into(), req.clone(), false, Some(good.clone())).unwrap_err();
+        let e = review_sign_request_public_with_tokens(
+            XPUB.into(),
+            req.clone(),
+            false,
+            Some(good.clone()),
+        )
+        .unwrap_err();
         assert!(e.message().contains("signing key not set"), "{e}");
-        let e2 = sign_request_with_tokens(MN.into(), XPUB.into(), req, false, Some(good), 200).err().unwrap();
+        let e2 = sign_request_with_tokens(MN.into(), XPUB.into(), req, false, Some(good), 200)
+            .err()
+            .unwrap();
         assert_eq!(e2, e);
     }
 

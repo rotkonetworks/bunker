@@ -75,15 +75,24 @@ impl Args {
     }
 
     fn get(&self, name: &str) -> Option<&str> {
-        self.opts.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.opts
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 
     fn need(&self, name: &str) -> Res<&str> {
-        self.get(name).ok_or_else(|| format!("--{name} is required\n{USAGE}"))
+        self.get(name)
+            .ok_or_else(|| format!("--{name} is required\n{USAGE}"))
     }
 
     fn number(&self, name: &str) -> Res<Option<u64>> {
-        self.get(name).map(|v| v.parse::<u64>().map_err(|_| format!("--{name} must be a whole number"))).transpose()
+        self.get(name)
+            .map(|v| {
+                v.parse::<u64>()
+                    .map_err(|_| format!("--{name} must be a whole number"))
+            })
+            .transpose()
     }
 }
 
@@ -98,7 +107,8 @@ fn unhex32(s: &str, what: &str) -> Res<[u8; 32]> {
     }
     let mut out = [0u8; 32];
     for (i, o) in out.iter_mut().enumerate() {
-        *o = u8::from_str_radix(&s[2 * i..2 * i + 2], 16).map_err(|_| format!("{what} is not hex"))?;
+        *o = u8::from_str_radix(&s[2 * i..2 * i + 2], 16)
+            .map_err(|_| format!("{what} is not hex"))?;
     }
     Ok(out)
 }
@@ -122,31 +132,44 @@ fn keygen(args: &[String]) -> Res<()> {
         .open(out)
         .map_err(|e| format!("{out}: {e}"))?;
     let text = Zeroizing::new(format!("{}\n", hex(&secret[..])));
-    f.write_all(text.as_bytes()).and_then(|_| f.sync_all()).map_err(|e| format!("{out}: {e}"))?;
+    f.write_all(text.as_bytes())
+        .and_then(|_| f.sync_all())
+        .map_err(|e| format!("{out}: {e}"))?;
     println!("secret key written to {out} (mode 0600); keep it offline");
     println!("public key: {}", hex(&public));
     println!();
     println!("Set it in rust/core/src/tokenlist.rs:");
-    println!("pub const TOKEN_LIST_PUBLIC_KEY: [u8; 32] = {};", rust_array(&public));
+    println!(
+        "pub const TOKEN_LIST_PUBLIC_KEY: [u8; 32] = {};",
+        rust_array(&public)
+    );
     Ok(())
 }
 
 fn rust_array(b: &[u8; 32]) -> String {
     let items: Vec<String> = b.iter().map(|x| format!("0x{x:02x}")).collect();
-    format!("[\n    {},\n    {},\n]", items[..16].join(", "), items[16..].join(", "))
+    format!(
+        "[\n    {},\n    {},\n]",
+        items[..16].join(", "),
+        items[16..].join(", ")
+    )
 }
 
 fn parse_address(s: &str) -> Res<[u8; 20]> {
-    let h = s.strip_prefix("0x").ok_or_else(|| format!("address {s} must start with 0x"))?;
+    let h = s
+        .strip_prefix("0x")
+        .ok_or_else(|| format!("address {s} must start with 0x"))?;
     if h.len() != 40 || !h.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(format!("address {s} must be 40 hex digits"));
     }
     let mut a = [0u8; 20];
     for (i, o) in a.iter_mut().enumerate() {
-        *o = u8::from_str_radix(&h[2 * i..2 * i + 2], 16).map_err(|_| format!("address {s} is not hex"))?;
+        *o = u8::from_str_radix(&h[2 * i..2 * i + 2], 16)
+            .map_err(|_| format!("address {s} is not hex"))?;
     }
     // Mixed case is an EIP-55 checksum and must be right.
-    let mixed = h.bytes().any(|c| c.is_ascii_lowercase()) && h.bytes().any(|c| c.is_ascii_uppercase());
+    let mixed =
+        h.bytes().any(|c| c.is_ascii_lowercase()) && h.bytes().any(|c| c.is_ascii_uppercase());
     if mixed && checksum_address(&a) != s {
         return Err(format!("address {s} has a wrong EIP-55 checksum"));
     }
@@ -164,10 +187,17 @@ fn parse_entries(json: &str) -> Res<Vec<TokenEntry>> {
         let Value::Object(o) = it else {
             return Err(format!("entry {i} is not an object"));
         };
-        if let Some(k) = o.keys().find(|k| !["address", "symbol", "decimals", "name", "issuer"].contains(&k.as_str())) {
+        if let Some(k) = o
+            .keys()
+            .find(|k| !["address", "symbol", "decimals", "name", "issuer"].contains(&k.as_str()))
+        {
             return Err(format!("entry {i}: unknown key {k}"));
         }
-        let s = |k: &str| o.get(k).and_then(Value::as_str).ok_or_else(|| format!("entry {i}: {k} must be a string"));
+        let s = |k: &str| {
+            o.get(k)
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("entry {i}: {k} must be a string"))
+        };
         let decimals = o
             .get("decimals")
             .and_then(Value::as_u64)
@@ -186,13 +216,29 @@ fn parse_entries(json: &str) -> Res<Vec<TokenEntry>> {
 }
 
 fn build(args: &[String]) -> Res<()> {
-    let a = Args::parse(args, &["entries", "sequence", "key", "out", "chain", "issued-at", "frames", "fragment"])?;
+    let a = Args::parse(
+        args,
+        &[
+            "entries",
+            "sequence",
+            "key",
+            "out",
+            "chain",
+            "issued-at",
+            "frames",
+            "fragment",
+        ],
+    )?;
     if !a.positional.is_empty() {
         return Err(USAGE.into());
     }
     let entries_path = a.need("entries")?;
-    let entries = parse_entries(&fs::read_to_string(entries_path).map_err(|e| format!("{entries_path}: {e}"))?)?;
-    let sequence = a.number("sequence")?.ok_or_else(|| format!("--sequence is required\n{USAGE}"))?;
+    let entries = parse_entries(
+        &fs::read_to_string(entries_path).map_err(|e| format!("{entries_path}: {e}"))?,
+    )?;
+    let sequence = a
+        .number("sequence")?
+        .ok_or_else(|| format!("--sequence is required\n{USAGE}"))?;
     let chain_id = a.number("chain")?.unwrap_or(56);
     let issued_at = match a.number("issued-at")? {
         Some(t) => t,
@@ -202,9 +248,17 @@ fn build(args: &[String]) -> Res<()> {
             .as_secs(),
     };
     let fragment = a.number("fragment")?.unwrap_or(400);
-    let fragment = u32::try_from(fragment).ok().filter(|f| (100..=2000).contains(f)).ok_or("--fragment must be 100 to 2000")?;
+    let fragment = u32::try_from(fragment)
+        .ok()
+        .filter(|f| (100..=2000).contains(f))
+        .ok_or("--fragment must be 100 to 2000")?;
     let secret = read_secret(a.need("key")?)?;
-    let list = TokenList { chain_id, sequence, issued_at, entries };
+    let list = TokenList {
+        chain_id,
+        sequence,
+        issued_at,
+        entries,
+    };
     let signed = tools::sign(&list, &secret).map_err(|e| e.to_string())?;
     // Check the result the way the app will, under the matching public key.
     let back = tools::verify(&signed, &tools::public_key(&secret)).map_err(|e| e.to_string())?;
@@ -219,19 +273,34 @@ fn build(args: &[String]) -> Res<()> {
     }
     let out = a.need("out")?;
     fs::write(out, &signed).map_err(|e| format!("{out}: {e}"))?;
-    let frames_path = a.get("frames").map(str::to_string).unwrap_or_else(|| format!("{out}.ur.txt"));
+    let frames_path = a
+        .get("frames")
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("{out}.ur.txt"));
     let frames = tools::ur_frames(&signed, fragment).map_err(|e| e.to_string())?;
     fs::write(&frames_path, frames.join("\n") + "\n").map_err(|e| format!("{frames_path}: {e}"))?;
-    println!("signed token list #{} for chain {}: {} entries, {} bytes", info.sequence, info.chain_id, info.count, signed.len());
+    println!(
+        "signed token list #{} for chain {}: {} entries, {} bytes",
+        info.sequence,
+        info.chain_id,
+        info.count,
+        signed.len()
+    );
     println!("public key: {}", hex(&tools::public_key(&secret)));
     println!("written: {out}");
-    println!("UR frames ({}, show them in a loop): {frames_path}", frames.len());
+    println!(
+        "UR frames ({}, show them in a loop): {frames_path}",
+        frames.len()
+    );
     Ok(())
 }
 
 fn print_ignored(ignored: &[String]) {
     if !ignored.is_empty() {
-        println!("Bunker ignores {} of the entries, as they contradict its built-in tokens:", ignored.len());
+        println!(
+            "Bunker ignores {} of the entries, as they contradict its built-in tokens:",
+            ignored.len()
+        );
         for m in ignored {
             println!("  {m}");
         }
@@ -252,9 +321,20 @@ fn inspect(args: &[String]) -> Res<()> {
     println!("chain id:  {}", info.chain_id);
     println!("issued at: {} (unix seconds)", info.issued_at);
     println!("entries:   {}", info.count);
-    println!("bytes:     {} (limit {})", bytes.len(), tokenlist::MAX_LIST_BYTES);
+    println!(
+        "bytes:     {} (limit {})",
+        bytes.len(),
+        tokenlist::MAX_LIST_BYTES
+    );
     for e in &list.entries {
-        println!("  {} {:<16} {:>2}  {} | {}", checksum_address(&e.address), e.symbol, e.decimals, e.name, e.issuer);
+        println!(
+            "  {} {:<16} {:>2}  {} | {}",
+            checksum_address(&e.address),
+            e.symbol,
+            e.decimals,
+            e.name,
+            e.issuer
+        );
     }
     print_ignored(&info.ignored);
     Ok(())

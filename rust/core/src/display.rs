@@ -36,7 +36,11 @@ pub struct ReviewField {
 
 impl ReviewField {
     pub fn new(label: &str, value: impl Into<String>, kind: FieldKind) -> Self {
-        Self { label: label.into(), value: value.into(), kind }
+        Self {
+            label: label.into(),
+            value: value.into(),
+            kind,
+        }
     }
 }
 
@@ -131,7 +135,12 @@ pub struct ListedBy {
 impl TokenInfo {
     /// "2.5 USDT", or "2.5 FOO (token list #7)" for a signed-list token.
     pub fn amount(&self, amount: &U256) -> String {
-        format!("{} {}{}", amount.format_units(self.decimals), self.symbol, self.source_note())
+        format!(
+            "{} {}{}",
+            amount.format_units(self.decimals),
+            self.symbol,
+            self.source_note()
+        )
     }
 
     /// The token field: symbol and full address, plus name, issuer and list
@@ -164,36 +173,162 @@ impl TokenInfo {
 /// (src/ui/gui_chain/multi/web3/gui_eth.c) and PancakeSwap's extended token
 /// list (tokens.pancakeswap.finance). The rest carry their source inline.
 const BSC_TOKENS: &[([u8; 20], Builtin)] = &[
-    (hex20("55d398326f99059ff775485246999027b3197955"), Builtin { symbol: "USDT", decimals: 18 }),
-    (hex20("8ac76a51cc950d9822d68b83fe1ad97b32cd580d"), Builtin { symbol: "USDC", decimals: 18 }),
-    (hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"), Builtin { symbol: "WBNB", decimals: 18 }),
-    (hex20("7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c"), Builtin { symbol: "BTCB", decimals: 18 }),
-    (hex20("2170ed0880ac9a755fd29b2688956bd959f933f8"), Builtin { symbol: "ETH", decimals: 18 }),
+    (
+        hex20("55d398326f99059ff775485246999027b3197955"),
+        Builtin {
+            symbol: "USDT",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("8ac76a51cc950d9822d68b83fe1ad97b32cd580d"),
+        Builtin {
+            symbol: "USDC",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"),
+        Builtin {
+            symbol: "WBNB",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c"),
+        Builtin {
+            symbol: "BTCB",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("2170ed0880ac9a755fd29b2688956bd959f933f8"),
+        Builtin {
+            symbol: "ETH",
+            decimals: 18,
+        },
+    ),
     // Ondo Global Markets (Ondo Stocks) and USDon on BSC. Addresses: the BSC
     // section of https://docs.ondo.finance/addresses (USDon directly; the
     // stock tokens via its linked "Ondo GM Tokens" CSV, column "BSC Deployed
     // Address"), fetched 2026-11-25. Symbol and decimals: symbol() and
     // decimals() read from each contract on chain 56 the same day.
-    (hex20("1f8955e640cbd9abc3c3bb408c9e2e1f5f20dfe6"), Builtin { symbol: "USDon", decimals: 18 }),
-    (hex20("390a684ef9cade28a7ad0dfa61ab1eb3842618c4"), Builtin { symbol: "AAPLon", decimals: 18 }),
-    (hex20("0b790abd6594918de1022233b7cc79badb84d92a"), Builtin { symbol: "ALBon", decimals: 18 }),
-    (hex20("9f16e46c73b43bdb70861247d537bee4ea18f639"), Builtin { symbol: "AMDon", decimals: 18 }),
-    (hex20("f8589b526fdd65f7f301c605a6e04f0f1b4b3620"), Builtin { symbol: "COINon", decimals: 18 }),
-    (hex20("5a9d924fc336a5ec8cf3b1909aa660533b50b015"), Builtin { symbol: "ENLVon", decimals: 18 }),
-    (hex20("091fc7778e6932d4009b087b191d1ee3bac5729a"), Builtin { symbol: "GOOGLon", decimals: 18 }),
-    (hex20("6bfe75d1ad432050ea973c3a3dcd88f02e2444c3"), Builtin { symbol: "MSFTon", decimals: 18 }),
-    (hex20("a9ee28c80f960b889dfbd1902055218cba016f75"), Builtin { symbol: "NVDAon", decimals: 18 }),
-    (hex20("0cde6936d305d5b34667fc46425e852efd73559a"), Builtin { symbol: "QQQon", decimals: 18 }),
-    (hex20("8b872732b07be325a8803cdb480d9d20b6f8d11b"), Builtin { symbol: "SLVon", decimals: 18 }),
-    (hex20("6a708ead771238919d85930b5a0f10454e1c331a"), Builtin { symbol: "SPYon", decimals: 18 }),
-    (hex20("2494b603319d4d9f9715c9f4496d9e0364b59d93"), Builtin { symbol: "TSLAon", decimals: 18 }),
+    (
+        hex20("1f8955e640cbd9abc3c3bb408c9e2e1f5f20dfe6"),
+        Builtin {
+            symbol: "USDon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("390a684ef9cade28a7ad0dfa61ab1eb3842618c4"),
+        Builtin {
+            symbol: "AAPLon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("0b790abd6594918de1022233b7cc79badb84d92a"),
+        Builtin {
+            symbol: "ALBon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("9f16e46c73b43bdb70861247d537bee4ea18f639"),
+        Builtin {
+            symbol: "AMDon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("f8589b526fdd65f7f301c605a6e04f0f1b4b3620"),
+        Builtin {
+            symbol: "COINon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("5a9d924fc336a5ec8cf3b1909aa660533b50b015"),
+        Builtin {
+            symbol: "ENLVon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("091fc7778e6932d4009b087b191d1ee3bac5729a"),
+        Builtin {
+            symbol: "GOOGLon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("6bfe75d1ad432050ea973c3a3dcd88f02e2444c3"),
+        Builtin {
+            symbol: "MSFTon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("a9ee28c80f960b889dfbd1902055218cba016f75"),
+        Builtin {
+            symbol: "NVDAon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("0cde6936d305d5b34667fc46425e852efd73559a"),
+        Builtin {
+            symbol: "QQQon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("8b872732b07be325a8803cdb480d9d20b6f8d11b"),
+        Builtin {
+            symbol: "SLVon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("6a708ead771238919d85930b5a0f10454e1c331a"),
+        Builtin {
+            symbol: "SPYon",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("2494b603319d4d9f9715c9f4496d9e0364b59d93"),
+        Builtin {
+            symbol: "TSLAon",
+            decimals: 18,
+        },
+    ),
     // xStocks (Backed) on BSC. Addresses: the issuer's public API,
     // https://api.xstocks.fi/api/v2/public/assets/<symbol>, deployment entry
     // with "network":"BinanceSmartChain","chainId":56, fetched 2026-11-25.
     // Symbol and decimals: symbol() and decimals() on chain 56 the same day.
-    (hex20("9d275685dc284c8eb1c79f6aba7a63dc75ec890a"), Builtin { symbol: "AAPLx", decimals: 18 }),
-    (hex20("c845b2894dbddd03858fd2d643b4ef725fe0849d"), Builtin { symbol: "NVDAx", decimals: 18 }),
-    (hex20("8ad3c73f833d3f9a523ab01476625f269aeb7cf0"), Builtin { symbol: "TSLAx", decimals: 18 }),
+    (
+        hex20("9d275685dc284c8eb1c79f6aba7a63dc75ec890a"),
+        Builtin {
+            symbol: "AAPLx",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("c845b2894dbddd03858fd2d643b4ef725fe0849d"),
+        Builtin {
+            symbol: "NVDAx",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("8ad3c73f833d3f9a523ab01476625f269aeb7cf0"),
+        Builtin {
+            symbol: "TSLAx",
+            decimals: 18,
+        },
+    ),
 ];
 
 pub(crate) const fn hex20(s: &str) -> [u8; 20] {
@@ -228,7 +363,11 @@ pub fn builtin_token(chain_id: u64, contract: &[u8; 20]) -> Option<TokenInfo> {
     BSC_TOKENS
         .iter()
         .find(|(a, _)| a == contract)
-        .map(|(_, t)| TokenInfo { symbol: t.symbol.into(), decimals: t.decimals, listed: None })
+        .map(|(_, t)| TokenInfo {
+            symbol: t.symbol.into(),
+            decimals: t.decimals,
+            listed: None,
+        })
 }
 
 /// Entries of a signed list that Bunker ignores, with the warning to show
@@ -259,7 +398,10 @@ pub fn list_conflicts(list: &TokenList) -> Vec<([u8; 20], String)> {
                 ));
             }
         } else if list.chain_id == crate::request::MAINNET {
-            if let Some((ba, b)) = BSC_TOKENS.iter().find(|(_, b)| b.symbol.eq_ignore_ascii_case(&e.symbol)) {
+            if let Some((ba, b)) = BSC_TOKENS
+                .iter()
+                .find(|(_, b)| b.symbol.eq_ignore_ascii_case(&e.symbol))
+            {
                 out.push((
                     e.address,
                     format!(
@@ -290,13 +432,21 @@ pub struct Tokens<'a> {
 impl<'a> Tokens<'a> {
     /// Built-in tokens only.
     pub fn builtin() -> Self {
-        Self { list: None, ignored: Vec::new(), warnings: RefCell::new(Vec::new()) }
+        Self {
+            list: None,
+            ignored: Vec::new(),
+            warnings: RefCell::new(Vec::new()),
+        }
     }
 
     /// Built-in tokens plus `list`, which is used only on its own chain.
     pub fn with_list(list: Option<&'a TokenList>, chain_id: u64) -> Self {
         let list = list.filter(|l| l.chain_id == chain_id);
-        Self { list, ignored: list.map(list_conflicts).unwrap_or_default(), warnings: RefCell::new(Vec::new()) }
+        Self {
+            list,
+            ignored: list.map(list_conflicts).unwrap_or_default(),
+            warnings: RefCell::new(Vec::new()),
+        }
     }
 
     /// Symbol and decimals of `contract` on `chain_id`, if known.
@@ -319,7 +469,11 @@ impl<'a> Tokens<'a> {
         Some(TokenInfo {
             symbol: e.symbol.clone(),
             decimals: e.decimals,
-            listed: Some(ListedBy { sequence: list.sequence, name: e.name.clone(), issuer: e.issuer.clone() }),
+            listed: Some(ListedBy {
+                sequence: list.sequence,
+                name: e.name.clone(),
+                issuer: e.issuer.clone(),
+            }),
         })
     }
 
@@ -382,7 +536,14 @@ pub struct Erc20Handler;
 
 impl CallHandler for Erc20Handler {
     fn matches(&self, _chain_id: u64, _to: &[u8; 20], selector: [u8; 4]) -> bool {
-        [TRANSFER, APPROVE, TRANSFER_FROM, INCREASE_ALLOWANCE, DECREASE_ALLOWANCE].contains(&selector)
+        [
+            TRANSFER,
+            APPROVE,
+            TRANSFER_FROM,
+            INCREASE_ALLOWANCE,
+            DECREASE_ALLOWANCE,
+        ]
+        .contains(&selector)
     }
 
     fn render(&self, call: &Call) -> Result<CallDisplay> {
@@ -393,14 +554,20 @@ impl CallHandler for Erc20Handler {
         }
         let args = abi::decode(&[AbiType::Address, AbiType::Uint(256)], call.args())?;
         let (AbiValue::Address(who), AbiValue::Uint(amount)) = (&args[0], &args[1]) else {
-            return Err(BunkerError::internal("ABI decode returned unexpected types."));
+            return Err(BunkerError::internal(
+                "ABI decode returned unexpected types.",
+            ));
         };
         let mut warnings = Vec::new();
         let info = call.tokens.info(call.chain_id, &call.to);
         if info.is_none() {
             warnings.push(UNKNOWN_CONTRACT_WARNING.to_string());
         }
-        let token_field = ReviewField::new("Token", token_label(info.as_ref(), &call.to), FieldKind::Raw);
+        let token_field = ReviewField::new(
+            "Token",
+            token_label(info.as_ref(), &call.to),
+            FieldKind::Raw,
+        );
         if call.selector() == TRANSFER {
             if *who == call.to {
                 warnings.push("The recipient is the token contract itself; tokens sent there are usually lost.".into());
@@ -410,7 +577,11 @@ impl CallHandler for Erc20Handler {
                 fields: vec![
                     token_field,
                     ReviewField::new("To", checksum_address(who), FieldKind::Address),
-                    ReviewField::new("Amount", token_amount(info.as_ref(), amount), FieldKind::TokenAmount),
+                    ReviewField::new(
+                        "Amount",
+                        token_amount(info.as_ref(), amount),
+                        FieldKind::TokenAmount,
+                    ),
                 ],
                 details: Vec::new(),
                 warnings,
@@ -427,10 +598,18 @@ impl CallHandler for Erc20Handler {
             } else if near_unlimited(amount, info.as_ref().map(|t| t.decimals)) {
                 warnings.push("Near-unlimited approval: the amount is far more than any real balance, so the spender can move all of this token from this address, now and later.".into());
             } else if !amount.is_zero() {
-                warnings.push("The spender will be able to move this amount of the token from this address.".into());
+                warnings.push(
+                    "The spender will be able to move this amount of the token from this address."
+                        .into(),
+                );
             }
             Ok(CallDisplay {
-                title: if amount.is_zero() { "Revoke token approval" } else { "Approve token spending" }.into(),
+                title: if amount.is_zero() {
+                    "Revoke token approval"
+                } else {
+                    "Approve token spending"
+                }
+                .into(),
                 fields: vec![
                     token_field,
                     ReviewField::new("Spender", checksum_address(who), FieldKind::Address),
@@ -444,9 +623,16 @@ impl CallHandler for Erc20Handler {
 }
 
 fn transfer_from(call: &Call) -> Result<CallDisplay> {
-    let args = abi::decode(&[AbiType::Address, AbiType::Address, AbiType::Uint(256)], call.args())?;
-    let (AbiValue::Address(from), AbiValue::Address(to), AbiValue::Uint(amount)) = (&args[0], &args[1], &args[2]) else {
-        return Err(BunkerError::internal("ABI decode returned unexpected types."));
+    let args = abi::decode(
+        &[AbiType::Address, AbiType::Address, AbiType::Uint(256)],
+        call.args(),
+    )?;
+    let (AbiValue::Address(from), AbiValue::Address(to), AbiValue::Uint(amount)) =
+        (&args[0], &args[1], &args[2])
+    else {
+        return Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        ));
     };
     let mut warnings = Vec::new();
     let info = call.tokens.info(call.chain_id, &call.to);
@@ -462,17 +648,48 @@ fn transfer_from(call: &Call) -> Result<CallDisplay> {
         ));
         checksum_address(from)
     };
-    let to_text = if *to == call.from { format!("{} (this account)", checksum_address(to)) } else { checksum_address(to) };
+    let to_text = if *to == call.from {
+        format!("{} (this account)", checksum_address(to))
+    } else {
+        checksum_address(to)
+    };
     if *to == call.to {
-        warnings.push("The recipient is the token contract itself; tokens sent there are usually lost.".into());
+        warnings.push(
+            "The recipient is the token contract itself; tokens sent there are usually lost."
+                .into(),
+        );
     }
     Ok(CallDisplay {
         title: "Move tokens with an allowance".into(),
         fields: vec![
-            ReviewField::new("Token", token_label(info.as_ref(), &call.to), FieldKind::Raw),
-            ReviewField::new("From", from_text, if *from == call.from { FieldKind::Raw } else { FieldKind::Address }),
-            ReviewField::new("To", to_text, if *to == call.from { FieldKind::Raw } else { FieldKind::Address }),
-            ReviewField::new("Amount", token_amount(info.as_ref(), amount), FieldKind::TokenAmount),
+            ReviewField::new(
+                "Token",
+                token_label(info.as_ref(), &call.to),
+                FieldKind::Raw,
+            ),
+            ReviewField::new(
+                "From",
+                from_text,
+                if *from == call.from {
+                    FieldKind::Raw
+                } else {
+                    FieldKind::Address
+                },
+            ),
+            ReviewField::new(
+                "To",
+                to_text,
+                if *to == call.from {
+                    FieldKind::Raw
+                } else {
+                    FieldKind::Address
+                },
+            ),
+            ReviewField::new(
+                "Amount",
+                token_amount(info.as_ref(), amount),
+                FieldKind::TokenAmount,
+            ),
         ],
         details: Vec::new(),
         warnings,
@@ -482,7 +699,9 @@ fn transfer_from(call: &Call) -> Result<CallDisplay> {
 fn change_allowance(call: &Call) -> Result<CallDisplay> {
     let args = abi::decode(&[AbiType::Address, AbiType::Uint(256)], call.args())?;
     let (AbiValue::Address(spender), AbiValue::Uint(amount)) = (&args[0], &args[1]) else {
-        return Err(BunkerError::internal("ABI decode returned unexpected types."));
+        return Err(BunkerError::internal(
+            "ABI decode returned unexpected types.",
+        ));
     };
     let increase = call.selector() == INCREASE_ALLOWANCE;
     let mut warnings = Vec::new();
@@ -494,16 +713,36 @@ fn change_allowance(call: &Call) -> Result<CallDisplay> {
         if near_unlimited(amount, info.as_ref().map(|t| t.decimals)) {
             warnings.push("Near-unlimited increase: the spender will be able to move all of this token from this address, now and later.".into());
         } else if !amount.is_zero() {
-            warnings.push("The spender will be able to move this much more of the token from this address.".into());
+            warnings.push(
+                "The spender will be able to move this much more of the token from this address."
+                    .into(),
+            );
         }
         warnings.push("This adds to the spender's current allowance, which the review cannot show; the new total may be higher than this amount.".into());
     }
     Ok(CallDisplay {
-        title: if increase { "Increase token allowance" } else { "Decrease token allowance" }.into(),
+        title: if increase {
+            "Increase token allowance"
+        } else {
+            "Decrease token allowance"
+        }
+        .into(),
         fields: vec![
-            ReviewField::new("Token", token_label(info.as_ref(), &call.to), FieldKind::Raw),
+            ReviewField::new(
+                "Token",
+                token_label(info.as_ref(), &call.to),
+                FieldKind::Raw,
+            ),
             ReviewField::new("Spender", checksum_address(spender), FieldKind::Address),
-            ReviewField::new(if increase { "Increase by" } else { "Decrease by" }, token_amount(info.as_ref(), amount), FieldKind::TokenAmount),
+            ReviewField::new(
+                if increase {
+                    "Increase by"
+                } else {
+                    "Decrease by"
+                },
+                token_amount(info.as_ref(), amount),
+                FieldKind::TokenAmount,
+            ),
         ],
         details: Vec::new(),
         warnings,
@@ -516,27 +755,63 @@ mod tests {
 
     fn call_data(sel: [u8; 4], who: [u8; 20], amount: U256) -> Vec<u8> {
         let mut d = sel.to_vec();
-        d.extend(abi::encode(&[AbiValue::Address(who), AbiValue::Uint(amount)]));
+        d.extend(abi::encode(&[
+            AbiValue::Address(who),
+            AbiValue::Uint(amount),
+        ]));
         d
     }
 
     #[test]
     fn transfer_known_token() {
         let usdt = hex20("55d398326f99059ff775485246999027b3197955");
-        let data = call_data(TRANSFER, [0x11; 20], U256::from_u64(2_500_000_000_000_000_000));
-        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: usdt, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap();
+        let data = call_data(
+            TRANSFER,
+            [0x11; 20],
+            U256::from_u64(2_500_000_000_000_000_000),
+        );
+        let d = describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: usdt,
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin(),
+        })
+        .unwrap();
         assert_eq!(d.title, "Send token");
         assert_eq!(d.fields[2].value, "2.5 USDT");
-        assert!(d.fields[0].value.starts_with("USDT 0x55d398326f99059fF775485246999027B3197955"));
+        assert!(d.fields[0]
+            .value
+            .starts_with("USDT 0x55d398326f99059fF775485246999027B3197955"));
         // Same contract on testnet is unknown.
-        let d = describe_call(&Call { chain_id: 97, from: [0; 20], to: usdt, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap();
-        assert_eq!(d.fields[2].value, "2500000000000000000 (raw units of an unknown token)");
+        let d = describe_call(&Call {
+            chain_id: 97,
+            from: [0; 20],
+            to: usdt,
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin(),
+        })
+        .unwrap();
+        assert_eq!(
+            d.fields[2].value,
+            "2500000000000000000 (raw units of an unknown token)"
+        );
     }
 
     #[test]
     fn approve_unlimited() {
         let data = call_data(APPROVE, [0x22; 20], U256::MAX);
-        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x33; 20], value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap();
+        let d = describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: [0x33; 20],
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin(),
+        })
+        .unwrap();
         assert_eq!(d.fields[2].value, "Unlimited");
         assert_eq!(d.warnings[0], UNKNOWN_CONTRACT_WARNING);
         assert!(d.warnings[1].starts_with("Unlimited"));
@@ -544,7 +819,15 @@ mod tests {
         let mut half = [0u8; 32];
         half[0] = 0x80;
         let data = call_data(APPROVE, [0x22; 20], U256::from_be_slice(&half).unwrap());
-        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x33; 20], value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap();
+        let d = describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: [0x33; 20],
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin(),
+        })
+        .unwrap();
         assert_eq!(d.fields[2].value, "Unlimited");
     }
 
@@ -555,16 +838,40 @@ mod tests {
         let nft = [0x44; 20];
         for (sel, amount) in [(APPROVE, 0x123), (APPROVE, 0), (TRANSFER, 1_000_000)] {
             let data = call_data(sel, [0x66; 20], U256::from_u64(amount));
-            let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: nft, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap();
+            let d = describe_call(&Call {
+                chain_id: 56,
+                from: [0; 20],
+                to: nft,
+                value: U256::ZERO,
+                data: &data,
+                tokens: &Tokens::builtin(),
+            })
+            .unwrap();
             assert_eq!(d.warnings[0], UNKNOWN_CONTRACT_WARNING, "{sel:?} {amount}");
         }
         // A listed token gets no such warning.
         let usdt = hex20("55d398326f99059ff775485246999027b3197955");
         let data = call_data(TRANSFER, [0x66; 20], U256::from_u64(1));
-        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: usdt, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap();
+        let d = describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: usdt,
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin(),
+        })
+        .unwrap();
         assert!(d.warnings.is_empty());
         // The same address on testnet is not in the list.
-        let d = describe_call(&Call { chain_id: 97, from: [0; 20], to: usdt, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap();
+        let d = describe_call(&Call {
+            chain_id: 97,
+            from: [0; 20],
+            to: usdt,
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin(),
+        })
+        .unwrap();
         assert_eq!(d.warnings, [UNKNOWN_CONTRACT_WARNING]);
     }
 
@@ -575,16 +882,30 @@ mod tests {
         let usdt = hex20("55d398326f99059ff775485246999027b3197955");
         let approve = |amount: U256, to: [u8; 20]| {
             let data = call_data(APPROVE, [0x66; 20], amount);
-            describe_call(&Call { chain_id: 56, from: [0; 20], to, value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap()
+            describe_call(&Call {
+                chain_id: 56,
+                from: [0; 20],
+                to,
+                value: U256::ZERO,
+                data: &data,
+                tokens: &Tokens::builtin(),
+            })
+            .unwrap()
         };
         let mut b = [0xffu8; 32];
         b[0] = 0x7f;
         let d = approve(U256::from_be_slice(&b).unwrap(), usdt);
         assert!(d.fields[2].value.ends_with(" USDT"));
         assert_eq!(d.warnings.len(), 1);
-        assert!(d.warnings[0].starts_with("Near-unlimited approval"), "{:?}", d.warnings);
+        assert!(
+            d.warnings[0].starts_with("Near-unlimited approval"),
+            "{:?}",
+            d.warnings
+        );
         // 10^33 base units = 10^15 USDT: near-unlimited. One less: ordinary.
-        let q = U256::from_u64(1_000_000_000_000_000_000).checked_mul(&U256::from_u64(1_000_000_000_000_000)).unwrap();
+        let q = U256::from_u64(1_000_000_000_000_000_000)
+            .checked_mul(&U256::from_u64(1_000_000_000_000_000))
+            .unwrap();
         assert!(approve(q, usdt).warnings[0].starts_with("Near-unlimited"));
         let below = U256([q.0[0] - 1, q.0[1], q.0[2], q.0[3]]);
         assert!(approve(below, usdt).warnings[0].starts_with("The spender will be able"));
@@ -596,19 +917,46 @@ mod tests {
         assert!(approve(q, [0x44; 20]).warnings[1].starts_with("The spender will be able"));
         assert!(near_unlimited(&two_128, None));
         assert!(!near_unlimited(&U256([u64::MAX, u64::MAX, 0, 0]), None));
-        assert!(!near_unlimited(&U256([u64::MAX, u64::MAX, 0, 0]), Some(255)));
+        assert!(!near_unlimited(
+            &U256([u64::MAX, u64::MAX, 0, 0]),
+            Some(255)
+        ));
     }
 
     #[test]
     fn strict_erc20() {
         let mut data = call_data(TRANSFER, [0x11; 20], U256::from_u64(1));
         data.push(0);
-        assert!(describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).is_err());
+        assert!(describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: [1; 20],
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin()
+        })
+        .is_err());
         let mut data = call_data(TRANSFER, [0x11; 20], U256::from_u64(1));
         data[4] = 1; // high address byte
-        assert!(describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).is_err());
+        assert!(describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: [1; 20],
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin()
+        })
+        .is_err());
         let data = [0xde, 0xad, 0xbe, 0xef, 0];
-        let e = describe_call(&Call { chain_id: 56, from: [0; 20], to: [1; 20], value: U256::ZERO, data: &data, tokens: &Tokens::builtin() }).unwrap_err();
+        let e = describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: [1; 20],
+            value: U256::ZERO,
+            data: &data,
+            tokens: &Tokens::builtin(),
+        })
+        .unwrap_err();
         assert!(matches!(e, BunkerError::CannotDisplay { .. }));
     }
 
@@ -618,8 +966,15 @@ mod tests {
         let l = list(56, 7, vec![entry(0x11, "FOO", 6)]);
         let tokens = Tokens::with_list(Some(&l), 56);
         let data = call_data(TRANSFER, [0x66; 20], U256::from_u64(2_500_000));
-        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x11; 20], value: U256::ZERO, data: &data, tokens: &tokens })
-            .unwrap();
+        let d = describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: [0x11; 20],
+            value: U256::ZERO,
+            data: &data,
+            tokens: &tokens,
+        })
+        .unwrap();
         assert_eq!(
             d.fields[0].value,
             "FOO 0x1111111111111111111111111111111111111111 (FOO Token, issuer Example Issuer; token list #7)"
@@ -627,12 +982,25 @@ mod tests {
         assert_eq!(d.fields[2].value, "2.5 FOO (token list #7)");
         assert!(d.warnings.is_empty(), "{:?}", d.warnings);
         // Near-unlimited uses the list's decimals: 10^21 base units = 10^15 FOO.
-        let q = U256::from_u64(1_000_000_000_000_000_000).checked_mul(&U256::from_u64(1000)).unwrap();
-        let data = call_data(APPROVE, [0x66; 20], q);
-        let d = describe_call(&Call { chain_id: 56, from: [0; 20], to: [0x11; 20], value: U256::ZERO, data: &data, tokens: &tokens })
+        let q = U256::from_u64(1_000_000_000_000_000_000)
+            .checked_mul(&U256::from_u64(1000))
             .unwrap();
+        let data = call_data(APPROVE, [0x66; 20], q);
+        let d = describe_call(&Call {
+            chain_id: 56,
+            from: [0; 20],
+            to: [0x11; 20],
+            value: U256::ZERO,
+            data: &data,
+            tokens: &tokens,
+        })
+        .unwrap();
         assert_eq!(d.fields[2].value, "1000000000000000 FOO (token list #7)");
-        assert!(d.warnings[0].starts_with("Near-unlimited"), "{:?}", d.warnings);
+        assert!(
+            d.warnings[0].starts_with("Near-unlimited"),
+            "{:?}",
+            d.warnings
+        );
     }
 
     #[test]
@@ -650,22 +1018,50 @@ mod tests {
         assert_eq!(conflicts.len(), 2, "{conflicts:?}");
         let tokens = Tokens::with_list(Some(&l), 56);
         let call = |to: [u8; 20], data: &[u8]| {
-            describe_call(&Call { chain_id: 56, from: [0; 20], to, value: U256::ZERO, data, tokens: &tokens }).unwrap()
+            describe_call(&Call {
+                chain_id: 56,
+                from: [0; 20],
+                to,
+                value: U256::ZERO,
+                data,
+                tokens: &tokens,
+            })
+            .unwrap()
         };
-        let data = call_data(TRANSFER, [0x66; 20], U256::from_u64(2_500_000_000_000_000_000));
+        let data = call_data(
+            TRANSFER,
+            [0x66; 20],
+            U256::from_u64(2_500_000_000_000_000_000),
+        );
         // A different symbol and decimals for USDT: the built-in entry wins.
         let d = call(usdt, &data);
         assert_eq!(d.fields[2].value, "2.5 USDT");
         assert_eq!(d.warnings.len(), 1, "{:?}", d.warnings);
-        assert!(d.warnings[0].contains("Token list #9 calls 0x55d398326f99059fF775485246999027B3197955 USDX"), "{}", d.warnings[0]);
+        assert!(
+            d.warnings[0]
+                .contains("Token list #9 calls 0x55d398326f99059fF775485246999027B3197955 USDX"),
+            "{}",
+            d.warnings[0]
+        );
         // A second "USDT" at another address: unknown token, with a warning.
         let d = call([0x11; 20], &data);
-        assert_eq!(d.fields[2].value, "2500000000000000000 (raw units of an unknown token)");
+        assert_eq!(
+            d.fields[2].value,
+            "2500000000000000000 (raw units of an unknown token)"
+        );
         assert_eq!(d.warnings[0], UNKNOWN_CONTRACT_WARNING);
-        assert!(d.warnings[1].contains("the symbol of the built-in token USDT"), "{:?}", d.warnings);
+        assert!(
+            d.warnings[1].contains("the symbol of the built-in token USDT"),
+            "{:?}",
+            d.warnings
+        );
         // Untouched entries add nothing; identical entries are no conflict.
         assert!(call([0x22; 20], &data).warnings.is_empty());
-        assert!(call(hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"), &data).warnings.is_empty());
+        assert!(
+            call(hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"), &data)
+                .warnings
+                .is_empty()
+        );
         // On testnet there are no built-in tokens, so no conflicts.
         let mut t = list(97, 1, vec![entry(0x11, "USDT", 6)]);
         assert!(list_conflicts(&t).is_empty());
@@ -676,10 +1072,23 @@ mod tests {
     #[test]
     fn token_table_has_no_duplicates() {
         for (i, (a, t)) in BSC_TOKENS.iter().enumerate() {
-            assert!(BSC_TOKENS[i + 1..].iter().all(|(b, u)| b != a && u.symbol != t.symbol), "{}", t.symbol);
+            assert!(
+                BSC_TOKENS[i + 1..]
+                    .iter()
+                    .all(|(b, u)| b != a && u.symbol != t.symbol),
+                "{}",
+                t.symbol
+            );
         }
         let msft = hex20("6bfe75d1ad432050ea973c3a3dcd88f02e2444c3");
-        assert_eq!(builtin_token(56, &msft), Some(TokenInfo { symbol: "MSFTon".into(), decimals: 18, listed: None }));
+        assert_eq!(
+            builtin_token(56, &msft),
+            Some(TokenInfo {
+                symbol: "MSFTon".into(),
+                decimals: 18,
+                listed: None
+            })
+        );
         assert_eq!(builtin_token(97, &msft), None);
     }
 }

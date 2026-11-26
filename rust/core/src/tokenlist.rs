@@ -80,7 +80,10 @@ pub struct TokenList {
 
 impl TokenList {
     pub fn get(&self, address: &[u8; 20]) -> Option<&TokenEntry> {
-        self.entries.binary_search_by(|e| e.address.cmp(address)).ok().map(|i| &self.entries[i])
+        self.entries
+            .binary_search_by(|e| e.address.cmp(address))
+            .ok()
+            .map(|i| &self.entries[i])
     }
 }
 
@@ -105,7 +108,9 @@ fn bad(m: impl std::fmt::Display) -> BunkerError {
 }
 
 pub(crate) fn disabled() -> BunkerError {
-    BunkerError::token_list("Token list signing key not set in this build, so no token list can be used.")
+    BunkerError::token_list(
+        "Token list signing key not set in this build, so no token list can be used.",
+    )
 }
 
 // ---- encoding -----------------------------------------------------------------
@@ -120,7 +125,12 @@ pub fn encode_body(list: &TokenList) -> Vec<u8> {
     w.uint(4).uint(list.issued_at);
     w.uint(5).array(list.entries.len());
     for e in &list.entries {
-        w.array(5).bytes(&e.address).text(&e.symbol).uint(u64::from(e.decimals)).text(&e.name).text(&e.issuer);
+        w.array(5)
+            .bytes(&e.address)
+            .text(&e.symbol)
+            .uint(u64::from(e.decimals))
+            .text(&e.name)
+            .text(&e.issuer);
     }
     w.0
 }
@@ -146,10 +156,17 @@ fn signed_message(body: &[u8]) -> Vec<u8> {
 /// outside ASCII, so a symbol cannot imitate another field or the native coin.
 pub fn check_symbol(s: &str) -> std::result::Result<(), String> {
     if s.is_empty() || s.len() > MAX_SYMBOL_LEN {
-        return Err(format!("symbol {s:?} must be 1 to {MAX_SYMBOL_LEN} characters"));
+        return Err(format!(
+            "symbol {s:?} must be 1 to {MAX_SYMBOL_LEN} characters"
+        ));
     }
-    if !s.bytes().all(|c| c.is_ascii_alphanumeric() || b".-_+$".contains(&c)) {
-        return Err(format!("symbol {s:?} has a character outside A-Z, a-z, 0-9 and . - _ + $"));
+    if !s
+        .bytes()
+        .all(|c| c.is_ascii_alphanumeric() || b".-_+$".contains(&c))
+    {
+        return Err(format!(
+            "symbol {s:?} has a character outside A-Z, a-z, 0-9 and . - _ + $"
+        ));
     }
     if !s.bytes().any(|c| c.is_ascii_alphabetic()) {
         return Err(format!("symbol {s:?} has no letter"));
@@ -164,13 +181,19 @@ pub fn check_symbol(s: &str) -> std::result::Result<(), String> {
 /// between words, none at either end.
 pub fn check_text(what: &str, s: &str) -> std::result::Result<(), String> {
     if s.is_empty() || s.len() > MAX_TEXT_LEN {
-        return Err(format!("{what} {s:?} must be 1 to {MAX_TEXT_LEN} characters"));
+        return Err(format!(
+            "{what} {s:?} must be 1 to {MAX_TEXT_LEN} characters"
+        ));
     }
     if !s.bytes().all(|c| (0x20..=0x7e).contains(&c)) {
-        return Err(format!("{what} {s:?} has a character outside printable ASCII"));
+        return Err(format!(
+            "{what} {s:?} has a character outside printable ASCII"
+        ));
     }
     if s.starts_with(' ') || s.ends_with(' ') || s.contains("  ") {
-        return Err(format!("{what} {s:?} has leading, trailing or double spaces"));
+        return Err(format!(
+            "{what} {s:?} has leading, trailing or double spaces"
+        ));
     }
     Ok(())
 }
@@ -178,7 +201,10 @@ pub fn check_text(what: &str, s: &str) -> std::result::Result<(), String> {
 /// Every rule a list must meet, apart from its encoding and signature.
 pub fn validate(list: &TokenList) -> Result<()> {
     if list.chain_id != crate::request::MAINNET && list.chain_id != crate::request::TESTNET {
-        return Err(bad(format_args!("it is for chain {}, and Bunker uses chain 56 (or 97 for testnet)", list.chain_id)));
+        return Err(bad(format_args!(
+            "it is for chain {}, and Bunker uses chain 56 (or 97 for testnet)",
+            list.chain_id
+        )));
     }
     if list.sequence == 0 || list.sequence > MAX_SEQUENCE {
         return Err(bad("the sequence number is out of range"));
@@ -200,7 +226,10 @@ pub fn validate(list: &TokenList) -> Result<()> {
         }
         check_symbol(&e.symbol).map_err(at)?;
         if !symbols.insert(e.symbol.to_ascii_uppercase()) {
-            return Err(at(format!("symbol {} appears twice (letter case ignored)", e.symbol)));
+            return Err(at(format!(
+                "symbol {} appears twice (letter case ignored)",
+                e.symbol
+            )));
         }
         if e.decimals > MAX_DECIMALS {
             return Err(at(format!("decimals above {MAX_DECIMALS}")));
@@ -228,7 +257,8 @@ fn text(v: &Value, what: &str) -> Result<String> {
 }
 
 fn parse_body(body: &[u8]) -> Result<TokenList> {
-    let v = cbor::decode_bounded(body, MAX_LIST_BYTES, MAX_BODY_ITEMS).map_err(|e| bad(e.message()))?;
+    let v =
+        cbor::decode_bounded(body, MAX_LIST_BYTES, MAX_BODY_ITEMS).map_err(|e| bad(e.message()))?;
     let Value::Map(m) = &v else {
         return Err(bad("the body is not a map"));
     };
@@ -239,7 +269,8 @@ fn parse_body(body: &[u8]) -> Result<TokenList> {
             _ => return Err(bad("the body has an unknown field")),
         }
     }
-    let [Some(version), Some(chain), Some(seq), Some(issued), Some(Value::Array(entries))] = fields else {
+    let [Some(version), Some(chain), Some(seq), Some(issued), Some(Value::Array(entries))] = fields
+    else {
         return Err(bad("the body is missing a field"));
     };
     if uint(version, "the format version")? != FORMAT_VERSION {
@@ -256,13 +287,16 @@ fn parse_body(body: &[u8]) -> Result<TokenList> {
         let [Value::Bytes(addr), symbol, decimals, name, issuer] = f.as_slice() else {
             return Err(bad(format_args!("entry {i} does not have its 5 members")));
         };
-        let address: [u8; 20] =
-            addr.as_slice().try_into().map_err(|_| bad(format_args!("entry {i}: the address is not 20 bytes")))?;
+        let address: [u8; 20] = addr
+            .as_slice()
+            .try_into()
+            .map_err(|_| bad(format_args!("entry {i}: the address is not 20 bytes")))?;
         let decimals = uint(decimals, "decimals")?;
         out.push(TokenEntry {
             address,
             symbol: text(symbol, "a symbol")?,
-            decimals: u8::try_from(decimals).map_err(|_| bad(format_args!("entry {i}: decimals above {MAX_DECIMALS}")))?,
+            decimals: u8::try_from(decimals)
+                .map_err(|_| bad(format_args!("entry {i}: decimals above {MAX_DECIMALS}")))?,
             name: text(name, "a name")?,
             issuer: text(issuer, "an issuer")?,
         });
@@ -289,7 +323,10 @@ pub(crate) fn verify_with_key(bytes: &[u8], key: &[u8; 32]) -> Result<TokenList>
         return Err(disabled());
     }
     if bytes.len() > MAX_LIST_BYTES {
-        return Err(bad(format_args!("it is larger than {} KiB", MAX_LIST_BYTES / 1024)));
+        return Err(bad(format_args!(
+            "it is larger than {} KiB",
+            MAX_LIST_BYTES / 1024
+        )));
     }
     let v = cbor::decode_bounded(bytes, MAX_LIST_BYTES, 3).map_err(|e| bad(e.message()))?;
     let Value::Array(items) = &v else {
@@ -298,14 +335,22 @@ pub(crate) fn verify_with_key(bytes: &[u8], key: &[u8; 32]) -> Result<TokenList>
     let [Value::Bytes(body), Value::Bytes(sig)] = items.as_slice() else {
         return Err(bad("it is not a signed list"));
     };
-    let sig: &[u8; SIGNATURE_LEN] = sig.as_slice().try_into().map_err(|_| bad("the signature is not 64 bytes"))?;
+    let sig: &[u8; SIGNATURE_LEN] = sig
+        .as_slice()
+        .try_into()
+        .map_err(|_| bad("the signature is not 64 bytes"))?;
     if encode_envelope(body, sig) != bytes {
         return Err(bad("the envelope is not in canonical form"));
     }
-    let vk = VerifyingKey::from_bytes(key)
-        .map_err(|_| BunkerError::token_list("The token list key in this build is not a valid Ed25519 key."))?;
+    let vk = VerifyingKey::from_bytes(key).map_err(|_| {
+        BunkerError::token_list("The token list key in this build is not a valid Ed25519 key.")
+    })?;
     vk.verify_strict(&signed_message(body), &Signature::from_bytes(sig))
-        .map_err(|_| BunkerError::token_list("The token list's signature does not match the token list key. It was not used."))?;
+        .map_err(|_| {
+            BunkerError::token_list(
+                "The token list's signature does not match the token list key. It was not used.",
+            )
+        })?;
     parse_body(body)
 }
 
@@ -313,7 +358,11 @@ pub(crate) fn verify_with_key(bytes: &[u8], key: &[u8; 32]) -> Result<TokenList>
 /// list was given or when it is for the other chain (a mainnet list is not
 /// used on testnet and the other way round). A list that fails verification
 /// is an error, never silently dropped.
-pub(crate) fn load_for_chain(bytes: Option<&[u8]>, chain_id: u64, key: &[u8; 32]) -> Result<Option<TokenList>> {
+pub(crate) fn load_for_chain(
+    bytes: Option<&[u8]>,
+    chain_id: u64,
+    key: &[u8; 32],
+) -> Result<Option<TokenList>> {
     match bytes {
         None => Ok(None),
         Some(b) => Ok(Some(verify_with_key(b, key)?).filter(|l| l.chain_id == chain_id)),
@@ -326,7 +375,10 @@ pub(crate) fn info_of(list: &TokenList) -> TokenListInfo {
         issued_at: list.issued_at,
         count: list.entries.len() as u32,
         chain_id: list.chain_id,
-        ignored: crate::display::list_conflicts(list).into_iter().map(|(_, m)| m).collect(),
+        ignored: crate::display::list_conflicts(list)
+            .into_iter()
+            .map(|(_, m)| m)
+            .collect(),
     }
 }
 
@@ -370,7 +422,9 @@ pub mod tools {
             )));
         }
         let n = enc.part_count() as usize;
-        (0..if n <= 1 { 1 } else { 2 * n }).map(|_| enc.next_part()).collect()
+        (0..if n <= 1 { 1 } else { 2 * n })
+            .map(|_| enc.next_part())
+            .collect()
     }
 
     /// Verify a list against a given public key (`bunker-tokenlist inspect`).
@@ -407,15 +461,31 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn list(chain_id: u64, sequence: u64, entries: Vec<TokenEntry>) -> TokenList {
-        TokenList { chain_id, sequence, issued_at: 1_764_028_800, entries }
+        TokenList {
+            chain_id,
+            sequence,
+            issued_at: 1_764_028_800,
+            entries,
+        }
     }
 
     fn sample() -> TokenList {
-        list(56, 7, vec![entry(0x11, "FOO", 6), entry(0x22, "BAR.x", 0), entry(0x33, "$Baz", 36)])
+        list(
+            56,
+            7,
+            vec![
+                entry(0x11, "FOO", 6),
+                entry(0x22, "BAR.x", 0),
+                entry(0x33, "$Baz", 36),
+            ],
+        )
     }
 
     fn err_of(bytes: &[u8]) -> String {
-        verify_with_key(bytes, &key()).unwrap_err().message().to_string()
+        verify_with_key(bytes, &key())
+            .unwrap_err()
+            .message()
+            .to_string()
     }
 
     #[test]
@@ -424,13 +494,19 @@ pub(crate) mod tests {
         let signed = sign(&l, &SECRET).unwrap();
         assert_eq!(verify_with_key(&signed, &key()).unwrap(), l);
         let info = info_of(&l);
-        assert_eq!((info.sequence, info.issued_at, info.count, info.chain_id), (7, 1_764_028_800, 3, 56));
+        assert_eq!(
+            (info.sequence, info.issued_at, info.count, info.chain_id),
+            (7, 1_764_028_800, 3, 56)
+        );
         assert!(info.ignored.is_empty());
         assert_eq!(l.get(&[0x22; 20]).unwrap().symbol, "BAR.x");
         assert!(l.get(&[0x23; 20]).is_none());
         // An empty list is a valid list.
         let empty = list(97, 1, vec![]);
-        assert_eq!(verify_with_key(&sign(&empty, &SECRET).unwrap(), &key()).unwrap(), empty);
+        assert_eq!(
+            verify_with_key(&sign(&empty, &SECRET).unwrap(), &key()).unwrap(),
+            empty
+        );
     }
 
     #[test]
@@ -439,9 +515,15 @@ pub(crate) mod tests {
         assert_eq!(TOKEN_LIST_PUBLIC_KEY, [0; 32]);
         let e = verify_with_key(&signed, &TOKEN_LIST_PUBLIC_KEY).unwrap_err();
         assert!(matches!(e, BunkerError::InvalidTokenList { .. }));
-        assert!(e.message().contains("signing key not set in this build"), "{e}");
+        assert!(
+            e.message().contains("signing key not set in this build"),
+            "{e}"
+        );
         // The FFI entry point uses the built-in key.
-        assert!(crate::verify_token_list(signed).unwrap_err().message().contains("signing key not set"));
+        assert!(crate::verify_token_list(signed)
+            .unwrap_err()
+            .message()
+            .contains("signing key not set"));
         assert!(!crate::token_list_key_set());
     }
 
@@ -449,13 +531,20 @@ pub(crate) mod tests {
     fn wrong_key() {
         let signed = sign(&sample(), &SECRET).unwrap();
         assert!(err_of(&sign(&sample(), &[8; 32]).unwrap()).contains("signature"));
-        assert!(verify_with_key(&signed, &public_key(&[9; 32])).unwrap_err().message().contains("signature"));
+        assert!(verify_with_key(&signed, &public_key(&[9; 32]))
+            .unwrap_err()
+            .message()
+            .contains("signature"));
     }
 
     /// Every single-bit flip anywhere in a signed list is refused.
     #[test]
     fn every_bit_flip_is_refused() {
-        let signed = sign(&list(56, 3, vec![entry(0x11, "FOO", 6), entry(0x22, "BAR", 18)]), &SECRET).unwrap();
+        let signed = sign(
+            &list(56, 3, vec![entry(0x11, "FOO", 6), entry(0x22, "BAR", 18)]),
+            &SECRET,
+        )
+        .unwrap();
         for i in 0..signed.len() {
             for b in 0..8 {
                 let mut m = signed.clone();
@@ -464,7 +553,10 @@ pub(crate) mod tests {
             }
         }
         for n in 0..signed.len() {
-            assert!(verify_with_key(&signed[..n], &key()).is_err(), "truncated to {n}");
+            assert!(
+                verify_with_key(&signed[..n], &key()).is_err(),
+                "truncated to {n}"
+            );
         }
     }
 
@@ -483,7 +575,9 @@ pub(crate) mod tests {
     fn duplicates_are_refused() {
         let dup_addr = list(56, 1, vec![entry(0x11, "FOO", 6), entry(0x11, "BAR", 6)]);
         assert!(sign(&dup_addr, &SECRET).is_err());
-        assert!(err_of(&sign_body(&encode_body(&dup_addr), &SECRET)).contains("not sorted or repeat"));
+        assert!(
+            err_of(&sign_body(&encode_body(&dup_addr), &SECRET)).contains("not sorted or repeat")
+        );
         let unsorted = list(56, 1, vec![entry(0x22, "FOO", 6), entry(0x11, "BAR", 6)]);
         assert!(err_of(&sign_body(&encode_body(&unsorted), &SECRET)).contains("not sorted"));
         let dup_sym = list(56, 1, vec![entry(0x11, "FOO", 6), entry(0x22, "foo", 6)]);
@@ -496,14 +590,29 @@ pub(crate) mod tests {
             .map(|i| {
                 let mut a = [0u8; 20];
                 a[16..].copy_from_slice(&(i + 1).to_be_bytes());
-                TokenEntry { address: a, symbol: format!("T{i}"), decimals: 18, name: "N".into(), issuer: "I".into() }
+                TokenEntry {
+                    address: a,
+                    symbol: format!("T{i}"),
+                    decimals: 18,
+                    name: "N".into(),
+                    issuer: "I".into(),
+                }
             })
             .collect();
         let l = list(56, 1, many);
         let e = err_of(&sign_body(&encode_body(&l), &SECRET));
-        assert!(e.contains("too many items") || e.contains("more than 5000"), "{e}");
+        assert!(
+            e.contains("too many items") || e.contains("more than 5000"),
+            "{e}"
+        );
         let ok = list(56, 1, l.entries[..MAX_ENTRIES].to_vec());
-        assert_eq!(verify_with_key(&sign(&ok, &SECRET).unwrap(), &key()).unwrap().entries.len(), MAX_ENTRIES);
+        assert_eq!(
+            verify_with_key(&sign(&ok, &SECRET).unwrap(), &key())
+                .unwrap()
+                .entries
+                .len(),
+            MAX_ENTRIES
+        );
         // Over the byte cap, before any parsing.
         let big = vec![0u8; MAX_LIST_BYTES + 1];
         assert!(err_of(&big).contains("larger than 512 KiB"));
@@ -520,19 +629,53 @@ pub(crate) mod tests {
         assert!(err_of(&sign_body(&long, &SECRET)).contains("canonical"));
         // Map keys out of order: 2 before 1.
         let mut w = Writer::new();
-        w.map(5).uint(2).uint(56).uint(1).uint(1).uint(3).uint(7).uint(4).uint(0).uint(5).array(0);
+        w.map(5)
+            .uint(2)
+            .uint(56)
+            .uint(1)
+            .uint(1)
+            .uint(3)
+            .uint(7)
+            .uint(4)
+            .uint(0)
+            .uint(5)
+            .array(0);
         assert!(err_of(&sign_body(&w.0, &SECRET)).contains("canonical"));
         // Unknown body key, and a missing one.
         let mut w = Writer::new();
-        w.map(6).uint(1).uint(1).uint(2).uint(56).uint(3).uint(7).uint(4).uint(0).uint(5).array(0).uint(6).uint(0);
+        w.map(6)
+            .uint(1)
+            .uint(1)
+            .uint(2)
+            .uint(56)
+            .uint(3)
+            .uint(7)
+            .uint(4)
+            .uint(0)
+            .uint(5)
+            .array(0)
+            .uint(6)
+            .uint(0);
         assert!(err_of(&sign_body(&w.0, &SECRET)).contains("unknown field"));
         let mut w = Writer::new();
-        w.map(4).uint(1).uint(1).uint(2).uint(56).uint(3).uint(7).uint(5).array(0);
+        w.map(4)
+            .uint(1)
+            .uint(1)
+            .uint(2)
+            .uint(56)
+            .uint(3)
+            .uint(7)
+            .uint(5)
+            .array(0);
         assert!(err_of(&sign_body(&w.0, &SECRET)).contains("missing"));
         // Envelope with a non-shortest length head for the body.
         let signed = sign(&l, &SECRET).unwrap();
-        let Value::Array(items) = cbor::decode_bounded(&signed, MAX_LIST_BYTES, 3).unwrap() else { panic!() };
-        let [Value::Bytes(b), Value::Bytes(s)] = items.as_slice() else { panic!() };
+        let Value::Array(items) = cbor::decode_bounded(&signed, MAX_LIST_BYTES, 3).unwrap() else {
+            panic!()
+        };
+        let [Value::Bytes(b), Value::Bytes(s)] = items.as_slice() else {
+            panic!()
+        };
         let mut env = vec![0x82, 0x59];
         env.extend((b.len() as u16).to_be_bytes());
         env.extend(b);
@@ -542,7 +685,16 @@ pub(crate) mod tests {
         assert!(err_of(&env).contains("canonical"));
         // Indefinite-length entry array.
         let mut w = Writer::new();
-        w.map(5).uint(1).uint(1).uint(2).uint(56).uint(3).uint(7).uint(4).uint(0).uint(5);
+        w.map(5)
+            .uint(1)
+            .uint(1)
+            .uint(2)
+            .uint(56)
+            .uint(3)
+            .uint(7)
+            .uint(4)
+            .uint(0)
+            .uint(5);
         let mut indef = w.0;
         indef.extend([0x9f, 0xff]);
         assert!(verify_with_key(&sign_body(&indef, &SECRET), &key()).is_err());
@@ -550,22 +702,65 @@ pub(crate) mod tests {
 
     #[test]
     fn bad_symbols_and_text_are_refused() {
-        for s in ["", "FOO BAR", "USD\u{20ae}", "F\u{0430}O", "(FOO)", "FOO/BAR", "a\"b", "12345", "bnb", "BNB", "ABCDEFGHIJKLMNOPQ", "FOO\n", "F:O"] {
+        for s in [
+            "",
+            "FOO BAR",
+            "USD\u{20ae}",
+            "F\u{0430}O",
+            "(FOO)",
+            "FOO/BAR",
+            "a\"b",
+            "12345",
+            "bnb",
+            "BNB",
+            "ABCDEFGHIJKLMNOPQ",
+            "FOO\n",
+            "F:O",
+        ] {
             let l = list(56, 1, vec![entry(0x11, s, 6)]);
             assert!(sign(&l, &SECRET).is_err(), "{s:?}");
-            assert!(verify_with_key(&sign_body(&encode_body(&l), &SECRET), &key()).is_err(), "{s:?}");
+            assert!(
+                verify_with_key(&sign_body(&encode_body(&l), &SECRET), &key()).is_err(),
+                "{s:?}"
+            );
         }
-        for s in ["1INCH", "BTC.b", "Cake-LP", "$WIF", "USD+", "a_b", "ABCDEFGHIJKLMNOP"] {
+        for s in [
+            "1INCH",
+            "BTC.b",
+            "Cake-LP",
+            "$WIF",
+            "USD+",
+            "a_b",
+            "ABCDEFGHIJKLMNOP",
+        ] {
             assert!(check_symbol(s).is_ok(), "{s:?}");
         }
-        for (name, issuer) in [("Foo\nWarning", "X"), (" Foo", "X"), ("Foo  Bar", "X"), ("Foo", ""), ("F\u{f6}o", "X"), ("Foo", "x".repeat(65).as_str())] {
+        for (name, issuer) in [
+            ("Foo\nWarning", "X"),
+            (" Foo", "X"),
+            ("Foo  Bar", "X"),
+            ("Foo", ""),
+            ("F\u{f6}o", "X"),
+            ("Foo", "x".repeat(65).as_str()),
+        ] {
             let mut e = entry(0x11, "FOO", 6);
             e.name = name.into();
             e.issuer = issuer.to_string();
-            assert!(verify_with_key(&sign_body(&encode_body(&list(56, 1, vec![e])), &SECRET), &key()).is_err(), "{name:?}");
+            assert!(
+                verify_with_key(
+                    &sign_body(&encode_body(&list(56, 1, vec![e])), &SECRET),
+                    &key()
+                )
+                .is_err(),
+                "{name:?}"
+            );
         }
         let mut e = entry(0x11, "FOO", 37);
-        assert!(err_of(&sign_body(&encode_body(&list(56, 1, vec![e.clone()])), &SECRET)).contains("decimals"));
+        assert!(err_of(&sign_body(
+            &encode_body(&list(56, 1, vec![e.clone()])),
+            &SECRET
+        ))
+        .contains("decimals"));
         e.decimals = 36;
         assert!(sign(&list(56, 1, vec![e]), &SECRET).is_ok());
         assert!(sign(&list(56, 1, vec![entry(0, "ZERO", 6)]), &SECRET).is_err());
@@ -575,10 +770,18 @@ pub(crate) mod tests {
     fn wrong_chain_and_ranges_are_refused() {
         for chain in [0, 1, 55, 57, 96, 98] {
             let l = list(chain, 1, vec![entry(0x11, "FOO", 6)]);
-            assert!(err_of(&sign_body(&encode_body(&l), &SECRET)).contains(&format!("chain {chain}")));
+            assert!(
+                err_of(&sign_body(&encode_body(&l), &SECRET)).contains(&format!("chain {chain}"))
+            );
         }
-        assert!(err_of(&sign_body(&encode_body(&list(56, 0, vec![])), &SECRET)).contains("sequence"));
-        assert!(err_of(&sign_body(&encode_body(&list(56, MAX_SEQUENCE + 1, vec![])), &SECRET)).contains("sequence"));
+        assert!(
+            err_of(&sign_body(&encode_body(&list(56, 0, vec![])), &SECRET)).contains("sequence")
+        );
+        assert!(err_of(&sign_body(
+            &encode_body(&list(56, MAX_SEQUENCE + 1, vec![])),
+            &SECRET
+        ))
+        .contains("sequence"));
         assert!(sign(&list(56, MAX_SEQUENCE, vec![]), &SECRET).is_ok());
         let mut l = list(56, 1, vec![]);
         l.issued_at = MAX_ISSUED_AT + 1;
@@ -620,12 +823,21 @@ pub(crate) mod tests {
             .collect();
         let signed = sign(&list(56, 2, entries), &SECRET).unwrap();
         let frames = ur_frames(&signed, 400).unwrap();
-        assert_eq!(frames.len(), 2 * signed.len().div_ceil(400), "{} bytes", signed.len());
+        assert_eq!(
+            frames.len(),
+            2 * signed.len().div_ceil(400),
+            "{} bytes",
+            signed.len()
+        );
         let dec = crate::ur_io::UrDecoder::new();
         // The frames loop on the maintainer's screen. The camera misses every
         // third one on the first pass and catches up on the second.
         let mut done = false;
-        let first = frames.iter().enumerate().filter(|(i, _)| i % 3 != 1).map(|(_, f)| f);
+        let first = frames
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % 3 != 1)
+            .map(|(_, f)| f);
         for f in first.chain(frames.iter()) {
             if dec.receive(f.clone()).unwrap().complete {
                 done = true;
@@ -642,6 +854,9 @@ pub(crate) mod tests {
         assert_eq!(frames.len(), 1);
         assert!(frames[0].starts_with("ur:bunker-token-list/"));
         // More parts than the app accepts: refused at build time.
-        assert!(ur_frames(&vec![0u8; 2049 * 100], 100).unwrap_err().message().contains("above the app's limit"));
+        assert!(ur_frames(&vec![0u8; 2049 * 100], 100)
+            .unwrap_err()
+            .message()
+            .contains("above the app's limit"));
     }
 }

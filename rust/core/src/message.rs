@@ -32,7 +32,9 @@ fn looks_signed(b: &[u8]) -> Option<&'static str> {
         return Some("it starts with 0x19, the prefix of signed data (EIP-191)");
     }
     if b.len() == 32 {
-        return Some("it is a 32-byte value, which could be the hash of a transaction or of other data");
+        return Some(
+            "it is a 32-byte value, which could be the hash of a transaction or of other data",
+        );
     }
     if crate::rlp::decode(b).is_ok_and(|i| matches!(i, crate::rlp::Item::List(_))) {
         return Some("it is RLP-encoded like a transaction");
@@ -51,21 +53,30 @@ pub fn check(msg: &[u8]) -> Result<String> {
         return Err(refuse("it is empty"));
     }
     if msg.len() > MAX_MESSAGE_BYTES {
-        return Err(refuse(format_args!("it is {} bytes, more than the {MAX_MESSAGE_BYTES} Bunker shows", msg.len())));
+        return Err(refuse(format_args!(
+            "it is {} bytes, more than the {MAX_MESSAGE_BYTES} Bunker shows",
+            msg.len()
+        )));
     }
     if let Some(why) = looks_signed(msg) {
         return Err(refuse(why));
     }
     let text = std::str::from_utf8(msg).map_err(|_| refuse("it is not text (not valid UTF-8)"))?;
-    crate::text::check_printable(text).map_err(|e| refuse(format_args!("it cannot be shown as text: {e}")))?;
+    crate::text::check_printable(text)
+        .map_err(|e| refuse(format_args!("it cannot be shown as text: {e}")))?;
     if text.trim().is_empty() {
         return Err(refuse("it is only blank space"));
     }
     // Hex text standing for bytes: a hash or a transaction written out.
     let t = text.trim();
-    let h = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).unwrap_or(t);
+    let h = t
+        .strip_prefix("0x")
+        .or_else(|| t.strip_prefix("0X"))
+        .unwrap_or(t);
     if !h.is_empty() && h.len() % 2 == 0 && h.bytes().all(|c| c.is_ascii_hexdigit()) {
-        let bytes: Vec<u8> = (0..h.len() / 2).filter_map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).ok()).collect();
+        let bytes: Vec<u8> = (0..h.len() / 2)
+            .filter_map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).ok())
+            .collect();
         if let Some(why) = looks_signed(&bytes) {
             return Err(refuse(format_args!("it is hex text, and as bytes {why}")));
         }
@@ -92,12 +103,18 @@ mod tests {
     fn hash() {
         // eth_account: encode_defunct(text="hello") then _hash_eip191_message;
         // also ethers hashMessage("hello").
-        assert_eq!(h(&signing_hash(b"hello")), "50b2c43fd39106bafbba0da34fc430e1f91e3c96ea2acee2bc34119f92b37750");
+        assert_eq!(
+            h(&signing_hash(b"hello")),
+            "50b2c43fd39106bafbba0da34fc430e1f91e3c96ea2acee2bc34119f92b37750"
+        );
     }
 
     #[test]
     fn shown_and_refused() {
-        assert_eq!(check(b"Sign in to example.com\n\nNonce: 42").unwrap(), "Sign in to example.com\n\nNonce: 42");
+        assert_eq!(
+            check(b"Sign in to example.com\n\nNonce: 42").unwrap(),
+            "Sign in to example.com\n\nNonce: 42"
+        );
         assert!(check("Grüße 😀".as_bytes()).is_ok());
         assert!(check(b"0xdeadbeef").is_ok()); // short hex text is just text
         for (m, want) in [

@@ -49,7 +49,9 @@ pub fn parse_mnemonic(phrase: &str) -> Result<Mnemonic> {
     let words = normalized.split(' ').count();
     if ![12, 15, 18, 21, 24].contains(&words) {
         return Err(BunkerError::InvalidMnemonic {
-            message: format!("A recovery phrase has 12, 15, 18, 21 or 24 words; this one has {words}."),
+            message: format!(
+                "A recovery phrase has 12, 15, 18, 21 or 24 words; this one has {words}."
+            ),
         });
     }
     if let Some(bad) = normalized
@@ -79,7 +81,9 @@ pub fn seed_from_phrase(phrase: &str) -> Result<Zeroizing<[u8; 64]>> {
 fn derive<S: AsRef<[u8]> + ?Sized>(seed: &S, path: &[u32]) -> Result<XPrv> {
     let seed = seed.as_ref();
     if !SEED_LENGTHS.contains(&seed.len()) {
-        return Err(BunkerError::internal("Key derivation failed: unsupported seed length."));
+        return Err(BunkerError::internal(
+            "Key derivation failed: unsupported seed length.",
+        ));
     }
     let mut key = XPrv::new(seed).map_err(|_| BunkerError::internal("Key derivation failed."))?;
     for &i in path {
@@ -139,7 +143,11 @@ impl AccountPub {
     }
 
     pub fn encode(&self) -> String {
-        format!("[{:08x}{ORIGIN_SUFFIX}{}", self.master_fingerprint, self.xpub.to_string(Prefix::XPUB))
+        format!(
+            "[{:08x}{ORIGIN_SUFFIX}{}",
+            self.master_fingerprint,
+            self.xpub.to_string(Prefix::XPUB)
+        )
     }
 
     /// Strict inverse of [`AccountPub::encode`]: the origin must be exactly
@@ -148,11 +156,16 @@ impl AccountPub {
     pub fn parse(s: &str) -> Result<Self> {
         let rest = s.strip_prefix('[').ok_or_else(bad_account_key)?;
         let fp_hex = rest.get(..8).ok_or_else(bad_account_key)?;
-        if !fp_hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        if !fp_hex
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
             return Err(bad_account_key());
         }
         let master_fingerprint = u32::from_str_radix(fp_hex, 16).map_err(|_| bad_account_key())?;
-        let key = rest[8..].strip_prefix(ORIGIN_SUFFIX).ok_or_else(bad_account_key)?;
+        let key = rest[8..]
+            .strip_prefix(ORIGIN_SUFFIX)
+            .ok_or_else(bad_account_key)?;
         if !key.starts_with("xpub") {
             return Err(bad_account_key());
         }
@@ -161,7 +174,10 @@ impl AccountPub {
         if a.depth != 3 || a.child_number != ChildNumber(ACCOUNT_PATH[2]) {
             return Err(bad_account_key());
         }
-        let parsed = Self { master_fingerprint, xpub };
+        let parsed = Self {
+            master_fingerprint,
+            xpub,
+        };
         if parsed.encode() != s {
             return Err(bad_account_key());
         }
@@ -238,7 +254,10 @@ mod tests {
     fn known_address() {
         let seed = seed_from_phrase(ABANDON).unwrap();
         let a = address_at(&seed, 0).unwrap();
-        assert_eq!(checksum_address(&a), "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
+        assert_eq!(
+            checksum_address(&a),
+            "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+        );
     }
 
     #[test]
@@ -278,7 +297,9 @@ mod tests {
         assert_eq!((w[0].as_str(), w[2047].as_str()), ("abandon", "zoo"));
         assert!(w.windows(2).all(|p| p[0] < p[1]));
         // Every word is lower-case ASCII and the first four letters identify it.
-        assert!(w.iter().all(|x| (3..=8).contains(&x.len()) && x.bytes().all(|b| b.is_ascii_lowercase())));
+        assert!(w
+            .iter()
+            .all(|x| (3..=8).contains(&x.len()) && x.bytes().all(|b| b.is_ascii_lowercase())));
         let mut prefixes: Vec<&str> = w.iter().map(|x| &x[..x.len().min(4)]).collect();
         prefixes.dedup();
         assert_eq!(prefixes.len(), 2048);
@@ -297,15 +318,23 @@ mod tests {
         // Public derivation agrees with private derivation.
         for i in [0, 1, 7, 1000, MAX_INDEX] {
             let k = signing_key(&seed, i).unwrap();
-            assert_eq!(acct.address(i).unwrap(), address_of(k.verifying_key()), "index {i}");
+            assert_eq!(
+                acct.address(i).unwrap(),
+                address_of(k.verifying_key()),
+                "index {i}"
+            );
         }
-        assert_eq!(checksum_address(&acct.address(0).unwrap()), "0x9858EfFD232B4033E47d90003D41EC34EcaEda94");
+        assert_eq!(
+            checksum_address(&acct.address(0).unwrap()),
+            "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+        );
         assert!(acct.address(MAX_INDEX + 1).is_err());
 
         let key = &text["[73c5da0a/44'/60'/0']".len()..];
         let master_xpub = XPub::from(&derive(&seed, &[]).unwrap()).to_string(Prefix::XPUB);
-        let child1 = XPub::from(&derive(&seed, &[ACCOUNT_PATH[0], ACCOUNT_PATH[1], HARDENED | 1]).unwrap())
-            .to_string(Prefix::XPUB);
+        let child1 =
+            XPub::from(&derive(&seed, &[ACCOUNT_PATH[0], ACCOUNT_PATH[1], HARDENED | 1]).unwrap())
+                .to_string(Prefix::XPUB);
         let bad = [
             format!("[73C5DA0A/44'/60'/0']{key}"),
             format!("[73c5da0a/44'/60'/1']{key}"),
@@ -331,15 +360,30 @@ mod tests {
     fn account_pub_equality_is_exact() {
         let seed = seed_from_phrase(ABANDON).unwrap();
         let acct = AccountPub::from_seed(&seed).unwrap();
-        let other_fp = AccountPub { master_fingerprint: acct.master_fingerprint ^ 1, ..acct.clone() };
+        let other_fp = AccountPub {
+            master_fingerprint: acct.master_fingerprint ^ 1,
+            ..acct.clone()
+        };
         assert_ne!(acct, other_fp);
         let mut attrs = acct.xpub.attrs().clone();
         attrs.chain_code[0] ^= 1;
-        let other_cc = AccountPub { xpub: XPub::new(*acct.xpub.public_key(), attrs), ..acct.clone() };
+        let other_cc = AccountPub {
+            xpub: XPub::new(*acct.xpub.public_key(), attrs),
+            ..acct.clone()
+        };
         assert_ne!(acct, other_cc);
-        let other_seed = seed_from_phrase("legal winner thank year wave sausage worth useful legal winner thank yellow").unwrap();
+        let other_seed = seed_from_phrase(
+            "legal winner thank year wave sausage worth useful legal winner thank yellow",
+        )
+        .unwrap();
         let other_key = AccountPub {
-            xpub: XPub::new(*AccountPub::from_seed(&other_seed).unwrap().xpub.public_key(), acct.xpub.attrs().clone()),
+            xpub: XPub::new(
+                *AccountPub::from_seed(&other_seed)
+                    .unwrap()
+                    .xpub
+                    .public_key(),
+                acct.xpub.attrs().clone(),
+            ),
             ..acct.clone()
         };
         assert_ne!(acct, other_key);

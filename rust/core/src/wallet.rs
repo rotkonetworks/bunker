@@ -51,30 +51,51 @@ pub struct Slip39Params {
 }
 
 pub enum WalletSecret {
-    Bip39 { phrase: Zeroizing<String>, banana_split: bool },
-    Slip39 { master_secret: Zeroizing<Vec<u8>>, params: Slip39Params },
+    Bip39 {
+        phrase: Zeroizing<String>,
+        banana_split: bool,
+    },
+    Slip39 {
+        master_secret: Zeroizing<Vec<u8>>,
+        params: Slip39Params,
+    },
 }
 
 fn bad_format() -> BunkerError {
-    BunkerError::malformed("The stored wallet is in an unknown format. Wipe Bunker and restore it from your backup.")
+    BunkerError::malformed(
+        "The stored wallet is in an unknown format. Wipe Bunker and restore it from your backup.",
+    )
 }
 
 impl WalletSecret {
     /// A BIP39 wallet from a typed phrase (validated and normalised).
     pub fn bip39(phrase: &str, banana_split: bool) -> Result<Self> {
         let m = keys::parse_mnemonic(phrase)?;
-        Ok(Self::Bip39 { phrase: Zeroizing::new(m.to_string()), banana_split })
+        Ok(Self::Bip39 {
+            phrase: Zeroizing::new(m.to_string()),
+            banana_split,
+        })
     }
 
     pub fn encode(&self) -> Zeroizing<Vec<u8>> {
         let mut out = Zeroizing::new(vec![FORMAT]);
         match self {
-            Self::Bip39 { phrase, banana_split } => {
+            Self::Bip39 {
+                phrase,
+                banana_split,
+            } => {
                 out.push(KIND_BIP39);
-                out.push(if *banana_split { ORIGIN_BANANA } else { ORIGIN_PHRASE });
+                out.push(if *banana_split {
+                    ORIGIN_BANANA
+                } else {
+                    ORIGIN_PHRASE
+                });
                 out.extend_from_slice(phrase.as_bytes());
             }
-            Self::Slip39 { master_secret, params: p } => {
+            Self::Slip39 {
+                master_secret,
+                params: p,
+            } => {
                 out.push(KIND_SLIP39);
                 out.extend_from_slice(&p.identifier.to_be_bytes());
                 out.extend_from_slice(&[
@@ -127,7 +148,9 @@ impl WalletSecret {
                     && (1..=16).contains(&p.group_count)
                     && (1..=p.group_count).contains(&p.group_threshold)
                     && if p.group_count == 1 {
-                        (1..=16).contains(&p.member_threshold) && (p.member_count == 0 || (p.member_threshold..=16).contains(&p.member_count))
+                        (1..=16).contains(&p.member_threshold)
+                            && (p.member_count == 0
+                                || (p.member_threshold..=16).contains(&p.member_count))
                     } else {
                         p.member_threshold == 0 && p.member_count == 0
                     }
@@ -136,7 +159,10 @@ impl WalletSecret {
                 if !ok {
                     return Err(bad_format());
                 }
-                Ok(Self::Slip39 { master_secret: Zeroizing::new(ms.to_vec()), params: p })
+                Ok(Self::Slip39 {
+                    master_secret: Zeroizing::new(ms.to_vec()),
+                    params: p,
+                })
             }
             _ => Err(bad_format()),
         }
@@ -145,14 +171,19 @@ impl WalletSecret {
     /// The BIP32 master seed.
     pub fn seed(&self) -> Result<Zeroizing<Vec<u8>>> {
         match self {
-            Self::Bip39 { phrase, .. } => Ok(Zeroizing::new(keys::seed_from_phrase(phrase)?.to_vec())),
+            Self::Bip39 { phrase, .. } => {
+                Ok(Zeroizing::new(keys::seed_from_phrase(phrase)?.to_vec()))
+            }
             Self::Slip39 { master_secret, .. } => Ok(master_secret.clone()),
         }
     }
 
     pub fn info(&self) -> WalletInfo {
         match self {
-            Self::Bip39 { phrase, banana_split } => {
+            Self::Bip39 {
+                phrase,
+                banana_split,
+            } => {
                 let words = phrase.split(' ').count() as u32;
                 WalletInfo {
                     kind: WalletKind::Bip39,
@@ -170,7 +201,10 @@ impl WalletSecret {
                     member_count: 0,
                 }
             }
-            Self::Slip39 { master_secret, params: p } => WalletInfo {
+            Self::Slip39 {
+                master_secret,
+                params: p,
+            } => WalletInfo {
                 kind: WalletKind::Slip39,
                 backup: slip39_description(p),
                 words: slip39::Share::word_count(master_secret.len()) as u32,
@@ -187,9 +221,15 @@ impl WalletSecret {
 
 fn slip39_description(p: &Slip39Params) -> String {
     if p.group_count > 1 {
-        format!("SLIP-39 shares: {} of {} groups", p.group_threshold, p.group_count)
+        format!(
+            "SLIP-39 shares: {} of {} groups",
+            p.group_threshold, p.group_count
+        )
     } else if p.member_count > 0 {
-        format!("SLIP-39 shares: any {} of {}", p.member_threshold, p.member_count)
+        format!(
+            "SLIP-39 shares: any {} of {}",
+            p.member_threshold, p.member_count
+        )
     } else if p.member_threshold == 1 {
         "SLIP-39 share: 1 share".into()
     } else {
@@ -289,9 +329,15 @@ pub fn wallet_recovery_phrase(secret: Vec<u8>) -> Result<Vec<String>> {
 /// "Check my backup" for a BIP39 wallet: the 0-based `positions` whose typed
 /// word in `answers` is wrong. Empty: the backup matches.
 #[uniffi::export]
-pub fn wallet_check_words(secret: Vec<u8>, positions: Vec<u32>, answers: Vec<String>) -> Result<Vec<u32>> {
+pub fn wallet_check_words(
+    secret: Vec<u8>,
+    positions: Vec<u32>,
+    answers: Vec<String>,
+) -> Result<Vec<u32>> {
     let WalletSecret::Bip39 { phrase, .. } = open(secret)? else {
-        return Err(BunkerError::NotSupported { message: "This wallet has no recovery phrase.".into() });
+        return Err(BunkerError::NotSupported {
+            message: "This wallet has no recovery phrase.".into(),
+        });
     };
     if positions.len() != answers.len() {
         return Err(BunkerError::internal("One answer per position."));
@@ -300,7 +346,11 @@ pub fn wallet_check_words(secret: Vec<u8>, positions: Vec<u32>, answers: Vec<Str
     Ok(positions
         .iter()
         .zip(&answers)
-        .filter(|(&p, a)| words.get(p as usize).is_none_or(|w| !slip39::ct_eq(w.as_bytes(), a.trim().to_ascii_lowercase().as_bytes())))
+        .filter(|(&p, a)| {
+            words.get(p as usize).is_none_or(|w| {
+                !slip39::ct_eq(w.as_bytes(), a.trim().to_ascii_lowercase().as_bytes())
+            })
+        })
         .map(|(&p, _)| p)
         .collect())
 }
@@ -324,7 +374,11 @@ pub fn wallet_master_fingerprint(secret: Vec<u8>) -> Result<String> {
 pub fn wallet_export_account(secret: Vec<u8>, max_fragment_len: u32) -> Result<Arc<UrEncoder>> {
     let seed = seed_of(secret)?;
     let cbor = request::account_hdkey_cbor(&seed[..])?;
-    Ok(Arc::new(UrEncoder::new(&cbor, request::UR_HDKEY, max_fragment_len)?))
+    Ok(Arc::new(UrEncoder::new(
+        &cbor,
+        request::UR_HDKEY,
+        max_fragment_len,
+    )?))
 }
 
 /// [`crate::account_xpub`] for a wallet secret.
@@ -336,7 +390,11 @@ pub fn wallet_account_xpub(secret: Vec<u8>) -> Result<String> {
 
 /// [`crate::review_sign_request`] for a wallet secret.
 #[uniffi::export]
-pub fn wallet_review_sign_request(secret: Vec<u8>, request_cbor: Vec<u8>, testnet: bool) -> Result<TxReview> {
+pub fn wallet_review_sign_request(
+    secret: Vec<u8>,
+    request_cbor: Vec<u8>,
+    testnet: bool,
+) -> Result<TxReview> {
     let seed = seed_of(secret)?;
     crate::review_with_account(
         &keys::AccountPub::from_seed(&seed[..])?,
@@ -356,7 +414,14 @@ pub fn wallet_sign_request(
     testnet: bool,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
-    wallet_sign_request_with_tokens(secret, account_xpub, request_cbor, testnet, None, max_fragment_len)
+    wallet_sign_request_with_tokens(
+        secret,
+        account_xpub,
+        request_cbor,
+        testnet,
+        None,
+        max_fragment_len,
+    )
 }
 
 /// [`crate::sign_request_with_tokens`] for a wallet secret.
@@ -380,7 +445,11 @@ pub fn wallet_sign_request_with_tokens(
         token_list.as_deref(),
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )?;
-    Ok(Arc::new(UrEncoder::new(&cbor, request::UR_SIGNATURE, max_fragment_len)?))
+    Ok(Arc::new(UrEncoder::new(
+        &cbor,
+        request::UR_SIGNATURE,
+        max_fragment_len,
+    )?))
 }
 
 #[cfg(test)]
@@ -390,7 +459,12 @@ mod tests {
     const MN: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
     fn slip(ms: Vec<u8>, p: Slip39Params) -> Vec<u8> {
-        WalletSecret::Slip39 { master_secret: Zeroizing::new(ms), params: p }.encode().to_vec()
+        WalletSecret::Slip39 {
+            master_secret: Zeroizing::new(ms),
+            params: p,
+        }
+        .encode()
+        .to_vec()
     }
 
     fn params() -> Slip39Params {
@@ -411,18 +485,41 @@ mod tests {
         assert_eq!(&s[..3], &[1, 1, 0]);
         assert_eq!(&s[3..], MN.as_bytes());
         for i in [0, 1, 4] {
-            assert_eq!(wallet_derive_address(s.clone(), i).unwrap(), crate::derive_address(MN.into(), i).unwrap());
+            assert_eq!(
+                wallet_derive_address(s.clone(), i).unwrap(),
+                crate::derive_address(MN.into(), i).unwrap()
+            );
         }
-        assert_eq!(wallet_master_fingerprint(s.clone()).unwrap(), crate::master_fingerprint(MN.into()).unwrap());
-        assert_eq!(wallet_account_xpub(s.clone()).unwrap(), crate::account_xpub(MN.into()).unwrap());
+        assert_eq!(
+            wallet_master_fingerprint(s.clone()).unwrap(),
+            crate::master_fingerprint(MN.into()).unwrap()
+        );
+        assert_eq!(
+            wallet_account_xpub(s.clone()).unwrap(),
+            crate::account_xpub(MN.into()).unwrap()
+        );
         let a = wallet_export_account(s.clone(), 200).unwrap();
         let b = crate::export_account(MN.into(), 200).unwrap();
         assert_eq!(a.next_part(), b.next_part());
         let info = wallet_info(s.clone()).unwrap();
-        assert_eq!((info.kind, info.words, info.backup.as_str()), (WalletKind::Bip39, 12, "12-word recovery phrase"));
+        assert_eq!(
+            (info.kind, info.words, info.backup.as_str()),
+            (WalletKind::Bip39, 12, "12-word recovery phrase")
+        );
         assert_eq!(wallet_recovery_phrase(s.clone()).unwrap().join(" "), MN);
-        assert_eq!(wallet_check_words(s.clone(), vec![0, 11, 5], vec!["Abandon ".into(), "about".into(), "x".into()]).unwrap(), vec![5]);
-        assert_eq!(wallet_check_words(s, vec![12], vec!["abandon".into()]).unwrap(), vec![12]);
+        assert_eq!(
+            wallet_check_words(
+                s.clone(),
+                vec![0, 11, 5],
+                vec!["Abandon ".into(), "about".into(), "x".into()]
+            )
+            .unwrap(),
+            vec![5]
+        );
+        assert_eq!(
+            wallet_check_words(s, vec![12], vec!["abandon".into()]).unwrap(),
+            vec![12]
+        );
     }
 
     #[test]
@@ -432,8 +529,14 @@ mod tests {
         let s = slip(ms, params());
         assert_eq!(wallet_master_fingerprint(s.clone()).unwrap(), "3442193e");
         let info = wallet_info(s.clone()).unwrap();
-        assert_eq!((info.kind, info.words, info.backup.as_str()), (WalletKind::Slip39, 20, "SLIP-39 shares: any 2 of 3"));
-        assert!(matches!(wallet_recovery_phrase(s.clone()), Err(BunkerError::NotSupported { .. })));
+        assert_eq!(
+            (info.kind, info.words, info.backup.as_str()),
+            (WalletKind::Slip39, 20, "SLIP-39 shares: any 2 of 3")
+        );
+        assert!(matches!(
+            wallet_recovery_phrase(s.clone()),
+            Err(BunkerError::NotSupported { .. })
+        ));
         assert!(wallet_check_words(s, vec![0], vec!["a".into()]).is_err());
     }
 
@@ -465,6 +568,9 @@ mod tests {
         // A restored backup: member count unknown.
         let mut p = params();
         p.member_count = 0;
-        assert_eq!(wallet_info(slip(vec![7; 32], p)).unwrap().backup, "SLIP-39 shares: 2 needed");
+        assert_eq!(
+            wallet_info(slip(vec![7; 32], p)).unwrap().backup,
+            "SLIP-39 shares: 2 needed"
+        );
     }
 }

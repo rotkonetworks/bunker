@@ -39,7 +39,9 @@ fn to_field(item: &Item) -> Result<Option<[u8; 20]>> {
             a.copy_from_slice(b);
             Ok(Some(a))
         }
-        _ => Err(BunkerError::malformed("Transaction recipient is not a 20-byte address.")),
+        _ => Err(BunkerError::malformed(
+            "Transaction recipient is not a 20-byte address.",
+        )),
     }
 }
 
@@ -94,7 +96,9 @@ pub fn parse_typed(bytes: &[u8]) -> Result<Tx> {
     let root = rlp::decode(&bytes[1..])?;
     let f = root.as_list()?;
     if f.len() != 9 {
-        return Err(BunkerError::malformed("EIP-1559 transaction must have 9 fields."));
+        return Err(BunkerError::malformed(
+            "EIP-1559 transaction must have 9 fields.",
+        ));
     }
     if !f[8].as_list()?.is_empty() {
         return Err(BunkerError::cannot_display(
@@ -104,7 +108,9 @@ pub fn parse_typed(bytes: &[u8]) -> Result<Tx> {
     let max_priority_fee = f[2].as_u256()?;
     let max_fee = f[3].as_u256()?;
     if max_priority_fee.to_be_bytes() > max_fee.to_be_bytes() {
-        return Err(BunkerError::malformed("Priority fee is higher than the maximum fee."));
+        return Err(BunkerError::malformed(
+            "Priority fee is higher than the maximum fee.",
+        ));
     }
     Ok(Tx {
         kind: TxKind::Eip1559,

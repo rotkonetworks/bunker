@@ -19,13 +19,16 @@
 use bunker_core::cbor::Writer;
 use bunker_core::{eip712, BunkerError, ReviewKind, TxReview};
 
-const MN: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const MN: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const XPUB: &str = "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4TU45Q7LPXWuNd8TMtVxRrgjtEshuqpK3mdhaWHPFsBngh5GFZaM6si3yZdUsT8ddYM3PwnATt";
 const ME: &str = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94";
 const VECTORS: &str = include_str!("typed_vectors.txt");
 
 fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect()
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
+        .collect()
 }
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -43,7 +46,12 @@ fn sign_vectors() -> Vec<SignVector> {
         .lines()
         .filter_map(|l| {
             let p: Vec<&str> = l.split(' ').collect();
-            (p[0] == "sign").then(|| SignVector { name: p[1], request: unhex(p[2]), digest: p[3], signature: p[4] })
+            (p[0] == "sign").then(|| SignVector {
+                name: p[1],
+                request: unhex(p[2]),
+                digest: p[3],
+                signature: p[4],
+            })
         })
         .collect()
 }
@@ -79,11 +87,16 @@ fn refused(req: &[u8], testnet: bool) -> BunkerError {
 }
 
 fn fields(r: &TxReview) -> Vec<(String, String)> {
-    r.fields.iter().map(|f| (f.label.clone(), f.value.clone())).collect()
+    r.fields
+        .iter()
+        .map(|f| (f.label.clone(), f.value.clone()))
+        .collect()
 }
 
 fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
-    v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    v.iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
 }
 
 /// An eth-sign-request like MetaMask's: no chain id unless `chain` is set.
@@ -106,7 +119,12 @@ fn request(sign_data: &[u8], data_type: u64, chain: Option<u64>) -> Vec<u8> {
 
 /// The typed-data JSON inside a vector's request.
 fn document(v: &SignVector) -> String {
-    String::from_utf8(bunker_core::request::parse_sign_request(&v.request).unwrap().sign_data).unwrap()
+    String::from_utf8(
+        bunker_core::request::parse_sign_request(&v.request)
+            .unwrap()
+            .sign_data,
+    )
+    .unwrap()
 }
 
 // ---- cross-implementation vectors ---------------------------------------------------
@@ -124,7 +142,12 @@ fn digests_and_signatures_match_metamask_ethers_and_eth_account() {
         assert!(r.notice.is_some(), "{}", v.name);
         let sig = sign(&v.request, false).unwrap();
         assert_eq!(hex(&sig), v.signature, "{}", v.name);
-        assert!(sig[64] == 27 || sig[64] == 28, "{}: v = {}", v.name, sig[64]);
+        assert!(
+            sig[64] == 27 || sig[64] == 28,
+            "{}: v = {}",
+            v.name,
+            sig[64]
+        );
         assert_recovers(&sig, v.digest);
     }
 }
@@ -141,8 +164,16 @@ fn hashing_matches_for_documents_bunker_cannot_show() {
         assert_eq!(hex(&eip712::parse(&doc).unwrap().digest), p[3], "{}", p[1]);
         // No handler shows them: refused for review and signing alike.
         let e = refused(&request(&doc, 2, None), false);
-        assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{}: {e:?}", p[1]);
-        assert!(e.message().starts_with("Bunker can't show this typed data, so it won't sign it."), "{e}");
+        assert!(
+            matches!(e, BunkerError::CannotDisplay { .. }),
+            "{}: {e:?}",
+            p[1]
+        );
+        assert!(
+            e.message()
+                .starts_with("Bunker can't show this typed data, so it won't sign it."),
+            "{e}"
+        );
         n += 1;
     }
     assert_eq!(n, 3);
@@ -153,8 +184,16 @@ fn assert_recovers(sig: &[u8], digest: &str) {
     use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
     let s = Signature::from_slice(&sig[..64]).unwrap();
     assert_eq!(s.normalize_s(), s, "high s");
-    let key = VerifyingKey::recover_from_prehash(&unhex(digest), &s, RecoveryId::from_byte(sig[64] - 27).unwrap()).unwrap();
-    assert_eq!(bunker_core::keys::checksum_address(&bunker_core::keys::address_of(&key)), ME);
+    let key = VerifyingKey::recover_from_prehash(
+        &unhex(digest),
+        &s,
+        RecoveryId::from_byte(sig[64] - 27).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        bunker_core::keys::checksum_address(&bunker_core::keys::address_of(&key)),
+        ME
+    );
 }
 
 // ---- renders --------------------------------------------------------------------------
@@ -170,14 +209,33 @@ fn permit2_renders() {
         fields(&r),
         pairs(&[
             ("Protocol", "PancakeSwap"),
-            ("Contract", "Permit2 0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768"),
+            (
+                "Contract",
+                "Permit2 0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768"
+            ),
             ("Spender", "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB"),
-            ("Amount allowance", "Unlimited USDT (0x55d398326f99059fF775485246999027B3197955)"),
-            ("Approval expires", "never expires (281474976710655, the uint48 maximum)"),
+            (
+                "Amount allowance",
+                "Unlimited USDT (0x55d398326f99059fF775485246999027B3197955)"
+            ),
+            (
+                "Approval expires",
+                "never expires (281474976710655, the uint48 maximum)"
+            ),
         ])
     );
     let details: Vec<&str> = r.details.iter().map(|d| d.label.as_str()).collect();
-    assert_eq!(details, ["details.nonce", "sigDeadline", "domain.name", "Primary type", "Domain hash", "Message hash"]);
+    assert_eq!(
+        details,
+        [
+            "details.nonce",
+            "sigDeadline",
+            "domain.name",
+            "Primary type",
+            "Domain hash",
+            "Message hash"
+        ]
+    );
     assert!(r.warnings[0].contains("\"Unlimited\""), "{:?}", r.warnings);
     assert_eq!(
         r.notice.as_deref(),
@@ -200,7 +258,10 @@ fn permit2_renders() {
         ])[..]
     );
     let details: Vec<&str> = r.details.iter().map(|d| d.label.as_str()).collect();
-    assert_eq!(&details[..3], ["details[0].nonce", "details[1].nonce", "sigDeadline"]);
+    assert_eq!(
+        &details[..3],
+        ["details[0].nonce", "details[1].nonce", "sigDeadline"]
+    );
 
     let r = review(&vector("uniswap_permit2_transfer_from").request, false).unwrap();
     assert_eq!(r.title, "Authorize token transfer");
@@ -222,21 +283,35 @@ fn eip2612_permit_renders_for_any_token() {
         fields(&r),
         pairs(&[
             ("Token", "USDT 0x55d398326f99059fF775485246999027B3197955"),
-            ("Owner", "0x9858EfFD232B4033E47d90003D41EC34EcaEda94 (this account)"),
+            (
+                "Owner",
+                "0x9858EfFD232B4033E47d90003D41EC34EcaEda94 (this account)"
+            ),
             ("Spender", "0x4444444444444444444444444444444444444444"),
             ("Allowance", "100 USDT"),
             ("Valid until", "2026-01-01 00:00:00 UTC"),
             ("Permit nonce", "0"),
         ])
     );
-    assert_eq!(r.warnings, ["The spender will be able to move this amount of the token from this account."]);
-    assert!(r.notice.unwrap().contains("can let 0x4444444444444444444444444444444444444444 take USDT from this account later"));
+    assert_eq!(
+        r.warnings,
+        ["The spender will be able to move this amount of the token from this account."]
+    );
+    assert!(r.notice.unwrap().contains(
+        "can let 0x4444444444444444444444444444444444444444 take USDT from this account later"
+    ));
 
     let r = review(&vector("eip2612_unknown_unlimited").request, false).unwrap();
-    assert_eq!(fields(&r)[0].1, "Unknown token 0x5555555555555555555555555555555555555555");
+    assert_eq!(
+        fields(&r)[0].1,
+        "Unknown token 0x5555555555555555555555555555555555555555"
+    );
     assert_eq!(fields(&r)[3].1, "Unlimited");
     assert!(fields(&r)[4].1.starts_with("never expires ("));
-    assert_eq!(r.warnings[0], bunker_core::display::UNKNOWN_CONTRACT_WARNING);
+    assert_eq!(
+        r.warnings[0],
+        bunker_core::display::UNKNOWN_CONTRACT_WARNING
+    );
     assert!(r.warnings[1].starts_with("Unlimited permit"));
 }
 
@@ -252,12 +327,33 @@ fn eip2612_warnings() {
     const USDT: &str = "0x55d398326f99059fF775485246999027B3197955";
     let r = |doc: String| review(&request(doc.as_bytes(), 2, None), false).unwrap();
     // Near-unlimited: 10^15 USDT.
-    let x = r(permit(USDT, ME, &format!("1{}", "0".repeat(33)), "1767225600", "56"));
-    assert!(x.warnings[0].starts_with("Near-unlimited permit"), "{:?}", x.warnings);
+    let x = r(permit(
+        USDT,
+        ME,
+        &format!("1{}", "0".repeat(33)),
+        "1767225600",
+        "56",
+    ));
+    assert!(
+        x.warnings[0].starts_with("Near-unlimited permit"),
+        "{:?}",
+        x.warnings
+    );
     // Owner other than this account.
-    let x = r(permit(USDT, "0x1111111111111111111111111111111111111111", "5", "1767225600", "56"));
-    assert!(x.warnings.iter().any(|w| w.starts_with("The permit's owner is 0x1111111111111111111111111111111111111111, not this account")));
-    assert_eq!(fields(&x)[1].1, "0x1111111111111111111111111111111111111111");
+    let x = r(permit(
+        USDT,
+        "0x1111111111111111111111111111111111111111",
+        "5",
+        "1767225600",
+        "56",
+    ));
+    assert!(x.warnings.iter().any(|w| w.starts_with(
+        "The permit's owner is 0x1111111111111111111111111111111111111111, not this account"
+    )));
+    assert_eq!(
+        fields(&x)[1].1,
+        "0x1111111111111111111111111111111111111111"
+    );
     // Zero value: a revocation; a deadline past the year 9999 never expires.
     let x = r(permit(USDT, ME, "0", "300000000000", "56"));
     assert_eq!(x.title, "Permit: revoke token allowance");
@@ -265,7 +361,10 @@ fn eip2612_warnings() {
     assert!(x.warnings.is_empty(), "{:?}", x.warnings);
     // A token from a signed list is named by it (same path as transactions):
     // covered by the unit tests of display::Tokens; here the built-in list.
-    assert_eq!(fields(&r(permit(USDT, ME, "1", "1", "56")))[3].1, "0.000000000000000001 USDT");
+    assert_eq!(
+        fields(&r(permit(USDT, ME, "1", "1", "56")))[3].1,
+        "0.000000000000000001 USDT"
+    );
 }
 
 #[test]
@@ -276,30 +375,54 @@ fn personal_message_renders() {
     assert_eq!(r.chain_id, 0);
     assert_eq!(r.tx_type, "Personal message (EIP-191)");
     assert_eq!(r.fields[0].label, "Message");
-    assert!(r.fields[0].value.starts_with("Sign in to example.com\n\nURI: https://example.com\n"));
-    assert!(r.notice.unwrap().contains("can authorize a login or an off-chain action"));
+    assert!(r.fields[0]
+        .value
+        .starts_with("Sign in to example.com\n\nURI: https://example.com\n"));
+    assert!(r
+        .notice
+        .unwrap()
+        .contains("can authorize a login or an off-chain action"));
     assert!(!r.is_testnet);
     // A message that names no chain is fine in either Testnet setting.
     let text = r.fields[0].value.clone();
     let t = review(&request(text.as_bytes(), 3, None), true).unwrap();
-    assert_eq!((t.chain_id, t.is_testnet, t.chain_name.as_str()), (0, false, bunker_core::request::MESSAGE_CHAIN_NAME));
+    assert_eq!(
+        (t.chain_id, t.is_testnet, t.chain_name.as_str()),
+        (0, false, bunker_core::request::MESSAGE_CHAIN_NAME)
+    );
     // A request chain id of 56 or 97 names the chain.
     let m = review(&request(text.as_bytes(), 3, Some(56)), false).unwrap();
-    assert_eq!((m.chain_id, m.is_testnet, m.chain_name.as_str()), (56, false, "BNB Smart Chain"));
+    assert_eq!(
+        (m.chain_id, m.is_testnet, m.chain_name.as_str()),
+        (56, false, "BNB Smart Chain")
+    );
 }
 
 #[test]
 fn testnet_permit_and_message_are_accepted_with_testnet_on() {
     // An EIP-2612 permit on chain 97: the built-in tokens are mainnet-only,
     // so the token is unknown and its amount raw.
-    let doc = permit("0x55d398326f99059fF775485246999027B3197955", ME, "1000000", "1", "97");
+    let doc = permit(
+        "0x55d398326f99059fF775485246999027B3197955",
+        ME,
+        "1000000",
+        "1",
+        "97",
+    );
     for chain in [None, Some(97)] {
         let req = request(doc.as_bytes(), 2, chain);
         let r = review(&req, true).unwrap();
-        assert_eq!((r.chain_id, r.is_testnet, r.chain_name.as_str()), (97, true, "BNB Smart Chain Testnet"));
+        assert_eq!(
+            (r.chain_id, r.is_testnet, r.chain_name.as_str()),
+            (97, true, "BNB Smart Chain Testnet")
+        );
         assert_eq!(r.kind, ReviewKind::TypedData);
         assert!(r.title.starts_with("Permit"), "{}", r.title);
-        assert!(fields(&r).iter().any(|(_, v)| v.contains("raw units")), "{:?}", fields(&r));
+        assert!(
+            fields(&r).iter().any(|(_, v)| v.contains("raw units")),
+            "{:?}",
+            fields(&r)
+        );
         assert!(sign(&req, true).is_ok());
         // With Testnet off: the testnet error, in review and signing alike.
         let e = refused(&req, false);
@@ -309,11 +432,21 @@ fn testnet_permit_and_message_are_accepted_with_testnet_on() {
     // A personal message whose request names chain 97.
     let req = request(b"hello testnet", 3, Some(97));
     let r = review(&req, true).unwrap();
-    assert_eq!((r.chain_id, r.is_testnet, r.chain_name.as_str()), (97, true, "BNB Smart Chain Testnet"));
+    assert_eq!(
+        (r.chain_id, r.is_testnet, r.chain_name.as_str()),
+        (97, true, "BNB Smart Chain Testnet")
+    );
     assert_eq!(r.kind, ReviewKind::Message);
     let sig = sign(&req, true).unwrap();
-    assert_eq!(sig, sign(&request(b"hello testnet", 3, None), false).unwrap(), "the chain does not change a message signature");
-    assert!(matches!(refused(&req, false), BunkerError::TestnetRequest { .. }));
+    assert_eq!(
+        sig,
+        sign(&request(b"hello testnet", 3, None), false).unwrap(),
+        "the chain does not change a message signature"
+    );
+    assert!(matches!(
+        refused(&req, false),
+        BunkerError::TestnetRequest { .. }
+    ));
     // The message's own rules come first: an unreadable one is refused as
     // such, not named a testnet request.
     let e = refused(&request(&[0xff; 40], 3, Some(97)), false);
@@ -333,35 +466,61 @@ fn refuses_wrong_or_missing_chain() {
     for testnet in [false, true] {
         for c in ["1", "137"] {
             let other = doc.replace("\"chainId\":56", &format!("\"chainId\":{c}"));
-            assert!(matches!(refused(&request(other.as_bytes(), 2, None), testnet), BunkerError::WrongChain { .. }));
+            assert!(matches!(
+                refused(&request(other.as_bytes(), 2, None), testnet),
+                BunkerError::WrongChain { .. }
+            ));
         }
-        assert!(matches!(refused(&request(doc.as_bytes(), 2, Some(1)), testnet), BunkerError::WrongChain { .. }));
+        assert!(matches!(
+            refused(&request(doc.as_bytes(), 2, Some(1)), testnet),
+            BunkerError::WrongChain { .. }
+        ));
     }
     // Mainnet typed data with Testnet on: the mainnet error.
-    assert!(matches!(refused(&request(doc.as_bytes(), 2, None), true), BunkerError::MainnetRequest { .. }));
+    assert!(matches!(
+        refused(&request(doc.as_bytes(), 2, None), true),
+        BunkerError::MainnetRequest { .. }
+    ));
     assert!(review(&request(doc.as_bytes(), 2, Some(56)), false).is_ok());
     // Testnet typed data on testnet is fine.
     let t = doc.replace("\"chainId\":56", "\"chainId\":97");
-    assert_eq!(review(&request(t.as_bytes(), 2, None), true).unwrap().chain_id, 97);
+    assert_eq!(
+        review(&request(t.as_bytes(), 2, None), true)
+            .unwrap()
+            .chain_id,
+        97
+    );
     // The request and the domain disagree, either way, in either setting:
     // not a testnet/mainnet prompt, a refusal.
     for testnet in [false, true] {
         let e = refused(&request(doc.as_bytes(), 2, Some(97)), testnet);
         assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
         assert!(e.message().contains("typed data is for chain 56"), "{e}");
-        assert!(matches!(refused(&request(t.as_bytes(), 2, Some(56)), testnet), BunkerError::WrongChain { .. }));
+        assert!(matches!(
+            refused(&request(t.as_bytes(), 2, Some(56)), testnet),
+            BunkerError::WrongChain { .. }
+        ));
     }
     // No chainId in the domain at all.
-    let none = permit("0x55d398326f99059fF775485246999027B3197955", ME, "1", "1", "56")
-        .replace(r#"{"name":"chainId","type":"uint256"},"#, "")
-        .replace(r#""chainId":56,"#, "");
+    let none = permit(
+        "0x55d398326f99059fF775485246999027B3197955",
+        ME,
+        "1",
+        "1",
+        "56",
+    )
+    .replace(r#"{"name":"chainId","type":"uint256"},"#, "")
+    .replace(r#""chainId":56,"#, "");
     let e = refused(&request(none.as_bytes(), 2, None), false);
     assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
     assert!(e.message().contains("does not name a chain"));
     // A message with another request chain id.
     for testnet in [false, true] {
         for c in [1, 137] {
-            assert!(matches!(refused(&request(b"hello", 3, Some(c)), testnet), BunkerError::WrongChain { .. }));
+            assert!(matches!(
+                refused(&request(b"hello", 3, Some(c)), testnet),
+                BunkerError::WrongChain { .. }
+            ));
         }
     }
 }
@@ -373,10 +532,20 @@ fn refuses_what_it_cannot_show() {
     let unknown = doc.replace("PermitSingle", "PermitSingleX");
     let e = refused(&request(unknown.as_bytes(), 2, None), false);
     assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{e:?}");
-    assert!(e.message().starts_with("Bunker can't show this typed data, so it won't sign it."), "{e}");
+    assert!(
+        e.message()
+            .starts_with("Bunker can't show this typed data, so it won't sign it."),
+        "{e}"
+    );
     // The right type on another contract, or with another domain name.
-    let elsewhere = doc.replace("0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768", "0x1111111111111111111111111111111111111111");
-    assert!(matches!(refused(&request(elsewhere.as_bytes(), 2, None), false), BunkerError::CannotDisplay { .. }));
+    let elsewhere = doc.replace(
+        "0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768",
+        "0x1111111111111111111111111111111111111111",
+    );
+    assert!(matches!(
+        refused(&request(elsewhere.as_bytes(), 2, None), false),
+        BunkerError::CannotDisplay { .. }
+    ));
     let renamed = doc.replace("\"name\":\"Permit2\"", "\"name\":\"Permit3\"");
     let e = refused(&request(renamed.as_bytes(), 2, None), false);
     assert!(e.message().contains("requires \"Permit2\""), "{e}");
@@ -385,13 +554,30 @@ fn refuses_what_it_cannot_show() {
         r#"{"name":"sigDeadline","type":"uint256"}]"#,
         r#"{"name":"sigDeadline","type":"uint256"},{"name":"memo","type":"string"}]"#,
     );
-    let extra_member = extra_member.replace(r#""sigDeadline":"1767225600"}"#, r#""sigDeadline":"1767225600","memo":"hi"}"#);
-    assert!(matches!(refused(&request(extra_member.as_bytes(), 2, None), false), BunkerError::CannotDisplay { .. }));
+    let extra_member = extra_member.replace(
+        r#""sigDeadline":"1767225600"}"#,
+        r#""sigDeadline":"1767225600","memo":"hi"}"#,
+    );
+    assert!(matches!(
+        refused(&request(extra_member.as_bytes(), 2, None), false),
+        BunkerError::CannotDisplay { .. }
+    ));
     // A permit without a verifying contract.
-    let nvc = permit("0x55d398326f99059fF775485246999027B3197955", ME, "1", "1", "56")
-        .replace(r#",{"name":"verifyingContract","type":"address"}"#, "")
-        .replace(r#","verifyingContract":"0x55d398326f99059fF775485246999027B3197955""#, "");
-    assert!(refused(&request(nvc.as_bytes(), 2, None), false).message().contains("no verifyingContract"));
+    let nvc = permit(
+        "0x55d398326f99059fF775485246999027B3197955",
+        ME,
+        "1",
+        "1",
+        "56",
+    )
+    .replace(r#",{"name":"verifyingContract","type":"address"}"#, "")
+    .replace(
+        r#","verifyingContract":"0x55d398326f99059fF775485246999027B3197955""#,
+        "",
+    );
+    assert!(refused(&request(nvc.as_bytes(), 2, None), false)
+        .message()
+        .contains("no verifyingContract"));
 }
 
 #[test]
@@ -399,27 +585,54 @@ fn refuses_malformed_typed_data() {
     let doc = document(&vector("eip2612_usdt"));
     let cases = [
         // An extra field in the message.
-        (doc.replace(r#""deadline":"1767225600""#, r#""deadline":"1767225600","extra":"1""#), "does not define"),
+        (
+            doc.replace(
+                r#""deadline":"1767225600""#,
+                r#""deadline":"1767225600","extra":"1""#,
+            ),
+            "does not define",
+        ),
         // An extra top-level member.
         (doc.replacen('{', r#"{"extra":1,"#, 1), "top-level member"),
         // A cyclic type.
         (
-            doc.replace(r#"{"name":"deadline","type":"uint256"}"#, r#"{"name":"deadline","type":"Permit"}"#),
+            doc.replace(
+                r#"{"name":"deadline","type":"uint256"}"#,
+                r#"{"name":"deadline","type":"Permit"}"#,
+            ),
             "cyclic",
         ),
         // An unreferenced type.
-        (doc.replace(r#""primaryType""#, r#""types2":1,"primaryType""#), "top-level member"),
-        (doc.replace(r#""Permit":["#, r#""Unused":[{"name":"x","type":"bool"}],"Permit":["#), "not used"),
+        (
+            doc.replace(r#""primaryType""#, r#""types2":1,"primaryType""#),
+            "top-level member",
+        ),
+        (
+            doc.replace(
+                r#""Permit":["#,
+                r#""Unused":[{"name":"x","type":"bool"}],"Permit":["#,
+            ),
+            "not used",
+        ),
         // An EIP712Domain member outside the EIP's five.
         (
-            doc.replace(r#"{"name":"version","type":"string"}"#, r#"{"name":"version","type":"string"},{"name":"extra","type":"string"}"#)
-                .replace(r#""version":"1""#, r#""version":"1","extra":"x""#),
+            doc.replace(
+                r#"{"name":"version","type":"string"}"#,
+                r#"{"name":"version","type":"string"},{"name":"extra","type":"string"}"#,
+            )
+            .replace(r#""version":"1""#, r#""version":"1","extra":"x""#),
             "does not define",
         ),
         // A duplicate key.
-        (doc.replace(r#""nonce":"0""#, r#""nonce":"0","nonce":"1""#), "twice"),
+        (
+            doc.replace(r#""nonce":"0""#, r#""nonce":"0","nonce":"1""#),
+            "twice",
+        ),
         // A value out of range, a missing member.
-        (doc.replace(r#""nonce":"0""#, r#""nonce":"-1""#), "cannot be negative"),
+        (
+            doc.replace(r#""nonce":"0""#, r#""nonce":"-1""#),
+            "cannot be negative",
+        ),
         (doc.replace(r#","nonce":"0""#, ""), "missing"),
     ];
     for (d, want) in cases {
@@ -428,11 +641,18 @@ fn refuses_malformed_typed_data() {
         assert!(e.message().contains(want), "{want}: {e}");
     }
     // Oversize: more than 32 KiB of JSON (whitespace padding).
-    let big = doc.replacen('{', &format!("{{{}", " ".repeat(eip712::MAX_TYPED_DATA_BYTES)), 1);
+    let big = doc.replacen(
+        '{',
+        &format!("{{{}", " ".repeat(eip712::MAX_TYPED_DATA_BYTES)),
+        1,
+    );
     let e = refused(&request(big.as_bytes(), 2, None), false);
     assert!(e.message().contains("more than the 32768"), "{e}");
     // Not JSON, not UTF-8.
-    assert!(matches!(refused(&request(b"\xff\xfe", 2, None), false), BunkerError::Malformed { .. }));
+    assert!(matches!(
+        refused(&request(b"\xff\xfe", 2, None), false),
+        BunkerError::Malformed { .. }
+    ));
 }
 
 #[test]
@@ -448,12 +668,19 @@ fn refuses_messages_it_cannot_show() {
         (vec![0x80, 0x81, 0xfe], "not text"),
     ] {
         let e = refused(&request(&m, 3, None), false);
-        assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{m:?}: {e:?}");
+        assert!(
+            matches!(e, BunkerError::CannotDisplay { .. }),
+            "{m:?}: {e:?}"
+        );
         assert!(e.message().contains(want), "{m:?}: {e}");
     }
     // A real transaction's unsigned payload sent as a "message".
-    let tx = unhex("eb0984b2d05e008252089435353535353535353535353535353535353535358814d1120d7b16000080388080");
-    assert!(refused(&request(&tx, 3, None), false).message().contains("RLP"));
+    let tx = unhex(
+        "eb0984b2d05e008252089435353535353535353535353535353535353535358814d1120d7b16000080388080",
+    );
+    assert!(refused(&request(&tx, 3, None), false)
+        .message()
+        .contains("RLP"));
 }
 
 // ---- parity and robustness ----------------------------------------------------------------
@@ -467,7 +694,10 @@ fn signing_needs_the_reviewed_account() {
     for v in [vector("eip2612_usdt"), vector("personal_sign_in")] {
         let e = bunker_core::sign_request_cbor(MN, &other, &v.request, false).unwrap_err();
         assert!(matches!(e, BunkerError::WrongAccount { .. }), "{e:?}");
-        assert!(bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 200).is_ok());
+        assert!(
+            bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 200)
+                .is_ok()
+        );
     }
 }
 
@@ -477,11 +707,30 @@ fn signing_needs_the_reviewed_account() {
 fn wallet_secret_exports_sign_typed_data_and_messages() {
     let secret = bunker_core::wallet::bip39_wallet_secret(MN.into()).unwrap();
     for v in [vector("eip2612_usdt"), vector("personal_sign_in")] {
-        let r = bunker_core::wallet::wallet_review_sign_request(secret.clone(), v.request.clone(), false).unwrap();
+        let r = bunker_core::wallet::wallet_review_sign_request(
+            secret.clone(),
+            v.request.clone(),
+            false,
+        )
+        .unwrap();
         assert_eq!(r, review(&v.request, false).unwrap());
-        let enc = bunker_core::wallet::wallet_sign_request(secret.clone(), XPUB.into(), v.request.clone(), false, 1000).unwrap();
-        let phrase = bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 1000).unwrap();
-        assert_eq!(enc.next_part().unwrap(), phrase.next_part().unwrap(), "{}", v.name);
+        let enc = bunker_core::wallet::wallet_sign_request(
+            secret.clone(),
+            XPUB.into(),
+            v.request.clone(),
+            false,
+            1000,
+        )
+        .unwrap();
+        let phrase =
+            bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 1000)
+                .unwrap();
+        assert_eq!(
+            enc.next_part().unwrap(),
+            phrase.next_part().unwrap(),
+            "{}",
+            v.name
+        );
     }
 }
 
@@ -507,12 +756,16 @@ fn no_panics_on_mutated_requests() {
         for m in variants {
             use bunker_core::request;
             let a = request::check(&m, &seed, false).and_then(|c| request::build_review(&c));
-            let b = request::check_public(&m, &acct, false).and_then(|c| request::build_review_public(&c));
+            let b = request::check_public(&m, &acct, false)
+                .and_then(|c| request::build_review_public(&c));
             assert_eq!(a, b);
             if let (Ok(r), Ok(c)) = (a, request::check(&m, &seed, false)) {
                 shown += 1;
                 let sig = request::sign(&c).unwrap();
-                assert_eq!(format!("0x{}", hex(&c.payload.signing_hash())), r.signing_hash);
+                assert_eq!(
+                    format!("0x{}", hex(&c.payload.signing_hash())),
+                    r.signing_hash
+                );
                 assert_recovers(&sig, &r.signing_hash[2..]);
             }
         }
@@ -526,8 +779,13 @@ fn no_panics_on_mutated_requests() {
 #[ignore]
 fn dump_signatures() {
     for v in sign_vectors() {
-        println!("BUNKER {} {}", v.name, hex(&sign(&v.request, false).unwrap()));
-        let enc = bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 1000).unwrap();
+        println!(
+            "BUNKER {} {}",
+            v.name,
+            hex(&sign(&v.request, false).unwrap())
+        );
+        let enc = bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 1000)
+            .unwrap();
         println!("BUNKER_UR {} {}", v.name, enc.next_part().unwrap());
     }
 }

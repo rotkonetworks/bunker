@@ -56,8 +56,13 @@ pub const DOMAIN_TYPE: &str = "EIP712Domain";
 
 /// The members `EIP712Domain` may have, with their types (EIP-712, "Definition
 /// of domainSeparator").
-pub const DOMAIN_FIELDS: &[(&str, &str)] =
-    &[("name", "string"), ("version", "string"), ("chainId", "uint256"), ("verifyingContract", "address"), ("salt", "bytes32")];
+pub const DOMAIN_FIELDS: &[(&str, &str)] = &[
+    ("name", "string"),
+    ("version", "string"),
+    ("chainId", "uint256"),
+    ("verifyingContract", "address"),
+    ("salt", "bytes32"),
+];
 
 fn bad(m: impl std::fmt::Display) -> BunkerError {
     BunkerError::malformed(format!("The typed data is malformed: {m}."))
@@ -89,19 +94,29 @@ impl Atomic {
             _ => {}
         }
         let width = |n: &str| -> Option<u16> {
-            if n.is_empty() || n.len() > 3 || n.starts_with('0') || !n.bytes().all(|b| b.is_ascii_digit()) {
+            if n.is_empty()
+                || n.len() > 3
+                || n.starts_with('0')
+                || !n.bytes().all(|b| b.is_ascii_digit())
+            {
                 return None;
             }
             n.parse().ok()
         };
         if let Some(n) = s.strip_prefix("uint") {
-            return width(n).filter(|b| (8..=256).contains(b) && b % 8 == 0).map(Atomic::Uint);
+            return width(n)
+                .filter(|b| (8..=256).contains(b) && b % 8 == 0)
+                .map(Atomic::Uint);
         }
         if let Some(n) = s.strip_prefix("int") {
-            return width(n).filter(|b| (8..=256).contains(b) && b % 8 == 0).map(Atomic::Int);
+            return width(n)
+                .filter(|b| (8..=256).contains(b) && b % 8 == 0)
+                .map(Atomic::Int);
         }
         if let Some(n) = s.strip_prefix("bytes") {
-            return width(n).filter(|b| (1..=32).contains(b)).map(|b| Atomic::FixedBytes(b as u8));
+            return width(n)
+                .filter(|b| (1..=32).contains(b))
+                .map(|b| Atomic::FixedBytes(b as u8));
         }
         None
     }
@@ -177,8 +192,10 @@ fn looks_atomic(s: &str) -> bool {
     if Atomic::parse(s).is_some() {
         return true;
     }
-    ["uint", "int", "bytes"].iter().any(|p| s.strip_prefix(p).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
-        || s == "uint"
+    ["uint", "int", "bytes"].iter().any(|p| {
+        s.strip_prefix(p)
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    }) || s == "uint"
         || s == "int"
 }
 
@@ -196,15 +213,22 @@ fn parse_field_type(text: &str, structs: &[&str]) -> std::result::Result<FieldTy
     let mut rest = &text[base_end..];
     let mut dims = 0;
     while !rest.is_empty() {
-        let close = rest.find(']').ok_or_else(|| format!("type \"{}\" is malformed", json::escape(text)))?;
+        let close = rest
+            .find(']')
+            .ok_or_else(|| format!("type \"{}\" is malformed", json::escape(text)))?;
         let inner = &rest[1..close];
         ty = if inner.is_empty() {
             FieldType::Array(Box::new(ty), None)
         } else {
-            let ok = !inner.starts_with('0') && inner.len() <= 3 && inner.bytes().all(|b| b.is_ascii_digit());
+            let ok = !inner.starts_with('0')
+                && inner.len() <= 3
+                && inner.bytes().all(|b| b.is_ascii_digit());
             let n: usize = if ok { inner.parse().unwrap_or(0) } else { 0 };
             if n == 0 || n > MAX_ARRAY_LEN {
-                return Err(format!("type \"{}\" has a bad array length", json::escape(text)));
+                return Err(format!(
+                    "type \"{}\" has a bad array length",
+                    json::escape(text)
+                ));
             }
             FieldType::Array(Box::new(ty), Some(n))
         };
@@ -214,11 +238,17 @@ fn parse_field_type(text: &str, structs: &[&str]) -> std::result::Result<FieldTy
         }
         dims += 1;
         if dims > 4 {
-            return Err(format!("type \"{}\" has too many array dimensions", json::escape(text)));
+            return Err(format!(
+                "type \"{}\" has too many array dimensions",
+                json::escape(text)
+            ));
         }
     }
     if ty.text() != text {
-        return Err(format!("type \"{}\" is not written canonically", json::escape(text)));
+        return Err(format!(
+            "type \"{}\" is not written canonically",
+            json::escape(text)
+        ));
     }
     Ok(ty)
 }
@@ -241,10 +271,16 @@ impl Types {
         let mut out = Vec::new();
         for (name, members) in entries {
             if !is_identifier(name) || looks_atomic(name) {
-                return Err(format!("type name \"{}\" is not allowed", json::escape(name)));
+                return Err(format!(
+                    "type name \"{}\" is not allowed",
+                    json::escape(name)
+                ));
             }
             let Json::Array(members) = members else {
-                return Err(format!("type {name} is {}, not an array of members", members.kind()));
+                return Err(format!(
+                    "type {name} is {}, not an array of members",
+                    members.kind()
+                ));
             };
             if members.is_empty() {
                 return Err(format!("type {name} has no members"));
@@ -255,24 +291,43 @@ impl Types {
             let mut fields: Vec<Field> = Vec::new();
             for m in members {
                 let Json::Object(kv) = m else {
-                    return Err(format!("a member of type {name} is {}, not an object", m.kind()));
+                    return Err(format!(
+                        "a member of type {name} is {}, not an object",
+                        m.kind()
+                    ));
                 };
                 if kv.len() != 2 || m.get("name").is_none() || m.get("type").is_none() {
-                    return Err(format!("a member of type {name} does not have exactly \"name\" and \"type\""));
+                    return Err(format!(
+                        "a member of type {name} does not have exactly \"name\" and \"type\""
+                    ));
                 }
-                let (Some(Json::String(fname)), Some(Json::String(ftype))) = (m.get("name"), m.get("type")) else {
-                    return Err(format!("a member of type {name} has a name or type that is not a string"));
+                let (Some(Json::String(fname)), Some(Json::String(ftype))) =
+                    (m.get("name"), m.get("type"))
+                else {
+                    return Err(format!(
+                        "a member of type {name} has a name or type that is not a string"
+                    ));
                 };
                 if !is_identifier(fname) {
-                    return Err(format!("type {name} has a member named \"{}\"", json::escape(fname)));
+                    return Err(format!(
+                        "type {name} has a member named \"{}\"",
+                        json::escape(fname)
+                    ));
                 }
                 if fields.iter().any(|f| f.name == *fname) {
                     return Err(format!("type {name} has two members named {fname}"));
                 }
-                let ty = parse_field_type(ftype, &names).map_err(|e| format!("{name}.{fname}: {e}"))?;
-                fields.push(Field { name: fname.clone(), ty });
+                let ty =
+                    parse_field_type(ftype, &names).map_err(|e| format!("{name}.{fname}: {e}"))?;
+                fields.push(Field {
+                    name: fname.clone(),
+                    ty,
+                });
             }
-            out.push(StructDef { name: name.clone(), fields });
+            out.push(StructDef {
+                name: name.clone(),
+                fields,
+            });
         }
         Ok(Types(out))
     }
@@ -311,7 +366,10 @@ impl Types {
         let reachable = self.deps(primary);
         for s in &self.0 {
             if s.name != DOMAIN_TYPE && s.name != primary && !reachable.contains(&s.name.as_str()) {
-                return Err(format!("type {} is defined but not used by {primary}", s.name));
+                return Err(format!(
+                    "type {} is defined but not used by {primary}",
+                    s.name
+                ));
             }
         }
         Ok(())
@@ -322,7 +380,14 @@ impl Types {
     pub fn encode_type(&self, name: &str) -> String {
         let one = |n: &str| -> String {
             let fields = self.get(n).map(|d| d.fields.as_slice()).unwrap_or(&[]);
-            format!("{n}({})", fields.iter().map(|f| format!("{} {}", f.ty.text(), f.name)).collect::<Vec<_>>().join(","))
+            format!(
+                "{n}({})",
+                fields
+                    .iter()
+                    .map(|f| format!("{} {}", f.ty.text(), f.name))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
         };
         let mut deps: Vec<&str> = self.deps(name).into_iter().filter(|d| *d != name).collect();
         deps.sort_unstable();
@@ -356,7 +421,9 @@ impl Types {
             let mut members = Vec::new();
             if !body.is_empty() {
                 for m in body.split(',') {
-                    let (t, n) = m.split_once(' ').ok_or_else(|| format!("member \"{m}\" is not \"type name\""))?;
+                    let (t, n) = m
+                        .split_once(' ')
+                        .ok_or_else(|| format!("member \"{m}\" is not \"type name\""))?;
                     members.push((t, n));
                 }
             }
@@ -378,11 +445,19 @@ impl Types {
             let mut fields: Vec<Field> = Vec::new();
             for (t, n) in members {
                 if !is_identifier(n) || fields.iter().any(|f| f.name == *n) {
-                    return Err(format!("type {name} has a bad or repeated member name \"{n}\""));
+                    return Err(format!(
+                        "type {name} has a bad or repeated member name \"{n}\""
+                    ));
                 }
-                fields.push(Field { name: n.to_string(), ty: parse_field_type(t, &names)? });
+                fields.push(Field {
+                    name: n.to_string(),
+                    ty: parse_field_type(t, &names)?,
+                });
             }
-            defs.push(StructDef { name: name.to_string(), fields });
+            defs.push(StructDef {
+                name: name.to_string(),
+                fields,
+            });
         }
         let types = Types(defs);
         let primary = names.first().ok_or("empty type string")?;
@@ -447,7 +522,10 @@ fn parse_integer(v: &Json) -> std::result::Result<(bool, U256), String> {
     if !from_number {
         if let Some(h) = s.strip_prefix("0x") {
             if h.is_empty() || h.len() > 64 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(format!("\"{}\" is not a hex integer of up to 256 bits", json::escape(s)));
+                return Err(format!(
+                    "\"{}\" is not a hex integer of up to 256 bits",
+                    json::escape(s)
+                ));
             }
             let padded = format!("{h:0>64}");
             let mut be = [0u8; 32];
@@ -466,7 +544,10 @@ fn parse_integer(v: &Json) -> std::result::Result<(bool, U256), String> {
         || (digits.len() > 1 && digits.starts_with('0'))
         || digits.len() > 78
     {
-        return Err(format!("\"{}\" is not a plain decimal or 0x integer", json::escape(s)));
+        return Err(format!(
+            "\"{}\" is not a plain decimal or 0x integer",
+            json::escape(s)
+        ));
     }
     let mut acc = U256::ZERO;
     for c in digits.bytes() {
@@ -482,20 +563,27 @@ fn parse_integer(v: &Json) -> std::result::Result<(bool, U256), String> {
 }
 
 fn parse_hex_bytes(s: &str) -> std::result::Result<Vec<u8>, String> {
-    let h = s.strip_prefix("0x").ok_or_else(|| format!("\"{}\" is not 0x-prefixed hex", json::escape(s)))?;
+    let h = s
+        .strip_prefix("0x")
+        .ok_or_else(|| format!("\"{}\" is not 0x-prefixed hex", json::escape(s)))?;
     if h.len() % 2 != 0 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(format!("\"{}\" is not whole bytes of hex", json::escape(s)));
     }
-    (0..h.len() / 2).map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).map_err(|_| "bad hex".to_string())).collect()
+    (0..h.len() / 2)
+        .map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).map_err(|_| "bad hex".to_string()))
+        .collect()
 }
 
 /// An address: `0x` and 40 hex digits, all lower case, all upper case, or a
 /// valid EIP-55 checksum.
 pub fn parse_address_text(s: &str) -> std::result::Result<[u8; 20], String> {
     let b = parse_hex_bytes(s)?;
-    let a: [u8; 20] = b.try_into().map_err(|_| format!("\"{}\" is not a 20-byte address", json::escape(s)))?;
+    let a: [u8; 20] = b
+        .try_into()
+        .map_err(|_| format!("\"{}\" is not a 20-byte address", json::escape(s)))?;
     let h = &s[2..];
-    let mixed = h.bytes().any(|c| c.is_ascii_lowercase()) && h.bytes().any(|c| c.is_ascii_uppercase());
+    let mixed =
+        h.bytes().any(|c| c.is_ascii_lowercase()) && h.bytes().any(|c| c.is_ascii_uppercase());
     if mixed && checksum_address(&a) != s {
         return Err(format!("{s} has a wrong EIP-55 checksum"));
     }
@@ -516,7 +604,12 @@ impl Builder<'_> {
         Ok(())
     }
 
-    fn value(&mut self, ty: &FieldType, v: &Json, path: &str) -> std::result::Result<Value, String> {
+    fn value(
+        &mut self,
+        ty: &FieldType,
+        v: &Json,
+        path: &str,
+    ) -> std::result::Result<Value, String> {
         let at = |e: String| format!("{path}: {e}");
         match ty {
             FieldType::Struct(name) => self.structure(name, v, path),
@@ -548,18 +641,40 @@ impl Builder<'_> {
         }
     }
 
-    fn structure(&mut self, name: &str, v: &Json, path: &str) -> std::result::Result<Value, String> {
-        let def = self.types.get(name).ok_or_else(|| format!("{path}: type {name} is not defined"))?;
+    fn structure(
+        &mut self,
+        name: &str,
+        v: &Json,
+        path: &str,
+    ) -> std::result::Result<Value, String> {
+        let def = self
+            .types
+            .get(name)
+            .ok_or_else(|| format!("{path}: type {name} is not defined"))?;
         let Json::Object(members) = v else {
-            return Err(format!("{path}: is {}, not an object of type {name}", v.kind()));
+            return Err(format!(
+                "{path}: is {}, not an object of type {name}",
+                v.kind()
+            ));
         };
-        if let Some((k, _)) = members.iter().find(|(k, _)| !def.fields.iter().any(|f| f.name == *k)) {
-            return Err(format!("{path}: has a member \"{}\" that type {name} does not define", json::escape(k)));
+        if let Some((k, _)) = members
+            .iter()
+            .find(|(k, _)| !def.fields.iter().any(|f| f.name == *k))
+        {
+            return Err(format!(
+                "{path}: has a member \"{}\" that type {name} does not define",
+                json::escape(k)
+            ));
         }
         let mut out = Vec::new();
         for f in &def.fields {
-            let x = v.get(&f.name).ok_or_else(|| format!("{path}: member {} is missing", f.name))?;
-            out.push((f.name.clone(), self.value(&f.ty, x, &format!("{path}.{}", f.name))?));
+            let x = v
+                .get(&f.name)
+                .ok_or_else(|| format!("{path}: member {} is missing", f.name))?;
+            out.push((
+                f.name.clone(),
+                self.value(&f.ty, x, &format!("{path}.{}", f.name))?,
+            ));
         }
         Ok(Value::Struct(out))
     }
@@ -590,9 +705,17 @@ fn atomic(a: Atomic, v: &Json) -> std::result::Result<Value, String> {
         }
         Atomic::Int(bits) => {
             let (neg, u) = parse_integer(v)?;
-            let ok = if neg { fits(&sub_one(&u), bits - 1) } else { fits(&u, bits - 1) };
+            let ok = if neg {
+                fits(&sub_one(&u), bits - 1)
+            } else {
+                fits(&u, bits - 1)
+            };
             if !ok {
-                return Err(format!("{}{} does not fit int{bits}", if neg { "-" } else { "" }, u.to_dec_string()));
+                return Err(format!(
+                    "{}{} does not fit int{bits}",
+                    if neg { "-" } else { "" },
+                    u.to_dec_string()
+                ));
             }
             Value::Int(neg, u)
         }
@@ -606,7 +729,8 @@ fn atomic(a: Atomic, v: &Json) -> std::result::Result<Value, String> {
         Atomic::Bytes => Value::Bytes(parse_hex_bytes(&text(v)?)?),
         Atomic::String => {
             let s = text(v)?;
-            crate::text::check_printable(&s).map_err(|e| format!("the text cannot be shown: {e}"))?;
+            crate::text::check_printable(&s)
+                .map_err(|e| format!("the text cannot be shown: {e}"))?;
             Value::String(s)
         }
     })
@@ -669,18 +793,24 @@ impl Types {
 
     /// `hashStruct(name, value)`.
     pub fn hash_struct(&self, name: &str, v: &Value) -> Result<[u8; 32]> {
-        let def = self.get(name).ok_or_else(|| BunkerError::internal("Typed data struct is not defined."))?;
+        let def = self
+            .get(name)
+            .ok_or_else(|| BunkerError::internal("Typed data struct is not defined."))?;
         let Value::Struct(members) = v else {
             return Err(BunkerError::internal("Typed data value is not a struct."));
         };
         if members.len() != def.fields.len() {
-            return Err(BunkerError::internal("Typed data struct has the wrong members."));
+            return Err(BunkerError::internal(
+                "Typed data struct has the wrong members.",
+            ));
         }
         let mut buf = Vec::with_capacity(32 * (members.len() + 1));
         buf.extend(self.type_hash(name));
         for (f, (n, x)) in def.fields.iter().zip(members) {
             if f.name != *n {
-                return Err(BunkerError::internal("Typed data struct has the wrong members."));
+                return Err(BunkerError::internal(
+                    "Typed data struct has the wrong members.",
+                ));
             }
             buf.extend(self.encode_value(&f.ty, x)?);
         }
@@ -727,44 +857,88 @@ impl TypedData {
 /// request with data type 2). Does not check the chain.
 pub fn parse(bytes: &[u8]) -> Result<TypedData> {
     if bytes.len() > MAX_TYPED_DATA_BYTES {
-        return Err(bad(format_args!("it is {} bytes, more than the {MAX_TYPED_DATA_BYTES} Bunker accepts", bytes.len())));
+        return Err(bad(format_args!(
+            "it is {} bytes, more than the {MAX_TYPED_DATA_BYTES} Bunker accepts",
+            bytes.len()
+        )));
     }
-    let doc = json::parse(bytes, Limits { max_depth: MAX_JSON_DEPTH, max_values: MAX_JSON_VALUES }).map_err(bad)?;
+    let doc = json::parse(
+        bytes,
+        Limits {
+            max_depth: MAX_JSON_DEPTH,
+            max_values: MAX_JSON_VALUES,
+        },
+    )
+    .map_err(bad)?;
     let Json::Object(top) = &doc else {
         return Err(bad("it is not a JSON object"));
     };
     for (k, _) in top {
         if !["types", "primaryType", "domain", "message"].contains(&k.as_str()) {
-            return Err(bad(format_args!("it has a top-level member \"{}\", which EIP-712 does not define", json::escape(k))));
+            return Err(bad(format_args!(
+                "it has a top-level member \"{}\", which EIP-712 does not define",
+                json::escape(k)
+            )));
         }
     }
-    let member = |k: &str| doc.get(k).ok_or_else(|| bad(format_args!("member {k} is missing")));
+    let member = |k: &str| {
+        doc.get(k)
+            .ok_or_else(|| bad(format_args!("member {k} is missing")))
+    };
     let types = Types::from_json(member("types")?).map_err(bad)?;
     let primary = match member("primaryType")? {
         Json::String(s) => s.clone(),
-        other => return Err(bad(format_args!("primaryType is {}, not a string", other.kind()))),
+        other => {
+            return Err(bad(format_args!(
+                "primaryType is {}, not a string",
+                other.kind()
+            )))
+        }
     };
     if primary == DOMAIN_TYPE {
-        return Err(bad("the primary type is EIP712Domain, so there is no message"));
+        return Err(bad(
+            "the primary type is EIP712Domain, so there is no message",
+        ));
     }
     if types.get(&primary).is_none() {
-        return Err(bad(format_args!("the primary type \"{}\" is not defined", json::escape(&primary))));
+        return Err(bad(format_args!(
+            "the primary type \"{}\" is not defined",
+            json::escape(&primary)
+        )));
     }
-    let domain_def = types.get(DOMAIN_TYPE).ok_or_else(|| bad("type EIP712Domain is not defined"))?;
+    let domain_def = types
+        .get(DOMAIN_TYPE)
+        .ok_or_else(|| bad("type EIP712Domain is not defined"))?;
     for f in &domain_def.fields {
         match DOMAIN_FIELDS.iter().find(|(n, _)| *n == f.name) {
-            None => return Err(bad(format_args!("EIP712Domain has a member {}, which EIP-712 does not define", f.name))),
+            None => {
+                return Err(bad(format_args!(
+                    "EIP712Domain has a member {}, which EIP-712 does not define",
+                    f.name
+                )))
+            }
             Some((_, t)) if *t != f.ty.text() => {
-                return Err(bad(format_args!("EIP712Domain member {} is {}, not {t}", f.name, f.ty.text())))
+                return Err(bad(format_args!(
+                    "EIP712Domain member {} is {}, not {t}",
+                    f.name,
+                    f.ty.text()
+                )))
             }
             Some(_) => {}
         }
     }
     types.check_graph(&primary).map_err(bad)?;
 
-    let mut b = Builder { types: &types, leaves: 0 };
-    let domain_value = b.structure(DOMAIN_TYPE, member("domain")?, "domain").map_err(bad)?;
-    let message = b.structure(&primary, member("message")?, "message").map_err(bad)?;
+    let mut b = Builder {
+        types: &types,
+        leaves: 0,
+    };
+    let domain_value = b
+        .structure(DOMAIN_TYPE, member("domain")?, "domain")
+        .map_err(bad)?;
+    let message = b
+        .structure(&primary, member("message")?, "message")
+        .map_err(bad)?;
 
     let mut domain = Domain::default();
     let Value::Struct(members) = &domain_value else {
@@ -777,7 +951,11 @@ pub fn parse(bytes: &[u8]) -> Result<TypedData> {
             ("chainId", Value::Uint(u)) => domain.chain_id = Some(*u),
             ("verifyingContract", Value::Address(a)) => domain.verifying_contract = Some(*a),
             ("salt", Value::FixedBytes(s)) => domain.salt = s.as_slice().try_into().ok(),
-            _ => return Err(BunkerError::internal("Domain member has an unexpected type.")),
+            _ => {
+                return Err(BunkerError::internal(
+                    "Domain member has an unexpected type.",
+                ))
+            }
         }
     }
     let domain_separator = types.hash_struct(DOMAIN_TYPE, &domain_value)?;
@@ -787,7 +965,16 @@ pub fn parse(bytes: &[u8]) -> Result<TypedData> {
     pre.extend(domain_separator);
     pre.extend(message_hash);
     let digest = keccak256(&pre);
-    Ok(TypedData { types, primary_type: primary, domain, domain_value, message, domain_separator, message_hash, digest })
+    Ok(TypedData {
+        types,
+        primary_type: primary,
+        domain,
+        domain_value,
+        message,
+        domain_separator,
+        message_hash,
+        digest,
+    })
 }
 
 // ---- leaves -----------------------------------------------------------------------
@@ -810,17 +997,29 @@ pub fn leaves(v: &Value) -> Vec<Leaf<'_>> {
         match v {
             Value::Struct(ms) => {
                 for (n, x) in ms {
-                    let p = if path.is_empty() { n.clone() } else { format!("{path}.{n}") };
+                    let p = if path.is_empty() {
+                        n.clone()
+                    } else {
+                        format!("{path}.{n}")
+                    };
                     walk(x, p, n, out);
                 }
             }
-            Value::Array(items) if items.is_empty() => out.push(Leaf { path, name, value: None }),
+            Value::Array(items) if items.is_empty() => out.push(Leaf {
+                path,
+                name,
+                value: None,
+            }),
             Value::Array(items) => {
                 for (i, x) in items.iter().enumerate() {
                     walk(x, format!("{path}[{i}]"), name, out);
                 }
             }
-            _ => out.push(Leaf { path, name, value: Some(v) }),
+            _ => out.push(Leaf {
+                path,
+                name,
+                value: Some(v),
+            }),
         }
     }
     let mut out = Vec::new();
@@ -861,36 +1060,92 @@ mod tests {
     #[test]
     fn eip712_spec_mail_example() {
         let td = parse(MAIL.as_bytes()).unwrap();
-        assert_eq!(td.encode_type(), "Mail(Person from,Person to,string contents)Person(string name,address wallet)");
-        assert_eq!(h(&td.types.type_hash("Mail")), "a0cedeb2dc280ba39b857546d74f5549c3a1d7bdc2dd96bf881f76108e23dac2");
-        assert_eq!(h(&td.domain_separator), "f2cee375fa42b42143804025fc449deafd50cc031ca257e0b194a650a912090f");
-        assert_eq!(h(&td.message_hash), "c52c0ee5d84264471806290a3f2c4cecfc5490626bf912d01f240d7a274b371e");
-        assert_eq!(h(&td.digest), "be609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2");
+        assert_eq!(
+            td.encode_type(),
+            "Mail(Person from,Person to,string contents)Person(string name,address wallet)"
+        );
+        assert_eq!(
+            h(&td.types.type_hash("Mail")),
+            "a0cedeb2dc280ba39b857546d74f5549c3a1d7bdc2dd96bf881f76108e23dac2"
+        );
+        assert_eq!(
+            h(&td.domain_separator),
+            "f2cee375fa42b42143804025fc449deafd50cc031ca257e0b194a650a912090f"
+        );
+        assert_eq!(
+            h(&td.message_hash),
+            "c52c0ee5d84264471806290a3f2c4cecfc5490626bf912d01f240d7a274b371e"
+        );
+        assert_eq!(
+            h(&td.digest),
+            "be609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2"
+        );
         assert_eq!(td.domain.chain_id, Some(U256::from_u64(1)));
         assert_eq!(td.domain.name.as_deref(), Some("Ether Mail"));
         let paths: Vec<String> = leaves(&td.message).into_iter().map(|l| l.path).collect();
-        assert_eq!(paths, ["from.name", "from.wallet", "to.name", "to.wallet", "contents"]);
+        assert_eq!(
+            paths,
+            [
+                "from.name",
+                "from.wallet",
+                "to.name",
+                "to.wallet",
+                "contents"
+            ]
+        );
     }
 
     #[test]
     fn integers() {
         let n = |s: &str| Json::Number(s.into());
         let t = |s: &str| Json::String(s.into());
-        assert_eq!(atomic(Atomic::Uint(256), &n("56")).unwrap(), Value::Uint(U256::from_u64(56)));
-        assert_eq!(atomic(Atomic::Uint(256), &t("56")).unwrap(), Value::Uint(U256::from_u64(56)));
-        assert_eq!(atomic(Atomic::Uint(256), &t("0x38")).unwrap(), Value::Uint(U256::from_u64(56)));
-        assert_eq!(atomic(Atomic::Uint(8), &n("255")).unwrap(), Value::Uint(U256::from_u64(255)));
-        assert!(atomic(Atomic::Uint(8), &n("256")).unwrap_err().contains("does not fit uint8"));
+        assert_eq!(
+            atomic(Atomic::Uint(256), &n("56")).unwrap(),
+            Value::Uint(U256::from_u64(56))
+        );
+        assert_eq!(
+            atomic(Atomic::Uint(256), &t("56")).unwrap(),
+            Value::Uint(U256::from_u64(56))
+        );
+        assert_eq!(
+            atomic(Atomic::Uint(256), &t("0x38")).unwrap(),
+            Value::Uint(U256::from_u64(56))
+        );
+        assert_eq!(
+            atomic(Atomic::Uint(8), &n("255")).unwrap(),
+            Value::Uint(U256::from_u64(255))
+        );
+        assert!(atomic(Atomic::Uint(8), &n("256"))
+            .unwrap_err()
+            .contains("does not fit uint8"));
         assert!(atomic(Atomic::Uint(160), &t(&format!("0x1{}", "0".repeat(40)))).is_err());
         assert!(atomic(Atomic::Uint(160), &t(&format!("0x{}", "f".repeat(40)))).is_ok());
-        assert_eq!(atomic(Atomic::Int(8), &n("-128")).unwrap(), Value::Int(true, U256::from_u64(128)));
+        assert_eq!(
+            atomic(Atomic::Int(8), &n("-128")).unwrap(),
+            Value::Int(true, U256::from_u64(128))
+        );
         assert!(atomic(Atomic::Int(8), &n("-129")).is_err());
         assert!(atomic(Atomic::Int(8), &n("128")).is_err());
         assert!(atomic(Atomic::Int(8), &t("127")).is_ok());
-        for bad in [n("1.0"), n("1e3"), n("-0"), t("01"), t(" 1"), t("+1"), t("0x"), t("0X1"), t("-0x1"), t(""), Json::Null, Json::Bool(true)] {
+        for bad in [
+            n("1.0"),
+            n("1e3"),
+            n("-0"),
+            t("01"),
+            t(" 1"),
+            t("+1"),
+            t("0x"),
+            t("0X1"),
+            t("-0x1"),
+            t(""),
+            Json::Null,
+            Json::Bool(true),
+        ] {
             assert!(atomic(Atomic::Uint(256), &bad).is_err(), "{bad:?}");
         }
-        assert!(atomic(Atomic::Uint(256), &t(&"9".repeat(78))).unwrap_err().contains("does not fit 256 bits"));
+        assert!(atomic(Atomic::Uint(256), &t(&"9".repeat(78)))
+            .unwrap_err()
+            .contains("does not fit 256 bits"));
         assert!(atomic(Atomic::Uint(256), &t(&U256::MAX.to_dec_string())).is_ok());
         assert_eq!(word_of_int(true, &U256::from_u64(1)), [0xff; 32]);
         let mut w = [0xff; 32];
@@ -901,56 +1156,157 @@ mod tests {
     #[test]
     fn addresses_and_bytes() {
         let t = |s: &str| Json::String(s.into());
-        assert!(atomic(Atomic::Address, &t("0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826")).is_ok());
-        assert!(atomic(Atomic::Address, &t("0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826")).is_ok());
-        assert!(atomic(Atomic::Address, &t("0xCD2A3D9F938E13CD947EC05ABC7FE734DF8DD826")).is_ok());
-        assert!(atomic(Atomic::Address, &t("0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD827")).unwrap_err().contains("checksum"));
-        assert!(atomic(Atomic::Address, &t("0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD8")).is_err());
+        assert!(atomic(
+            Atomic::Address,
+            &t("0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826")
+        )
+        .is_ok());
+        assert!(atomic(
+            Atomic::Address,
+            &t("0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826")
+        )
+        .is_ok());
+        assert!(atomic(
+            Atomic::Address,
+            &t("0xCD2A3D9F938E13CD947EC05ABC7FE734DF8DD826")
+        )
+        .is_ok());
+        assert!(atomic(
+            Atomic::Address,
+            &t("0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD827")
+        )
+        .unwrap_err()
+        .contains("checksum"));
+        assert!(atomic(
+            Atomic::Address,
+            &t("0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD8")
+        )
+        .is_err());
         assert!(atomic(Atomic::FixedBytes(4), &t("0xdeadbeef")).is_ok());
         assert!(atomic(Atomic::FixedBytes(4), &t("0xdeadbe")).is_err());
         assert!(atomic(Atomic::Bytes, &t("0x")).is_ok());
         assert!(atomic(Atomic::Bytes, &t("0x0")).is_err());
         assert!(atomic(Atomic::Bytes, &t("hello")).is_err());
-        assert!(atomic(Atomic::String, &t("a\u{202e}b")).unwrap_err().contains("cannot be shown"));
+        assert!(atomic(Atomic::String, &t("a\u{202e}b"))
+            .unwrap_err()
+            .contains("cannot be shown"));
     }
 
     #[test]
     fn field_types() {
         let s = ["Person"];
-        assert_eq!(parse_field_type("Person[2][]", &s).unwrap().text(), "Person[2][]");
-        assert_eq!(parse_field_type("uint256", &s).unwrap(), FieldType::Atomic(Atomic::Uint(256)));
-        for bad in ["uint", "uint7", "uint264", "bytes0", "bytes33", "Animal", "Person[0]", "Person[01]", "Person[", "Person]", "Person[]x", "Person[65]", "uint256 ", "u[1][1][1][1][1]"] {
+        assert_eq!(
+            parse_field_type("Person[2][]", &s).unwrap().text(),
+            "Person[2][]"
+        );
+        assert_eq!(
+            parse_field_type("uint256", &s).unwrap(),
+            FieldType::Atomic(Atomic::Uint(256))
+        );
+        for bad in [
+            "uint",
+            "uint7",
+            "uint264",
+            "bytes0",
+            "bytes33",
+            "Animal",
+            "Person[0]",
+            "Person[01]",
+            "Person[",
+            "Person]",
+            "Person[]x",
+            "Person[65]",
+            "uint256 ",
+            "u[1][1][1][1][1]",
+        ] {
             assert!(parse_field_type(bad, &s).is_err(), "{bad}");
         }
-        assert!(looks_atomic("uint7") && looks_atomic("bytes40") && looks_atomic("uint") && !looks_atomic("Unit"));
+        assert!(
+            looks_atomic("uint7")
+                && looks_atomic("bytes40")
+                && looks_atomic("uint")
+                && !looks_atomic("Unit")
+        );
     }
 
     fn doc(types: &str, primary: &str, domain: &str, message: &str) -> String {
-        format!(r#"{{"types":{{"EIP712Domain":[{{"name":"chainId","type":"uint256"}}],{types}}},"primaryType":"{primary}","domain":{domain},"message":{message}}}"#)
+        format!(
+            r#"{{"types":{{"EIP712Domain":[{{"name":"chainId","type":"uint256"}}],{types}}},"primaryType":"{primary}","domain":{domain},"message":{message}}}"#
+        )
     }
 
     #[test]
     fn strictness() {
-        let good = doc(r#""A":[{"name":"x","type":"uint8"}]"#, "A", r#"{"chainId":56}"#, r#"{"x":1}"#);
+        let good = doc(
+            r#""A":[{"name":"x","type":"uint8"}]"#,
+            "A",
+            r#"{"chainId":56}"#,
+            r#"{"x":1}"#,
+        );
         parse(good.as_bytes()).unwrap();
         let cases = [
-            (good.replace(r#""message""#, r#""extra":1,"message""#), "top-level member"),
-            (good.replace(r#""x":1"#, r#""x":1,"y":2"#), "does not define"),
+            (
+                good.replace(r#""message""#, r#""extra":1,"message""#),
+                "top-level member",
+            ),
+            (
+                good.replace(r#""x":1"#, r#""x":1,"y":2"#),
+                "does not define",
+            ),
             (good.replace(r#""x":1"#, r#""x":null"#), "null"),
             (good.replace(r#"{"x":1}"#, "{}"), "missing"),
-            (good.replace(r#""chainId":56"#, r#""chainId":56,"chainId":56"#), "twice"),
-            (good.replace(r#""chainId","type":"uint256""#, r#""chainid","type":"uint256""#), "does not define"),
-            (good.replace(r#""chainId","type":"uint256""#, r#""chainId","type":"uint64""#), "not uint256"),
-            (good.replace(r#""primaryType":"A""#, r#""primaryType":"B""#), "not defined"),
-            (good.replace(r#""primaryType":"A""#, r#""primaryType":"EIP712Domain""#), "no message"),
-            (good.replace(r#""A":["#, r#""B":[{"name":"y","type":"bool"}],"A":["#), "not used"),
+            (
+                good.replace(r#""chainId":56"#, r#""chainId":56,"chainId":56"#),
+                "twice",
+            ),
+            (
+                good.replace(
+                    r#""chainId","type":"uint256""#,
+                    r#""chainid","type":"uint256""#,
+                ),
+                "does not define",
+            ),
+            (
+                good.replace(
+                    r#""chainId","type":"uint256""#,
+                    r#""chainId","type":"uint64""#,
+                ),
+                "not uint256",
+            ),
+            (
+                good.replace(r#""primaryType":"A""#, r#""primaryType":"B""#),
+                "not defined",
+            ),
+            (
+                good.replace(r#""primaryType":"A""#, r#""primaryType":"EIP712Domain""#),
+                "no message",
+            ),
+            (
+                good.replace(r#""A":["#, r#""B":[{"name":"y","type":"bool"}],"A":["#),
+                "not used",
+            ),
             (good.replace(r#""type":"uint8""#, r#""type":"A""#), "cyclic"),
-            (good.replace(r#""type":"uint8""#, r#""type":"Foo""#), "not defined"),
-            (good.replace(r#""type":"uint8""#, r#""type":"uint9""#), "not defined"),
+            (
+                good.replace(r#""type":"uint8""#, r#""type":"Foo""#),
+                "not defined",
+            ),
+            (
+                good.replace(r#""type":"uint8""#, r#""type":"uint9""#),
+                "not defined",
+            ),
             (good.replace(r#""x":1"#, r#""x":256"#), "does not fit"),
             (good.replace(r#""x":1"#, r#""x":1.0"#), "not a plain"),
-            (good.replace(r#""A":[{"name":"x","type":"uint8"}]"#, r#""A":[]"#), "no members"),
-            (good.replace(r#"{"name":"x","type":"uint8"}"#, r#"{"name":"x","type":"uint8","extra":1}"#), "exactly"),
+            (
+                good.replace(r#""A":[{"name":"x","type":"uint8"}]"#, r#""A":[]"#),
+                "no members",
+            ),
+            (
+                good.replace(
+                    r#"{"name":"x","type":"uint8"}"#,
+                    r#"{"name":"x","type":"uint8","extra":1}"#,
+                ),
+                "exactly",
+            ),
         ];
         for (d, want) in cases {
             let e = parse(d.as_bytes()).unwrap_err();
@@ -958,11 +1314,25 @@ mod tests {
             assert!(e.message().contains(want), "{d}: {e}");
         }
         // Mutual recursion is a cycle too.
-        let d = doc(r#""A":[{"name":"b","type":"B"}],"B":[{"name":"a","type":"A[]"}]"#, "A", r#"{"chainId":56}"#, r#"{"b":{"a":[]}}"#);
-        assert!(parse(d.as_bytes()).unwrap_err().message().contains("cyclic"));
+        let d = doc(
+            r#""A":[{"name":"b","type":"B"}],"B":[{"name":"a","type":"A[]"}]"#,
+            "A",
+            r#"{"chainId":56}"#,
+            r#"{"b":{"a":[]}}"#,
+        );
+        assert!(parse(d.as_bytes())
+            .unwrap_err()
+            .message()
+            .contains("cyclic"));
         // Oversize.
-        let big = good.replace(r#""chainId":56"#, &format!(r#""chainId":56{}"#, " ".repeat(MAX_TYPED_DATA_BYTES)));
-        assert!(parse(big.as_bytes()).unwrap_err().message().contains("more than"));
+        let big = good.replace(
+            r#""chainId":56"#,
+            &format!(r#""chainId":56{}"#, " ".repeat(MAX_TYPED_DATA_BYTES)),
+        );
+        assert!(parse(big.as_bytes())
+            .unwrap_err()
+            .message()
+            .contains("more than"));
     }
 
     #[test]

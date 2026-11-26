@@ -34,8 +34,14 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let end = self.pos.checked_add(n).ok_or_else(|| err("length overflow"))?;
-        let s = self.buf.get(self.pos..end).ok_or_else(|| err("unexpected end"))?;
+        let end = self
+            .pos
+            .checked_add(n)
+            .ok_or_else(|| err("length overflow"))?;
+        let s = self
+            .buf
+            .get(self.pos..end)
+            .ok_or_else(|| err("unexpected end"))?;
         self.pos = end;
         Ok(s)
     }
@@ -128,7 +134,13 @@ pub(crate) fn decode_bounded(input: &[u8], max_bytes: usize, max_items: usize) -
     if input.len() > max_bytes {
         return Err(err("too large"));
     }
-    let mut r = Reader { buf: input, pos: 0, items: 0, max_len: max_bytes, max_items };
+    let mut r = Reader {
+        buf: input,
+        pos: 0,
+        items: 0,
+        max_len: max_bytes,
+        max_items,
+    };
     let v = r.value(0)?;
     if r.pos != input.len() {
         return Err(err("trailing bytes"));
@@ -242,7 +254,14 @@ mod tests {
     #[test]
     fn roundtrip() {
         let mut w = Writer::new();
-        w.map(2).uint(1).bytes(&[1, 2]).uint(2).tag(304).array(2).uint(44).bool(true);
+        w.map(2)
+            .uint(1)
+            .bytes(&[1, 2])
+            .uint(2)
+            .tag(304)
+            .array(2)
+            .uint(44)
+            .bool(true);
         let v = decode(&w.0).unwrap();
         let m = v.map_with_keys(&[1, 2]).unwrap();
         assert_eq!(find(&m, 1), Some(&Value::Bytes(vec![1, 2])));

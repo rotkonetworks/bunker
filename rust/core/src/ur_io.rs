@@ -18,10 +18,19 @@ pub const MAX_TOKEN_LIST_PARTS: u64 = 2048;
 
 /// UR types the camera accepts, with their part and message limits.
 const ACCEPTED: &[(&str, Limits)] = &[
-    ("eth-sign-request", Limits { parts: MAX_PARTS, message: MAX_MESSAGE }),
+    (
+        "eth-sign-request",
+        Limits {
+            parts: MAX_PARTS,
+            message: MAX_MESSAGE,
+        },
+    ),
     (
         crate::tokenlist::UR_TOKEN_LIST,
-        Limits { parts: MAX_TOKEN_LIST_PARTS, message: crate::tokenlist::MAX_LIST_BYTES as u64 },
+        Limits {
+            parts: MAX_TOKEN_LIST_PARTS,
+            message: crate::tokenlist::MAX_LIST_BYTES as u64,
+        },
     ),
 ];
 
@@ -93,7 +102,11 @@ fn parse_header(frame: &str) -> Result<(String, Option<(u64, u64)>)> {
     if parts.next().is_some() || second.is_none() {
         return Err(qr("This QR code is not a well-formed UR."));
     }
-    if ty.is_empty() || !ty.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') {
+    if ty.is_empty()
+        || !ty
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+    {
         return Err(qr("This QR code has an invalid UR type."));
     }
     let seq = match third {
@@ -103,8 +116,12 @@ fn parse_header(frame: &str) -> Result<(String, Option<(u64, u64)>)> {
                 .unwrap_or_default()
                 .split_once('-')
                 .ok_or_else(|| qr("This QR code has invalid part numbers."))?;
-            let a: u64 = a.parse().map_err(|_| qr("This QR code has invalid part numbers."))?;
-            let b: u64 = b.parse().map_err(|_| qr("This QR code has invalid part numbers."))?;
+            let a: u64 = a
+                .parse()
+                .map_err(|_| qr("This QR code has invalid part numbers."))?;
+            let b: u64 = b
+                .parse()
+                .map_err(|_| qr("This QR code has invalid part numbers."))?;
             if a == 0 || b == 0 || b > MAX_TOKEN_LIST_PARTS {
                 return Err(qr("This QR code claims too many parts."));
             }
@@ -120,7 +137,11 @@ pub(crate) fn crc32(data: &[u8]) -> u32 {
     for &b in data {
         crc ^= u32::from(b);
         for _ in 0..8 {
-            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
@@ -137,7 +158,12 @@ struct PartHeader {
 /// sequence number must be the one in the UR text (and never 0, which the
 /// `ur` crate would underflow on), the part count must match, and the sizes
 /// must be the ones an encoder would choose.
-fn check_part(cbor_bytes: &[u8], header_seq: u64, total: u64, limits: Limits) -> Result<PartHeader> {
+fn check_part(
+    cbor_bytes: &[u8],
+    header_seq: u64,
+    total: u64,
+    limits: Limits,
+) -> Result<PartHeader> {
     let v = cbor::decode(cbor_bytes).map_err(|_| qr("A QR frame is corrupt."))?;
     let Value::Array(items) = v else {
         return Err(qr("A QR frame is corrupt."));
@@ -162,12 +188,18 @@ fn check_part(cbor_bytes: &[u8], header_seq: u64, total: u64, limits: Limits) ->
     if frag == 0 || frag * seq_len < *msg_len || frag * (seq_len - 1) >= *msg_len {
         return Err(qr("A QR frame's sizes are inconsistent."));
     }
-    Ok(PartHeader { msg_len: *msg_len, checksum })
+    Ok(PartHeader {
+        msg_len: *msg_len,
+        checksum,
+    })
 }
 
 impl UrDecoder {
     fn receive_inner(&self, frame: &str) -> Result<DecodeProgress> {
-        let mut st = self.state.lock().map_err(|_| BunkerError::internal("Decoder state poisoned."))?;
+        let mut st = self
+            .state
+            .lock()
+            .map_err(|_| BunkerError::internal("Decoder state poisoned."))?;
         if frame.len() > MAX_FRAME_CHARS {
             return Err(qr("This QR code is too large."));
         }
@@ -176,7 +208,10 @@ impl UrDecoder {
         // Bytewords payload: lowercase letters, two per byte, at least the
         // 4-byte CRC. Checked here so the `ur` crate only sees sane input.
         let payload = frame.rsplit('/').next().unwrap_or_default();
-        if payload.len() < 10 || payload.len() % 2 != 0 || !payload.bytes().all(|c| c.is_ascii_lowercase()) {
+        if payload.len() < 10
+            || payload.len() % 2 != 0
+            || !payload.bytes().all(|c| c.is_ascii_lowercase())
+        {
             return Err(qr("This QR code is corrupt."));
         }
         let Some(limits) = limits_of(&ty) else {
@@ -192,7 +227,9 @@ impl UrDecoder {
         }
         if let Some(t) = &st.ur_type {
             if *t != ty {
-                return Err(qr("This QR code belongs to a different request. Start the scan again."));
+                return Err(qr(
+                    "This QR code belongs to a different request. Start the scan again.",
+                ));
             }
         }
         if st.result.is_some() {
@@ -200,7 +237,8 @@ impl UrDecoder {
         }
         match seq {
             None => {
-                let (_, msg) = ur::ur::decode(&frame).map_err(|_| qr("This QR code is corrupt."))?;
+                let (_, msg) =
+                    ur::ur::decode(&frame).map_err(|_| qr("This QR code is corrupt."))?;
                 if msg.len() as u64 > limits.message {
                     return Err(qr("The QR message is too large."));
                 }
@@ -211,23 +249,31 @@ impl UrDecoder {
             }
             Some((seq_num, total)) => {
                 if st.ur_type.is_some() && st.total != total {
-                    return Err(qr("This QR code belongs to a different request. Start the scan again."));
+                    return Err(qr(
+                        "This QR code belongs to a different request. Start the scan again.",
+                    ));
                 }
                 // The camera reads the same frame many times: ignore repeats.
                 if st.seen.contains(&seq_num) {
                     return Ok(progress(&st, false));
                 }
                 if st.seen.len() as u64 >= total * 4 + 64 {
-                    return Err(qr("Too many frames without completing; start the scan again."));
+                    return Err(qr(
+                        "Too many frames without completing; start the scan again.",
+                    ));
                 }
                 let (_, part) = ur::ur::decode(&frame).map_err(|_| qr("A QR frame is corrupt."))?;
                 let h = check_part(&part, seq_num, total, limits)?;
-                if st.ur_type.is_some() && (st.message_length != h.msg_len || st.checksum != h.checksum) {
-                    return Err(qr("This QR code belongs to a different request. Start the scan again."));
+                if st.ur_type.is_some()
+                    && (st.message_length != h.msg_len || st.checksum != h.checksum)
+                {
+                    return Err(qr(
+                        "This QR code belongs to a different request. Start the scan again.",
+                    ));
                 }
-                st.decoder
-                    .receive(&frame)
-                    .map_err(|_| qr("A QR frame does not fit with the others. Start the scan again."))?;
+                st.decoder.receive(&frame).map_err(|_| {
+                    qr("A QR frame does not fit with the others. Start the scan again.")
+                })?;
                 st.ur_type = Some(ty);
                 st.total = total;
                 st.message_length = h.msg_len;
@@ -246,7 +292,9 @@ impl UrDecoder {
                     // The fountain decoder does not check the message CRC.
                     if msg.len() as u64 != st.message_length || crc32(&msg) != st.checksum {
                         *st = DecState::default();
-                        return Err(qr("The scanned QR message failed its checksum. Start the scan again."));
+                        return Err(qr(
+                            "The scanned QR message failed its checksum. Start the scan again.",
+                        ));
                     }
                     st.result = Some(msg);
                 }
@@ -268,7 +316,9 @@ fn progress(st: &DecState, complete: bool) -> DecodeProgress {
 
 impl Default for UrDecoder {
     fn default() -> Self {
-        Self { state: Mutex::new(DecState::default()) }
+        Self {
+            state: Mutex::new(DecState::default()),
+        }
     }
 }
 
@@ -287,7 +337,10 @@ impl UrDecoder {
     /// The complete message, or None while frames are still missing.
     pub fn result(&self) -> Option<ScannedUr> {
         let st = self.state.lock().ok()?;
-        Some(ScannedUr { ur_type: st.ur_type.clone()?, cbor: st.result.clone()? })
+        Some(ScannedUr {
+            ur_type: st.ur_type.clone()?,
+            cbor: st.result.clone()?,
+        })
     }
 
     /// Forget everything received so far.
@@ -319,12 +372,18 @@ impl UrEncoder {
         let max = max_fragment_len.clamp(10, 2000) as usize;
         if cbor.len() <= max {
             let s = ur::ur::encode(cbor, &ur::ur::Type::Custom(ur_type));
-            return Ok(Self { state: Mutex::new(EncState::Single(s)), parts: 1 });
+            return Ok(Self {
+                state: Mutex::new(EncState::Single(s)),
+                parts: 1,
+            });
         }
         let enc = ur::Encoder::new(cbor, max, ur_type)
             .map_err(|_| BunkerError::internal("Could not encode the QR code."))?;
         let parts = enc.fragment_count() as u32;
-        Ok(Self { state: Mutex::new(EncState::Multi(enc)), parts })
+        Ok(Self {
+            state: Mutex::new(EncState::Multi(enc)),
+            parts,
+        })
     }
 }
 
@@ -333,10 +392,15 @@ impl UrEncoder {
     /// Next QR string to display (lowercase UR; upper-case it for a denser
     /// alphanumeric QR if the QR library supports that).
     pub fn next_part(&self) -> Result<String> {
-        let mut st = self.state.lock().map_err(|_| BunkerError::internal("Encoder state poisoned."))?;
+        let mut st = self
+            .state
+            .lock()
+            .map_err(|_| BunkerError::internal("Encoder state poisoned."))?;
         match &mut *st {
             EncState::Single(s) => Ok(s.clone()),
-            EncState::Multi(e) => e.next_part().map_err(|_| BunkerError::internal("Could not encode the QR code.")),
+            EncState::Multi(e) => e
+                .next_part()
+                .map_err(|_| BunkerError::internal("Could not encode the QR code.")),
         }
     }
 
@@ -365,7 +429,9 @@ mod tests {
         enc.next_part().unwrap();
         let mut done = false;
         for _ in 0..100 {
-            let p = dec.receive(enc.next_part().unwrap().to_uppercase()).unwrap();
+            let p = dec
+                .receive(enc.next_part().unwrap().to_uppercase())
+                .unwrap();
             if p.complete {
                 done = true;
                 break;
@@ -468,7 +534,12 @@ mod tests {
     /// The UR text for a part, with the header numbers given separately.
     fn frame(p: &RawPart, header_seq: u64, header_total: u64) -> String {
         let mut w = cbor::Writer::new();
-        w.array(5).uint(p.seq).uint(p.seq_len).uint(p.msg_len).uint(p.crc).bytes(&p.data);
+        w.array(5)
+            .uint(p.seq)
+            .uint(p.seq_len)
+            .uint(p.msg_len)
+            .uint(p.crc)
+            .bytes(&p.data);
         format!(
             "ur:eth-sign-request/{header_seq}-{header_total}/{}",
             ur::bytewords::encode(&w.0, ur::bytewords::Style::Minimal)
@@ -521,11 +592,15 @@ mod tests {
         let msg = sample_message(100);
         let (total, mut parts) = raw_parts(&msg, 40, 2);
         parts[0].seq = 0;
-        let e = UrDecoder::new().receive(frame(&parts[0], 1, total)).unwrap_err();
+        let e = UrDecoder::new()
+            .receive(frame(&parts[0], 1, total))
+            .unwrap_err();
         assert!(e.message().contains("part number"), "{e}");
         // Header says 2, CBOR says 1.
         parts[0].seq = 1;
-        assert!(UrDecoder::new().receive(frame(&parts[0], 2, total)).is_err());
+        assert!(UrDecoder::new()
+            .receive(frame(&parts[0], 2, total))
+            .is_err());
         // A fountain part (seq > total) whose header claims a pure fragment.
         let (_, more) = raw_parts(&msg, 40, 5);
         assert!(UrDecoder::new().receive(frame(&more[4], 1, total)).is_err());
@@ -539,7 +614,10 @@ mod tests {
         let tweak = |f: &dyn Fn(&mut RawPart)| {
             let d = UrDecoder::new();
             d.receive(frame(&parts[0], 1, total)).unwrap();
-            let mut p = RawPart { data: parts[1].data.clone(), ..parts[1] };
+            let mut p = RawPart {
+                data: parts[1].data.clone(),
+                ..parts[1]
+            };
             f(&mut p);
             d.receive(frame(&p, 2, total))
         };
@@ -566,7 +644,8 @@ mod tests {
         for round in 0..400 {
             let msg = sample_message(20 + (rnd() % 300) as usize);
             let frag = 10 + (rnd() % 60) as usize;
-            let (total, mut parts) = raw_parts(&msg, frag, (total_hint(msg.len(), frag) * 3).max(4));
+            let (total, mut parts) =
+                raw_parts(&msg, frag, (total_hint(msg.len(), frag) * 3).max(4));
             let d = UrDecoder::new();
             for p in parts.iter_mut() {
                 let mut header_seq = p.seq;
@@ -606,10 +685,18 @@ mod tests {
         let dec = UrDecoder::new();
         assert!(dec.receive("hello".into()).is_err());
         assert!(dec.receive("ur:crypto-psbt/aeaeae".into()).is_err());
-        assert!(dec.receive("ur:eth-sign-request/1-99999/lpad".into()).is_err());
+        assert!(dec
+            .receive("ur:eth-sign-request/1-99999/lpad".into())
+            .is_err());
         // Each type has its own part limit.
-        assert!(UrDecoder::new().receive("ur:eth-sign-request/1-1025/lpadaobbcyjpldfdlf".into()).unwrap_err().message().contains("too many parts"));
-        let e = UrDecoder::new().receive("ur:bunker-token-list/1-2049/lpadaobbcyjpldfdlf".into()).unwrap_err();
+        assert!(UrDecoder::new()
+            .receive("ur:eth-sign-request/1-1025/lpadaobbcyjpldfdlf".into())
+            .unwrap_err()
+            .message()
+            .contains("too many parts"));
+        let e = UrDecoder::new()
+            .receive("ur:bunker-token-list/1-2049/lpadaobbcyjpldfdlf".into())
+            .unwrap_err();
         assert!(e.message().contains("too many parts"));
         assert!(dec.receive("x".repeat(MAX_FRAME_CHARS + 1)).is_err());
     }
