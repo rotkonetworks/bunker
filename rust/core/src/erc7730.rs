@@ -129,6 +129,23 @@ const MULTICALLS: &[(&str, &[[u8; 4]])] = &[
 const MULTICALL: [u8; 4] = [0xac, 0x96, 0x50, 0xd8];
 const MULTICALL_DEADLINE: [u8; 4] = [0x5a, 0xe4, 0x01, 0xdc];
 
+/// Descriptors of the 1inch routers. Calldata from the 1inch Swap API carries
+/// 4 extra bytes after the ABI-encoded arguments (a tag the router ignores;
+/// 1inch does not document it). On these deployments only, exactly 4 such
+/// bytes are accepted and listed in the details; any other trailing data is
+/// refused, as everywhere else.
+const ONEINCH_FILES: &[&str] = &[
+    "1inch--calldata-AggregationRouterV4.json",
+    "1inch--calldata-AggregationRouterV5.json",
+    "1inch--calldata-AggregationRouterV6.json",
+];
+
+/// Length of the 1inch API's trailing tag.
+pub const ONEINCH_TAG_LEN: usize = 4;
+
+/// Label of the 1inch tag in the details.
+pub const ONEINCH_TAG_LABEL: &str = "Extra data (1inch tracking)";
+
 /// Most inner calls in one multicall.
 pub const MAX_MULTICALL_CALLS: usize = 8;
 
@@ -1518,7 +1535,12 @@ fn render_with(d: &Descriptor, f: &Function, call: &Call) -> Result<CallDisplay>
 
 fn render_covered(d: &Descriptor, f: &Function, call: &Call) -> Result<Rendered> {
     let (types, plans) = compile(d, f).map_err(|e| refuse(format!("{} {}: {e}", d.owner, f.canonical)))?;
-    let values = abi::decode(&types, call.args())?;
+    // ABI encodings are whole 32-byte words, so a remainder of exactly 4
+    // bytes can only be a trailing tag; it is split off on 1inch routers only.
+    let args = call.args();
+    let tag = (ONEINCH_FILES.contains(&d.file) && call.chain_id == crate::request::MAINNET && args.len() % 32 == ONEINCH_TAG_LEN)
+        .then(|| &args[args.len() - ONEINCH_TAG_LEN..]);
+    let values = abi::decode(&types, &args[..args.len() - tag.map_or(0, <[u8]>::len)])?;
     let mut warnings = Vec::new();
     let contract = match &d.contract_name {
         Some(n) => format!("{n} {}", checksum_address(&call.to)),
@@ -1560,6 +1582,9 @@ fn render_covered(d: &Descriptor, f: &Function, call: &Call) -> Result<Rendered>
             _ => detail_value(leaf.value),
         };
         details.push(ReviewField { label: leaf.path, value, kind });
+    }
+    if let Some(tag) = tag {
+        details.push(ReviewField::new(ONEINCH_TAG_LABEL, hex(tag), FieldKind::Raw));
     }
     let title = d
         .root

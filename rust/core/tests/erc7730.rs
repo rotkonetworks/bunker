@@ -416,8 +416,12 @@ fn refuses_trailing_calldata() {
         let e = describe_at(56, v.to, &v, &data).unwrap_err();
         assert!(e.message().contains("canonical"), "{e}");
     }
-    // A real 1inch API swap carries a 4-byte tracking suffix: refused too.
-    assert!(refused("registry_1inch_v6_swap_with_suffix").contains("canonical"));
+    // A real 1inch API swap carries a 4-byte tag after the arguments. On the
+    // 1inch routers exactly that is accepted and listed; see
+    // tests/pancakeswap.rs (oneinch_api_tag) for the refusals.
+    let d = show("registry_1inch_v6_swap_with_suffix");
+    let tag = d.details.last().unwrap();
+    assert_eq!((tag.label.as_str(), tag.value.as_str()), ("Extra data (1inch tracking)", "0x6963f2b1"));
 }
 
 #[test]
