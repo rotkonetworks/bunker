@@ -111,9 +111,6 @@
               ],
               "sources": [
                 "local"
-              ],
-              "senderAddress": [
-                "$.metadata.constants.msgSender"
               ]
             }
           }
@@ -149,9 +146,6 @@
               ],
               "sources": [
                 "local"
-              ],
-              "senderAddress": [
-                "$.metadata.constants.msgSender"
               ]
             }
           }
@@ -189,9 +183,6 @@
               ],
               "sources": [
                 "local"
-              ],
-              "senderAddress": [
-                "$.metadata.constants.msgSender"
               ]
             }
           }
@@ -216,9 +207,6 @@
               ],
               "sources": [
                 "local"
-              ],
-              "senderAddress": [
-                "$.metadata.constants.msgSender"
               ]
             }
           }
@@ -264,9 +252,6 @@
               ],
               "sources": [
                 "local"
-              ],
-              "senderAddress": [
-                "$.metadata.constants.msgSender"
               ]
             }
           }
@@ -302,9 +287,6 @@
               ],
               "sources": [
                 "local"
-              ],
-              "senderAddress": [
-                "$.metadata.constants.msgSender"
               ]
             }
           }
@@ -342,9 +324,6 @@
               ],
               "sources": [
                 "local"
-              ],
-              "senderAddress": [
-                "$.metadata.constants.msgSender"
               ]
             }
           }

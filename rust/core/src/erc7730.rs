@@ -94,16 +94,29 @@ pub const MAX_ROUTE_HOPS: usize = 8;
 
 /// Placeholder recipients that mean "the router itself" (the contract keeps
 /// the tokens for a later step of the same multicall): (descriptor file,
-/// address). Shown as "(router)".
+/// function name, parameter path, address). Shown as "(router)". Each entry
+/// was checked on chain 56 from a receipt (2026-11-26) in which the output
+/// went to the router:
+/// - Smart Router 0x...02: exactInputSingle (tx 0xb3f12a4d...), exactInput
+///   (tx 0x718981ce...), exactOutputSingle (tx 0x7ad10cf0..., then
+///   sweepToken), swapExactTokensForTokens (tx 0x7703a541...);
+/// - v3 SwapRouter zero address: exactInput (tx 0x872c3bd1..., then
+///   unwrapWETH9).
 ///
-/// Checked on chain 56 from receipts (2026-11-26): Smart Router swaps with
-/// recipient 0x...02 paid the output to the router, which a later sweepToken
-/// forwarded (tx 0x7ad10cf0...); v3 SwapRouter exactInput with recipient zero
-/// paid the router, and unwrapWETH9 withdrew it (tx 0x872c3bd1...).
-const ROUTER_SELF: &[(&str, [u8; 20])] = &[
-    (PANCAKE_SMART_ROUTER, crate::display::hex20("0000000000000000000000000000000000000002")),
-    (PANCAKE_V3_SWAP_ROUTER, [0; 20]),
+/// Other functions (unwrapWETH9, sweepToken, ...) were seen only with plain
+/// recipients, so their placeholders are shown as raw addresses.
+const ROUTER_SELF: &[(&str, &str, &str, [u8; 20])] = &[
+    (PANCAKE_SMART_ROUTER, "exactInputSingle", "params.recipient", ADDRESS_TWO),
+    (PANCAKE_SMART_ROUTER, "exactInput", "params.recipient", ADDRESS_TWO),
+    (PANCAKE_SMART_ROUTER, "exactOutputSingle", "params.recipient", ADDRESS_TWO),
+    (PANCAKE_SMART_ROUTER, "swapExactTokensForTokens", "to", ADDRESS_TWO),
+    (PANCAKE_V3_SWAP_ROUTER, "exactInput", "params.recipient", [0; 20]),
 ];
+const ADDRESS_TWO: [u8; 20] = crate::display::hex20("0000000000000000000000000000000000000002");
+
+/// Router descriptors: an address equal to the router's own deployment reads
+/// "(router)".
+const ROUTER_FILES: &[&str] = &[PANCAKE_V2, PANCAKE_V3_SWAP_ROUTER, PANCAKE_SMART_ROUTER];
 
 /// Amounts where zero means "the router's whole balance of the token" (the
 /// router pays from what an earlier step of the same multicall left it):
@@ -715,8 +728,12 @@ pub(crate) fn route_text(b: &[u8], output_first: bool, call: &Call) -> Result<St
 /// The [`PACKED_PATHS`] entry of a descriptor function's parameter, if any:
 /// whether it is encoded output token first.
 fn packed_path(file: &str, f: &Function, param: &str) -> Option<bool> {
-    let fname = &f.canonical[..f.canonical.find('(').unwrap_or(f.canonical.len())];
-    PACKED_PATHS.iter().find(|(d, n, p, _)| *d == file && *n == fname && *p == param).map(|e| e.3)
+    PACKED_PATHS.iter().find(|(d, n, p, _)| *d == file && *n == fn_name(f) && *p == param).map(|e| e.3)
+}
+
+/// A function's name, without its parameters.
+fn fn_name(f: &Function) -> &str {
+    &f.canonical[..f.canonical.find('(').unwrap_or(f.canonical.len())]
 }
 
 /// A calldata path of names only, as written in a descriptor ("params.amountIn").
@@ -1211,7 +1228,11 @@ fn render_field(
                 note = " (this account)";
             } else if a == call.from {
                 note = " (this account)";
-            } else if ROUTER_SELF.iter().any(|(f, r)| *f == file && (*r == a || a == call.to)) {
+            } else if (ROUTER_FILES.contains(&file) && a == call.to)
+                || ROUTER_SELF.iter().any(|(d, n, p, r)| {
+                    *d == file && *n == fn_name(f) && data_path_text(&plan.path).as_deref() == Some(*p) && *r == a
+                })
+            {
                 note = " (router)";
             }
             if note.is_empty() && a == [0; 20] {
@@ -1230,10 +1251,9 @@ fn render_field(
                 TokenRef::Const(a) => *a,
                 TokenRef::Path(p) => as_address(&resolve(p, params, values, call)?)?,
             };
-            let fname = &f.canonical[..f.canonical.find('(').unwrap_or(f.canonical.len())];
             let balance_if_zero = ROUTER_BALANCE_IF_ZERO
                 .iter()
-                .any(|(d, n, p)| *d == file && *n == fname && data_path_text(&plan.path).as_deref() == Some(*p));
+                .any(|(d, n, p)| *d == file && *n == fn_name(f) && data_path_text(&plan.path).as_deref() == Some(*p));
             if balance_if_zero && amount.is_zero() {
                 let token = match call.tokens.info(call.chain_id, &addr) {
                     Some(t) => format!("{}{}", t.symbol, t.source_note()),
@@ -1742,6 +1762,24 @@ mod tests {
             ok.sort();
             let want = SUPPORTED.iter().find(|(f, _)| *f == d.file).unwrap().1;
             assert_eq!(ok, want, "{}", d.file);
+        }
+    }
+
+    /// Handlers run in order, and the ERC-20 and Universal Router handlers
+    /// come first: no descriptor function may be hidden behind them.
+    #[test]
+    fn earlier_handlers_shadow_no_descriptor_function() {
+        use crate::display::{CallHandler, Erc20Handler};
+        use crate::universal_router::{UniversalRouterHandler, DEPLOYMENTS};
+        for d in descriptors().unwrap() {
+            for (chain, to) in &d.deployments {
+                assert!(DEPLOYMENTS.iter().all(|(a, _, _)| a != to), "{}", d.file);
+                for f in &d.functions {
+                    assert!(!Erc20Handler.matches(*chain, to, f.selector), "{} {}", d.file, f.canonical);
+                    assert!(!UniversalRouterHandler.matches(*chain, to, f.selector), "{} {}", d.file, f.canonical);
+                    assert!(!MulticallHandler.matches(*chain, to, f.selector), "{} {}", d.file, f.canonical);
+                }
+            }
         }
     }
 

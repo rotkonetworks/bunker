@@ -69,8 +69,10 @@ addresses.) Facts taken from PancakeSwap's developer documentation, fetched
 
 The remaining command byte values used in rust/core/src/universal_router.rs
 are those of Uniswap's published command table
-(https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands),
-each confirmed against real chain-56 transactions to PancakeSwap's routers.
+(https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands).
+PancakeSwap does not publish that mapping; each byte is accepted only on a
+router where real chain-56 transactions use it (rust/core/README.md lists
+the evidence per byte and deployment).
 Function selectors were computed from the signatures and checked in the
 deployed bytecode; recipient and amount placeholders were checked against
 transaction receipts (see rust/core/README.md).
@@ -80,8 +82,10 @@ transaction receipts (see rust/core/README.md).
 
 1inch does not document the 4 bytes its Swap API appends after the ABI
 arguments. Bigner accepts exactly 4 such bytes on the 1inch routers based on
-real chain-56 transactions and on the AggregationRouterV6 verified source
-(SPDX MIT header), which never reads past its arguments. No code is copied.
+real chain-56 transactions (V5 and V6; no V4 sample was found) and on the
+AggregationRouterV6 source verified on Etherscan (licence field "-NA-", SPDX
+MIT header in the file), which never reads past its arguments. No code is
+copied.
 
 ------------------------------------------------------------------------------
 Clear-signing test data from BNB Smart Chain

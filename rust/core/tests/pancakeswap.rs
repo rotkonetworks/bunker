@@ -207,7 +207,9 @@ fn v3_routes_are_decoded() {
     // A threshold amount reads "Unlimited", with a warning.
     let d = show("cast_smartrouter_exactOutput_unlimited");
     assert_eq!(d.fields[3].value, "Unlimited USDT (0x55d398326f99059fF775485246999027B3197955)");
-    assert_eq!(d.fields[4].value, ME_TEXT, "0x...01 is the sender on the Smart Router");
+    // 0x...01 reads as the sender only where a receipt showed it
+    // (exactInputSingle); here it stays raw.
+    assert_eq!(d.fields[4].value, "0x0000000000000000000000000000000000000001");
     assert_eq!(d.warnings.len(), 1);
 
     let d = show("real_smartrouter_exactInputSingle");
@@ -221,6 +223,23 @@ fn v3_routes_are_decoded() {
     for n in ["real_swaprouter_exactInputSingle", "real_swaprouter_exactInput", "real_swaprouter_exactOutputSingle", "real_smartrouter_exactInput", "real_smartrouter_exactOutputSingle", "cast_smartrouter_swapTokensForExactTokens"] {
         assert_eq!(show(n).title, "Swap", "{n}");
     }
+}
+
+#[test]
+fn router_placeholders_only_where_checked() {
+    // Smart Router exactInputSingle: 0x...01 is the sender (tx 0xe60f87ad...).
+    let v = vector("real_smartrouter_exactInputSingle");
+    let mut data = v.data.clone();
+    data[4 + 3 * 32 + 31] = 1;
+    data[4 + 3 * 32 + 12..4 + 3 * 32 + 31].fill(0);
+    let d = describe(56, &v, &data).unwrap();
+    assert_eq!(d.fields[5].value, "0xe8e53d951eFa9E7D70620c171D0848e34c086883 (this account)");
+    // unwrapWETH9 was never seen with a placeholder: raw address, and the
+    // v3 SwapRouter's zero address there is just the zero address.
+    let d = show("cast_smartrouter_multicall_unwrap_to_0x01");
+    assert_eq!(d.fields[4].value, "0x0000000000000000000000000000000000000001");
+    let d = show("cast_swaprouter_unwrap_to_zero_in_multicall");
+    assert_eq!(d.fields[4].value, "0x0000000000000000000000000000000000000000 (zero address)");
 }
 
 #[test]
@@ -427,6 +446,16 @@ fn universal_router_real_calls() {
     assert_eq!(d.fields[4].value, "0x0000000000000000000000000000000000000002 (router)");
     assert_eq!(d.fields[9].value, "tokens already held by the router");
     assert!(d.warnings[0].contains("no deadline"));
+    // PERMIT2_PERMIT, PERMIT2_TRANSFER_FROM to the router, PAY_PORTION, then
+    // a V2 swap of the router's whole balance.
+    let d = show("real_ur_infinity_0a020608");
+    assert_eq!(d.title, "Permit2 allowance + Move tokens with Permit2 + Pay a share + Swap");
+    let p = pairs(&d);
+    let at = p.iter().position(|(l, _)| l == "Step 2 of 4").unwrap();
+    assert_eq!(p[at + 1].1, "0.0058 BTCB");
+    assert_eq!(p[at + 3].1, "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB (router)");
+    assert!(p.iter().any(|(l, v)| l == "3. Share" && v == "0.3% of what the router holds of BTCB"));
+    assert!(p.iter().any(|(l, v)| l == "4. Pay" && v == "everything the router holds of BTCB"));
     for n in ["real_ur_infinity_0805", "real_ur_infinity_000c", "real_ur_infinity_0a0805", "real_ur_infinity_0b08", "real_ur_infinity_080c", "real_ur_infinity_0008", "real_ur_v3_0b08", "real_ur_v3_080c"] {
         show(n);
     }
@@ -470,6 +499,8 @@ fn universal_router_refusals() {
         assert!(e.contains(&format!("command {b}, which Bigner does not decode")), "{n}: {e}");
     }
     assert!(refused("cast_ur_truncated_input").contains("step 1 (V3_SWAP_EXACT_OUT)"));
+    // SWEEP was never seen on the v3 Universal Router.
+    assert!(refused("cast_ur_v3_sweep").contains("command 0x04, which Bigner does not decode on this router"));
     // An input cut short inside a real call.
     let v = vector("real_ur_infinity_0805");
     for cut in [1, 32, 100] {

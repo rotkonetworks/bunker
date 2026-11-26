@@ -9,12 +9,12 @@
 //! byte values only for PERMIT2_PERMIT (0x0a) and V3_SWAP_EXACT_IN (0x00). The
 //! other values are those of Uniswap's published table
 //! (https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands),
-//! of which PancakeSwap's router is a fork, and each one below was confirmed on
-//! chain 56: real `execute` calls to both routers decode strictly as the
-//! documented struct for that byte, and their receipts show the documented
-//! effect (see README.md). Every other command, including INFI_SWAP and the
-//! stable-swap, position-manager, batch-permit and sub-plan commands, refuses
-//! the transaction.
+//! of which PancakeSwap's router is a fork. Each byte is accepted only on a
+//! deployment where real chain-56 `execute` calls with it decode strictly as
+//! the documented struct and show the documented effect ([`Command::evidence`]).
+//! Every other command, including INFI_SWAP and the stable-swap,
+//! position-manager, batch-permit and sub-plan commands, refuses the
+//! transaction.
 //!
 //! Every input is decoded strictly (canonical ABI, no trailing bytes), and
 //! every argument appears on the review, as a field or in the details.
@@ -31,9 +31,16 @@ use crate::uint::U256;
 /// (fetched 2026-11-26; BSC rows of "PancakeSwap Infinity Universal Router
 /// Addresses" and "PancakeSwap v3 Universal Router Addresses"). Both have code
 /// on chain 56 (eth_getCode, 2026-11-26).
-pub const DEPLOYMENTS: &[([u8; 20], &str)] = &[
-    (hex20("d9c500dff816a1da21a48a732d3498bf09dc9aeb"), "PancakeSwap Infinity Universal Router"),
-    (hex20("1a0a18ac4becddbd6389559687d1a73d8927e416"), "PancakeSwap v3 Universal Router"),
+///
+/// With the commands accepted on each: on the v3 Universal Router only those
+/// seen in its own chain-56 transactions.
+pub const DEPLOYMENTS: &[([u8; 20], &str, &[Command])] = &[
+    (hex20("d9c500dff816a1da21a48a732d3498bf09dc9aeb"), "PancakeSwap Infinity Universal Router", &Command::ALL),
+    (
+        hex20("1a0a18ac4becddbd6389559687d1a73d8927e416"),
+        "PancakeSwap v3 Universal Router",
+        &[Command::V3SwapExactIn, Command::V2SwapExactIn, Command::Permit2Permit, Command::WrapEth, Command::UnwrapWeth],
+    ),
 ];
 
 /// `execute(bytes,bytes[],uint256)`.
@@ -48,10 +55,12 @@ const FLAG_ALLOW_REVERT: u8 = 0x80;
 const COMMAND_MASK: u8 = 0x7f;
 
 /// Recipient placeholders the router replaces: 0x...01 is the caller (this
-/// account), 0x...02 the router itself. Confirmed from receipts on chain 56:
-/// a V3 swap to 0x...01 paid tx.from and a V2 swap to 0x...02 paid the router
-/// (tx 0x50c50845...), WRAP_ETH to 0x...02 deposited for the router (tx
-/// 0x3d5b6b3e...).
+/// account), 0x...02 the router itself. Confirmed on chain 56: a V3 swap to
+/// 0x...01 paid tx.from and a V2 swap to 0x...02 paid the router (tx
+/// 0x50c50845...); WRAP_ETH to 0x...02 deposited for the router (tx
+/// 0x3d5b6b3e...); UNWRAP_WETH to 0x...01 raised the sender's BNB balance by
+/// at least amountMin net of gas (tx 0xf3db6cce..., balances at blocks N-1
+/// and N).
 const MSG_SENDER: [u8; 20] = hex20("0000000000000000000000000000000000000001");
 const ADDRESS_THIS: [u8; 20] = hex20("0000000000000000000000000000000000000002");
 
@@ -62,9 +71,9 @@ fn contract_balance() -> U256 {
     U256([0, 0, 0, 1 << 63])
 }
 
-/// Token address 0 in SWEEP, TRANSFER and PAY_PORTION is BNB. Seen on chain
-/// 56: single-command TRANSFERs of token 0 whose value equals the BNB sent with
-/// the call succeed (e.g. tx 0x591d6f29...) and the router keeps no BNB.
+/// Token address 0 in SWEEP, TRANSFER and PAY_PORTION is BNB. Confirmed on
+/// chain 56: a TRANSFER of token 0 and 10^14 raised the recipient's BNB
+/// balance by exactly 10^14 (tx 0x514ec1c5..., balances at blocks N-1 and N).
 const NATIVE: [u8; 20] = [0; 20];
 
 /// Largest PAY_PORTION share, in basis points (100%).
@@ -81,11 +90,11 @@ fn refuse(m: impl std::fmt::Display) -> BignerError {
 
 pub struct UniversalRouterHandler;
 
-fn deployment(chain_id: u64, to: &[u8; 20]) -> Option<&'static str> {
+fn deployment(chain_id: u64, to: &[u8; 20]) -> Option<(&'static str, &'static [Command])> {
     if chain_id != crate::request::MAINNET {
         return None;
     }
-    DEPLOYMENTS.iter().find(|(a, _)| a == to).map(|(_, n)| *n)
+    DEPLOYMENTS.iter().find(|(a, _, _)| a == to).map(|(_, n, c)| (*n, *c))
 }
 
 impl CallHandler for UniversalRouterHandler {
@@ -205,6 +214,24 @@ impl Command {
             ],
             Command::WrapEth => vec![("recipient", addr()), ("amount", u256())],
             Command::UnwrapWeth => vec![("recipient", addr()), ("amountMin", u256())],
+        }
+    }
+
+    /// The chain-56 transaction that shows this command's effect (receipt
+    /// logs or balances), on the Infinity Universal Router.
+    pub fn evidence(self) -> &'static str {
+        match self {
+            Command::V3SwapExactIn => "0x50c508459c7df1d209be56c1fa2d0753723f7856bb184911ba576380532d3219",
+            Command::V3SwapExactOut => "0x4f86a46a43577bd899ecf8ffa11788a8124d67876265b4f71cdb2237253c365f",
+            Command::Permit2TransferFrom => "0xc27200b8aabde34af16516ede02b6d4d77f587dbdf3e175d52dc328d4362c5a7",
+            Command::Sweep => "0x4371ea63b2a1293b558a12d878ebfef236ab1b5a3ad02e9cd81dc13e7e0b907a",
+            Command::Transfer => "0x514ec1c523ec9d52c406f7200737ab32c01f858faa69a5316f99550ce410112b",
+            Command::PayPortion => "0xc27200b8aabde34af16516ede02b6d4d77f587dbdf3e175d52dc328d4362c5a7",
+            Command::V2SwapExactIn => "0x19f6c7d7644e1f70f97b91b770a0d1bd94eef9200026d3f9be50e3d568e7f655",
+            Command::V2SwapExactOut => "0x94539f54170af20a08bae778f3ebf3d25d54131173c7fad4280d49c4fcec8bd1",
+            Command::Permit2Permit => "0xe493d8900771d4d97c0fe6ba1e5c18c3221fc396f8c05c5b5ebe735c099cba47",
+            Command::WrapEth => "0x3d5b6b3eb62d6aff1ecd5e9421d32c87eb6cc24fd99757a02a8837ccf36e723e",
+            Command::UnwrapWeth => "0x19f6c7d7644e1f70f97b91b770a0d1bd94eef9200026d3f9be50e3d568e7f655",
         }
     }
 
@@ -628,7 +655,7 @@ fn named_leaves(c: Command, v: &[AbiValue]) -> Vec<(String, AbiValue)> {
 
 /// Render an `execute` call; also returns what each step's fields cover.
 pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
-    let name = deployment(call.chain_id, &call.to).ok_or_else(|| refuse("not a known Universal Router"))?;
+    let (name, allowed) = deployment(call.chain_id, &call.to).ok_or_else(|| refuse("not a known Universal Router"))?;
     let with_deadline = call.selector() == EXECUTE_DEADLINE;
     let mut types = vec![AbiType::Bytes, AbiType::Array(Box::new(AbiType::Bytes))];
     if with_deadline {
@@ -661,7 +688,8 @@ pub fn render_covered(call: &Call) -> Result<(CallDisplay, Covered)> {
     for (i, (&byte, input)) in commands.iter().zip(inputs).enumerate() {
         let step = i + 1;
         let c = Command::from_byte(byte & COMMAND_MASK)
-            .ok_or_else(|| refuse(format!("step {step} is command 0x{:02x}, which Bigner does not decode", byte & COMMAND_MASK)))?;
+            .filter(|c| allowed.contains(c))
+            .ok_or_else(|| refuse(format!("step {step} is command 0x{:02x}, which Bigner does not decode on this router", byte & COMMAND_MASK)))?;
         let AbiValue::Bytes(input) = input else {
             return Err(BignerError::internal("ABI decode returned unexpected types."));
         };
@@ -834,6 +862,15 @@ mod tests {
         assert!(!UniversalRouterHandler.matches(56, &[1; 20], EXECUTE));
         assert!(UniversalRouterHandler.matches(56, &DEPLOYMENTS[1].0, EXECUTE));
         assert!(render(&data).is_ok());
+        // The v3 Universal Router takes only the commands seen on it.
+        let v3 = |data: &[u8]| {
+            let call = Call { chain_id: 56, from: [0xaa; 20], to: DEPLOYMENTS[1].0, value: U256::ZERO, data, tokens: &tokens };
+            render_covered(&call).map(|r| r.0)
+        };
+        assert!(v3(&data).is_ok());
+        let sweep = abi::encode(&sample(Command::Sweep));
+        assert!(v3(&execute(&[0x04], vec![sweep.clone()], None)).unwrap_err().message().contains("on this router"));
+        assert!(render(&execute(&[0x04], vec![sweep], None)).is_ok());
     }
 
     #[test]

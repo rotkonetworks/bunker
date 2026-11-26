@@ -276,13 +276,18 @@ of `FILES` in `erc7730.rs` repeats the source.
   descriptors take the received token from `[0:20]` and the paid one from
   `[-20:]`, and the details say "encoded output token first".
 - **Recipients:** any `addressName` equal to the signing account reads
-  "(this account)". On the Smart Router, 0x...01 is the sender
-  (`senderAddress` in the descriptor) and 0x...02 the router; on the v3
-  SwapRouter, the zero address is the router. Either, or the router's own
-  address, reads "(router)" (`erc7730::ROUTER_SELF`). Checked from receipts
-  on chain 56: Smart Router tx 0xe60f87ad... (0x...01 paid the sender),
-  0x7ad10cf0... (0x...02 paid the router, then sweepToken), v3 SwapRouter
-  tx 0x872c3bd1... (zero recipient paid the router, then unwrapWETH9).
+  "(this account)", and a router's own address reads "(router)". The
+  routers' placeholder recipients are labelled only for the functions where
+  a chain-56 receipt showed where the output went; elsewhere (unwrapWETH9,
+  sweepToken, ...) they stay raw addresses:
+  - Smart Router 0x...01 is the sender in exactInputSingle (`senderAddress`
+    in the descriptor; tx 0xe60f87ad...).
+  - Smart Router 0x...02 is the router in exactInputSingle (tx
+    0xb3f12a4d...), exactInput (0x718981ce...), exactOutputSingle
+    (0x7ad10cf0...) and swapExactTokensForTokens (0x7703a541...).
+  - v3 SwapRouter zero address is the router in exactInput (tx
+    0x872c3bd1..., followed by unwrapWETH9).
+  These are `erc7730::ROUTER_SELF`.
 - **Router balance:** on the Smart Router an `amountIn` of 0 in
   exactInputSingle, exactInput and swapExactTokensForTokens swaps what the
   router holds (receipts of tx 0xe7fe713c... and 0x5ced6275...); it reads
@@ -376,7 +381,8 @@ Refused, for the whole transaction (never a partial view):
   past its arguments, and real chain-56 swaps carry values such as
   `4e5bdafc`, `2a6f45f2` and `854edd14`, repeated across transactions, so it
   is a tag, not a timestamp or a length-prefixed field. On the vendored
-  1inch router deployments (V4, V5, V6; chain 56 only), when the arguments
+  1inch router deployments (V4, V5, V6; chain 56 only; tagged samples were
+found for V5 and V6, none for V4), when the arguments
   are followed by exactly 4 bytes (an ABI encoding is whole 32-byte words,
   so the split is unambiguous), those bytes are accepted and listed in the
   details as "Extra data (1inch tracking)" in hex. Any other trailing data,
@@ -410,38 +416,43 @@ documents the command names and every input struct below, but publishes
 byte values only for PERMIT2_PERMIT (0x0a) and V3_SWAP_EXACT_IN (0x00). The
 others are the values in Uniswap's command table
 (https://developers.uniswap.org/docs/protocols/universal-router/concepts/commands),
-of which PancakeSwap's router is a fork; each was confirmed on chain 56 from
-real `execute` calls that decode strictly as the documented struct and whose
-receipts show the documented effect:
+of which PancakeSwap's router is a fork; that mapping is not published by
+PancakeSwap. Bigner accepts a byte on a deployment only where real chain-56
+`execute` calls to that deployment use it, decode strictly as the documented
+struct, and (on the Infinity router) the evidence transaction's receipt logs
+or balances show the documented effect:
 
-| Byte | Command | Input | Shown as |
-|---|---|---|---|
-| 0x00 | V3_SWAP_EXACT_IN | recipient, amountIn, amountOutMin, bytes path, payerIsUser | Pay, Receive at least, Recipient, Paid from, Pools; route in details |
-| 0x01 | V3_SWAP_EXACT_OUT | recipient, amountOut, amountInMax, bytes path, payerIsUser | Pay at most, Receive, ... (route encoded output first; tx 0x4f86a46a... received the first token) |
-| 0x02 | PERMIT2_TRANSFER_FROM | token, recipient, uint160 amount | Amount, From (this account, through Permit2), To |
-| 0x04 | SWEEP | token, recipient, uint160 amountMin | Token (all the router holds), At least, Recipient |
-| 0x05 | TRANSFER | token, recipient, value | Amount, From (the router), Recipient |
-| 0x06 | PAY_PORTION | token, recipient, bips | Share (bips / 100 %), Recipient; over 10000 refused |
-| 0x08 | V2_SWAP_EXACT_IN | recipient, amountIn, amountOutMin, address[] path, payerIsUser | as 0x00; path of 2 to 9 tokens |
-| 0x09 | V2_SWAP_EXACT_OUT | recipient, amountOut, amountInMax, address[] path, payerIsUser | as 0x01; `path[0]` is paid (tx 0x94539f54...) |
-| 0x0a | PERMIT2_PERMIT | ((token, uint160 amount, uint48 expiration, uint48 nonce), spender, sigDeadline), signature | Token, Allowance, Spender, Allowance expires, Signature valid until; nonce and signature in details |
-| 0x0b | WRAP_ETH | recipient, amount | Amount, WBNB to |
-| 0x0c | UNWRAP_WETH | recipient, amountMin | Amount (all the router holds), At least, BNB to |
+| Byte | Command | Input | Shown as | Evidence (Infinity router) | v3 router |
+|---|---|---|---|---|---|
+| 0x00 | V3_SWAP_EXACT_IN | recipient, amountIn, amountOutMin, bytes path, payerIsUser | Pay, Receive at least, Recipient, Paid from, Pools; route in details | 0x50c50845... | seen |
+| 0x01 | V3_SWAP_EXACT_OUT | recipient, amountOut, amountInMax, bytes path, payerIsUser | Pay at most, Receive, ...; route encoded output first | 0x4f86a46a... (received the first token) | refused |
+| 0x02 | PERMIT2_TRANSFER_FROM | token, recipient, uint160 amount | Amount, From (this account, through Permit2), To | 0xc27200b8... | refused |
+| 0x04 | SWEEP | token, recipient, uint160 amountMin | Token (all the router holds), At least, Recipient | 0x4371ea63... (USDT) | refused |
+| 0x05 | TRANSFER | token, recipient, value | Amount, From (the router), Recipient | 0x514ec1c5... (BNB; no ERC-20 TRANSFER with a logged effect was found) | refused |
+| 0x06 | PAY_PORTION | token, recipient, bips | Share (bips / 100 %), Recipient; over 10000 refused | 0xc27200b8... (30 bips paid 0.3%) | refused |
+| 0x08 | V2_SWAP_EXACT_IN | recipient, amountIn, amountOutMin, address[] path, payerIsUser | as 0x00; path of 2 to 9 tokens | 0x19f6c7d7... | seen |
+| 0x09 | V2_SWAP_EXACT_OUT | recipient, amountOut, amountInMax, address[] path, payerIsUser | as 0x01; `path[0]` is paid | 0x94539f54... | refused |
+| 0x0a | PERMIT2_PERMIT | ((token, uint160 amount, uint48 expiration, uint48 nonce), spender, sigDeadline), signature | Token, Allowance, Spender, Allowance expires, Signature valid until; nonce and signature in details | 0xe493d890... (Permit event from PancakeSwap's Permit2) | seen |
+| 0x0b | WRAP_ETH | recipient, amount | Amount, WBNB to | 0x3d5b6b3e... (v3 router) | seen |
+| 0x0c | UNWRAP_WETH | recipient, amountMin | Amount (all the router holds), At least, BNB to | 0x19f6c7d7... | seen |
 
-Placeholders, each confirmed from receipts on chain 56:
+`universal_router::Command::evidence` lists the full hashes.
+
+Placeholders, each confirmed on chain 56:
 
 - Recipient 0x...01 is the sender, shown as the account with "(this
   account)"; 0x...02 is the router, "(router)" (tx 0x50c50845...: a V2 swap
   to 0x...02 paid the router, a V3 swap to 0x...01 paid the sender; tx
-  0x3d5b6b3e...: WRAP_ETH to 0x...02 deposited for the router).
+  0x3d5b6b3e...: WRAP_ETH to 0x...02 deposited for the router; tx
+  0xf3db6cce...: UNWRAP_WETH to 0x...01 raised the sender's BNB balance by
+  more than amountMin net of gas, from balances at blocks N-1 and N).
 - Amount 2^255 in WRAP_ETH, and in a swap paid by the router, is the
   router's whole balance (tx 0x50c50845...: a V3 swap with it paid exactly
   what the previous step left): "everything the router holds of USDT".
-- Token address 0 in SWEEP, TRANSFER and PAY_PORTION is BNB. This is
-  inferred, not read from a receipt (native transfers leave no log, and
-  public RPCs keep no old balances): single-command TRANSFERs of token 0
-  whose amount equals the BNB sent succeed (e.g. tx 0x591d6f29...) and the
-  router holds no BNB afterwards.
+- Token address 0 in SWEEP, TRANSFER and PAY_PORTION is BNB (tx
+  0x514ec1c5...: a TRANSFER of token 0 and 10^14 raised the recipient's BNB
+  balance by exactly 10^14). Shown for SWEEP and PAY_PORTION by the same
+  rule; no receipt was checked for those two with token 0.
 
 Each command is a numbered step ("Step N of M", fields "N. ...", details
 "Step N: ..."). A step with the allow-revert flag reads "(allowed to fail)"
@@ -454,7 +465,8 @@ two-argument `execute`, which has no deadline. Every leaf of every input is a
 field or a detail; `universal_router::tests::every_argument_is_on_the_review`
 checks each command.
 
-Refused: any other command byte, including INFI_SWAP (0x10; its Infinity
+Refused: any command byte not accepted on that deployment (see the table),
+including INFI_SWAP (0x10; its Infinity
 action encoding is not published in a form Bigner may use), the stable-swap
 commands, BALANCE_CHECK_ERC20, batch permits and transfers, position-manager
 calls and sub-plans; more than 8 commands; command and input counts that
