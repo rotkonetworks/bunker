@@ -366,15 +366,26 @@ pub fn near_unlimited(amount: &U256, decimals: Option<u8>) -> bool {
 
 const TRANSFER: [u8; 4] = [0xa9, 0x05, 0x9c, 0xbb];
 const APPROVE: [u8; 4] = [0x09, 0x5e, 0xa7, 0xb3];
+/// `transferFrom(address,address,uint256)`; ERC-721 shares it.
+const TRANSFER_FROM: [u8; 4] = [0x23, 0xb8, 0x72, 0xdd];
+/// `increaseAllowance(address,uint256)` and `decreaseAllowance(address,uint256)`
+/// (OpenZeppelin ERC-20 and BEP-20; BSC-USD has both, checked in its bytecode).
+const INCREASE_ALLOWANCE: [u8; 4] = [0x39, 0x50, 0x93, 0x51];
+const DECREASE_ALLOWANCE: [u8; 4] = [0xa4, 0x57, 0xc2, 0xd7];
 
 pub struct Erc20Handler;
 
 impl CallHandler for Erc20Handler {
     fn matches(&self, _chain_id: u64, _to: &[u8; 20], selector: [u8; 4]) -> bool {
-        selector == TRANSFER || selector == APPROVE
+        [TRANSFER, APPROVE, TRANSFER_FROM, INCREASE_ALLOWANCE, DECREASE_ALLOWANCE].contains(&selector)
     }
 
     fn render(&self, call: &Call) -> Result<CallDisplay> {
+        match call.selector() {
+            TRANSFER_FROM => return transfer_from(call),
+            INCREASE_ALLOWANCE | DECREASE_ALLOWANCE => return change_allowance(call),
+            _ => {}
+        }
         let args = abi::decode(&[AbiType::Address, AbiType::Uint(256)], call.args())?;
         let (AbiValue::Address(who), AbiValue::Uint(amount)) = (&args[0], &args[1]) else {
             return Err(BignerError::internal("ABI decode returned unexpected types."));
@@ -425,6 +436,73 @@ impl CallHandler for Erc20Handler {
             })
         }
     }
+}
+
+fn transfer_from(call: &Call) -> Result<CallDisplay> {
+    let args = abi::decode(&[AbiType::Address, AbiType::Address, AbiType::Uint(256)], call.args())?;
+    let (AbiValue::Address(from), AbiValue::Address(to), AbiValue::Uint(amount)) = (&args[0], &args[1], &args[2]) else {
+        return Err(BignerError::internal("ABI decode returned unexpected types."));
+    };
+    let mut warnings = Vec::new();
+    let info = call.tokens.info(call.chain_id, &call.to);
+    if info.is_none() {
+        warnings.push(UNKNOWN_CONTRACT_WARNING.to_string());
+    }
+    let from_text = if *from == call.from {
+        format!("{} (this account)", checksum_address(from))
+    } else {
+        warnings.push(format!(
+            "This moves tokens out of {}, not this account, using an allowance that address gave this account.",
+            checksum_address(from)
+        ));
+        checksum_address(from)
+    };
+    let to_text = if *to == call.from { format!("{} (this account)", checksum_address(to)) } else { checksum_address(to) };
+    if *to == call.to {
+        warnings.push("The recipient is the token contract itself; tokens sent there are usually lost.".into());
+    }
+    Ok(CallDisplay {
+        title: "Move tokens with an allowance".into(),
+        fields: vec![
+            ReviewField::new("Token", token_label(info.as_ref(), &call.to), FieldKind::Raw),
+            ReviewField::new("From", from_text, if *from == call.from { FieldKind::Raw } else { FieldKind::Address }),
+            ReviewField::new("To", to_text, if *to == call.from { FieldKind::Raw } else { FieldKind::Address }),
+            ReviewField::new("Amount", token_amount(info.as_ref(), amount), FieldKind::TokenAmount),
+        ],
+        details: Vec::new(),
+        warnings,
+    })
+}
+
+fn change_allowance(call: &Call) -> Result<CallDisplay> {
+    let args = abi::decode(&[AbiType::Address, AbiType::Uint(256)], call.args())?;
+    let (AbiValue::Address(spender), AbiValue::Uint(amount)) = (&args[0], &args[1]) else {
+        return Err(BignerError::internal("ABI decode returned unexpected types."));
+    };
+    let increase = call.selector() == INCREASE_ALLOWANCE;
+    let mut warnings = Vec::new();
+    let info = call.tokens.info(call.chain_id, &call.to);
+    if info.is_none() {
+        warnings.push(UNKNOWN_CONTRACT_WARNING.to_string());
+    }
+    if increase {
+        if near_unlimited(amount, info.as_ref().map(|t| t.decimals)) {
+            warnings.push("Near-unlimited increase: the spender will be able to move all of this token from this address, now and later.".into());
+        } else if !amount.is_zero() {
+            warnings.push("The spender will be able to move this much more of the token from this address.".into());
+        }
+        warnings.push("This adds to the spender's current allowance, which the review cannot show; the new total may be higher than this amount.".into());
+    }
+    Ok(CallDisplay {
+        title: if increase { "Increase token allowance" } else { "Decrease token allowance" }.into(),
+        fields: vec![
+            ReviewField::new("Token", token_label(info.as_ref(), &call.to), FieldKind::Raw),
+            ReviewField::new("Spender", checksum_address(spender), FieldKind::Address),
+            ReviewField::new(if increase { "Increase by" } else { "Decrease by" }, token_amount(info.as_ref(), amount), FieldKind::TokenAmount),
+        ],
+        details: Vec::new(),
+        warnings,
+    })
 }
 
 #[cfg(test)]
