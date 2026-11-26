@@ -1,3 +1,4 @@
+import com.android.build.api.variant.impl.VariantOutputImpl
 import java.util.Properties
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
@@ -188,6 +189,11 @@ androidComponents {
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdk, CargoNdkBuild::jniLibsDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(uniffiBindings, UniffiKotlinBindings::kotlinDir)
+        // APK names: Bunker.apk (release, signed or not) and Bunker-debug.apk.
+        // AGP 9 dropped the old applicationVariants API; outputFileName is
+        // only reachable through VariantOutputImpl.
+        val apkName = if (variant.buildType == "release") "Bunker.apk" else "Bunker-${variant.name}.apk"
+        variant.outputs.forEach { (it as? VariantOutputImpl)?.outputFileName?.set(apkName) }
         tasks.matching { it.name == "pre${name}Build" }.configureEach {
             dependsOn(cargoNdk, uniffiBindings)
         }

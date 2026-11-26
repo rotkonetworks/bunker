@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ system splash screen: the mark on the page colour. These
+         are platform attributes, so no androidx.core-splashscreen dependency. -->
+    <style name="Theme.Bunker" parent="Base.Theme.Bunker">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/bunker_splash_icon</item>
+        <item name="android:windowSplashScreenBackground">@color/bunker_background</item>
+    </style>
+</resources>
