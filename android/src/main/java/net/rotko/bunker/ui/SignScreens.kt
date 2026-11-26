@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
+import net.rotko.bunker.R
 import net.rotko.bunker.Screen
 import uniffi.bunker_core.BunkerException
 import uniffi.bunker_core.FieldKind
@@ -145,7 +146,12 @@ fun ScanScreen(vm: AppViewModel) {
         val scanned = session.result
         LaunchedEffect(scanned) { if (scanned != null) vm.onScanned(scanned.urType, scanned.cbor) }
 
-        Text("Point the camera at the QR code in MetaMask or Rabby, or at a signed token list.", color = Tokens.TextMuted)
+        IllustratedLine(
+            R.drawable.bunker_scan,
+            "A QR code passing through the bunker door",
+            "Pass the transaction through the slot.",
+            "Point the camera at the QR code in MetaMask or Rabby, or at a signed token list.",
+        )
         Spacer(Modifier.height(12.dp))
         QrScanner(
             onText = session::feed,
@@ -282,11 +288,16 @@ private fun FieldBlock(label: String, value: String, kind: FieldKind) {
 @Composable
 fun SignedScreen(vm: AppViewModel) {
     val encoder = vm.signature
-    Page("Signed", onBack = null) {
+    Page(null, onBack = null) {
         if (encoder == null) {
             Text("Nothing to show.", color = Tokens.TextMuted)
         } else {
-            Text("Scan this with MetaMask or Rabby.", style = MaterialTheme.typography.titleMedium)
+            IllustratedLine(
+                R.drawable.bunker_signed,
+                "A signed QR code coming out of the bunker",
+                "Signed. Hand it back.",
+                "Scan this with MetaMask or Rabby.",
+            )
             Spacer(Modifier.height(16.dp))
             val animated = remember(encoder) { encoder.partCount() > 1u }
             // Done closes the encoder before this screen leaves composition;

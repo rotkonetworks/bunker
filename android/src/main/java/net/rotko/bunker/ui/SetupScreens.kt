@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
+import net.rotko.bunker.R
 import net.rotko.bunker.Screen
 import net.rotko.bunker.WordPicker
 
@@ -159,7 +160,12 @@ fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
 fun SetupDoneScreen(vm: AppViewModel) {
     val address = vm.account?.addresses?.firstOrNull()
     Page("Account ready", onBack = null) {
-        Text("Your recovery phrase is stored encrypted on this phone.", color = Tokens.TextMuted)
+        IllustratedLine(
+            R.drawable.bunker_keys_bunkered,
+            "A key inside the bunker",
+            "Your keys stay bunkered.",
+            "Your recovery phrase is stored encrypted on this phone.",
+        )
         if (address != null) {
             Spacer(Modifier.height(16.dp))
             Card {

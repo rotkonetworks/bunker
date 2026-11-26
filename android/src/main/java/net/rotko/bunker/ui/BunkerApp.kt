@@ -1,6 +1,7 @@
 package net.rotko.bunker.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,11 +31,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
 import net.rotko.bunker.PublicAccount
+import net.rotko.bunker.R
 import net.rotko.bunker.Screen
 import net.rotko.bunker.SeedState
 
@@ -70,7 +75,14 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Bunker", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
+                Image(
+                    painterResource(R.drawable.bunker_lockup),
+                    contentDescription = "Bunker",
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart,
+                    modifier = Modifier.width(144.dp).height(28.dp), // 268 x 52 scaled
+                )
+                Spacer(Modifier.height(6.dp))
                 Text("Cold signer for BNB Smart Chain", style = MaterialTheme.typography.bodyMedium, color = Tokens.TextMuted)
             }
             TextButton(onClick = { vm.navigate(Screen.Settings) }) { Text("Settings") }
@@ -78,7 +90,17 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
         Spacer(Modifier.height(16.dp))
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            AirGapBanner()
+            // One reading of the radios for the header and the banner.
+            val airGap = rememberAirGapStatus()
+            if (vm.seedState != SeedState.None) {
+                Illustration(
+                    if (airGap.isAirGapped) R.drawable.bunker_header_sealed else R.drawable.bunker_header_exposed,
+                    if (airGap.isAirGapped) "Bunker sealed" else "Bunker exposed",
+                    height = 80.dp,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            AirGapBanner(airGap, keysStored = vm.seedState == SeedState.Ready)
             Spacer(Modifier.height(16.dp))
             val account = vm.account
             when {
@@ -119,7 +141,9 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
 private fun NoAccount(vm: AppViewModel) {
     Card {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("No account yet", style = MaterialTheme.typography.titleMedium)
+            Illustration(R.drawable.bunker_keys_bunkered, "A key inside the bunker", height = 96.dp)
+            Spacer(Modifier.height(12.dp))
+            Text("Your keys stay bunkered.", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Text(
                 "Create a new recovery phrase or import one you already have.",

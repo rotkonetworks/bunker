@@ -1,10 +1,12 @@
 package net.rotko.bunker.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -20,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -27,6 +30,7 @@ import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
 import net.rotko.bunker.BuildConfig
 import net.rotko.bunker.Core
+import net.rotko.bunker.R
 import net.rotko.bunker.Screen
 import net.rotko.bunker.SeedState
 
@@ -82,6 +86,8 @@ fun SettingsScreen(vm: AppViewModel, auth: Authenticator) {
         InfoRow("App", BuildConfig.VERSION_NAME)
         InfoRow("Core", core.getOrElse { "failed to load: ${it.message}" }, error = core.isFailure)
         Spacer(Modifier.height(12.dp))
+        Image(painterResource(R.drawable.bunker_mark), contentDescription = "Bunker mark", modifier = Modifier.width(37.dp).height(40.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             "Bunker is an offline signer for BNB Smart Chain. It is an independent " +
                 "project and is not affiliated with BNB Chain.",
@@ -108,6 +114,8 @@ fun RevealScreen(vm: AppViewModel) {
 fun WipeScreen(vm: AppViewModel) {
     var typed by remember { mutableStateOf("") }
     Page("Wipe", onBack = { vm.back() }) {
+        Illustration(R.drawable.bunker_wipe, "The bunker door blown open", height = 96.dp)
+        Spacer(Modifier.height(16.dp))
         AlertBox(
             "This deletes your recovery phrase from this phone",
             listOf(
