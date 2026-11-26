@@ -425,9 +425,9 @@ testnet SwapRouter and Smart Router bytecode is the mainnet bytecode apart
 from immutables (WBNB, factory and position-manager addresses) and, for the
 Smart Router, the compiler metadata. The testnet v2 Router is a different
 build (shorter bytecode); every v2 selector above appears in it. The v2
-Router descriptor treats both WBNBs as BNB when they end or start a route
-(the router requires its own `WETH()` there, so the other chain's WBNB can
-only appear in a call that reverts). The v3 SwapRouter and PancakeSwap's
+Router descriptor's `nativeCurrencyAddress` names both WBNBs; `erc7730.rs`
+(`WRAPPED_NATIVE`) shows each as BNB only on its own chain, and as an
+(unknown) token on the other. The v3 SwapRouter and PancakeSwap's
 Permit2 have the same address on both chains, so for them only the chain id
 and the Testnet setting tell the chains apart.
 
@@ -849,7 +849,10 @@ to be the seed's. No export was added for typed data or messages.
 ## Tokens
 
 `display::Tokens` is the only source of symbols and decimals: the built-in
-table `BSC_TOKENS` first, then the signed token list, if the app passed one.
+table of the review's chain first (`BSC_TOKENS` on 56, `BSC_TESTNET_TOKENS`
+on 97; an address is looked up in its own chain's table only), then the
+signed token list, if the app passed one. `BSC_TESTNET_TOKENS` holds the
+testnet WBNB only (source: [ERC-7730 clear signing](#erc-7730-clear-signing)).
 Every entry in `BSC_TOKENS` names its source:
 
 - BSC-USD (USDT), USDC, WBNB, BTCB and ETH.
@@ -905,8 +908,8 @@ this.
 
 - **Lookup order:** the built-in table first, then the list.
 - **Ignored entries:** a list entry is ignored if its address is in the
-  built-in table with another symbol or decimals, or if it uses a built-in
-  token's symbol (letter case ignored) at another address. A review that
+  built-in table of the list's chain with another symbol or decimals, or if
+  it uses a symbol of that table (letter case ignored) at another address. A review that
   touches an ignored entry gets a warning. Amounts are shown by symbol alone,
   so a second "USDT" would read as the real one. `TokenListInfo.ignored`
   lists these entries for the import screen, and the tool refuses to build a

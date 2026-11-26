@@ -258,7 +258,9 @@ fn v2_router_on_testnet() {
 #[test]
 fn trailing_bytes_are_refused_on_testnet() {
     // A real chain-97 swapExactTokensForTokens with 32 bytes after its
-    // arguments (a bot's tag): not canonical, so refused, as on mainnet.
+    // arguments: not canonical, so refused, as on mainnet. (The scan found
+    // two such calls, both from one sender, each with a different
+    // random-looking last word; what appends it is unknown.)
     let n = "real97_trailing32_v2router_swapExactTokensForTokens";
     let v = vector(n);
     match review_on(97, &v.to, &v) {
@@ -359,29 +361,36 @@ fn mainnet_contracts_are_refused_on_testnet() {
         cannot_display(review_on(97, &unhex(mainnet), &v), n);
     }
     // The Smart Router's mainnet address on testnet, with Smart Router
-    // calldata (exactInputSingle, cast): refused.
-    let data = unhex(
-        "04e45aaf000000000000000000000000ae13d989dac2f0debff460ac112a837c89baa7cd\
-         00000000000000000000000078867bbeef44f2326bf8ddd1941a4439382ef2a7\
-         00000000000000000000000000000000000000000000000000000000000009c4\
-         0000000000000000000000009858effd232b4033e47d90003d41ec34ecaeda94\
-         000000000000000000000000000000000000000000000000002b854f627fa000\
-         00000000000000000000000000000000000000000000000000000000000003e8\
-         0000000000000000000000000000000000000000000000000000000000000000",
-    );
-    let v = Vector {
-        to: Vec::new(),
-        value: 0,
-        data,
-    };
+    // calldata: refused. (Its testnet address is the mainnet TickLens.)
+    let v = vector("cast97_smartrouter_exactInputSingle");
     cannot_display(
         review_on(97, &unhex("0x13f4ea83d0bd40e75c8222255bc855a974568dd4"), &v),
         "mainnet Smart Router on 97",
     );
-    let r = review_on(97, &unhex("0x9a489505a00ce272eaa5e07dba6491314cae3796"), &v).unwrap();
+    let r = shown("cast97_smartrouter_exactInputSingle");
     assert_eq!(
         field(&r, "Contract"),
         "PancakeSwap Smart Router 0x9a489505a00cE272eAa5e07Dba6491314CaE3796"
+    );
+}
+
+#[test]
+fn each_wbnb_is_bnb_on_its_own_chain_only() {
+    // Testnet router, testnet WBNB at the end of the route: BNB out.
+    let r = shown("cast97_v2router_swapExactTokensForETH");
+    assert_eq!(field(&r, "Minimum to receive"), "0.01225 BNB");
+    // Testnet router, mainnet WBNB at the end: an unknown token on 97.
+    let r = shown("cast97_v2router_swapExactTokensForETH_mainnetWbnb");
+    assert_eq!(
+        field(&r, "Minimum to receive"),
+        "12250000000000000 raw units of unknown token 0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+    );
+    // Mainnet router on chain 56, testnet WBNB at the end: an unknown token.
+    let v = vector("cast97_v2router_swapExactTokensForETH");
+    let r = review_on(56, &unhex(MAINNET_V2), &v).unwrap();
+    assert_eq!(
+        field(&r, "Minimum to receive"),
+        format!("12250000000000000 raw units of unknown token {TESTNET_WBNB}")
     );
 }
 
@@ -421,31 +430,19 @@ fn pancakeswap_permit2_on_testnet() {
 
 #[test]
 fn permit2_domain_must_match_the_request_chain() {
-    // A chain 56 domain with Testnet on: the mainnet error, with or without
-    // a request chain of 97 (with one, the two disagree).
+    // A chain 56 domain with Testnet on: the mainnet error; named in a chain
+    // 97 request, the two disagree.
     let doc56 = permit_single(56);
     let e = review(&typed_request(&doc56, None), true).unwrap_err();
     assert!(matches!(e, BunkerError::MainnetRequest { .. }), "{e:?}");
     let e = review(&typed_request(&doc56, Some(97)), true).unwrap_err();
-    assert!(
-        matches!(
-            e,
-            BunkerError::WrongChain { .. } | BunkerError::MainnetRequest { .. }
-        ),
-        "{e:?}"
-    );
+    assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
     // A chain 97 domain with Testnet off, or named in a chain 56 request.
     let doc97 = permit_single(97);
     let e = review(&typed_request(&doc97, None), false).unwrap_err();
     assert!(matches!(e, BunkerError::TestnetRequest { .. }), "{e:?}");
     let e = review(&typed_request(&doc97, Some(56)), false).unwrap_err();
-    assert!(
-        matches!(
-            e,
-            BunkerError::WrongChain { .. } | BunkerError::TestnetRequest { .. }
-        ),
-        "{e:?}"
-    );
+    assert!(matches!(e, BunkerError::WrongChain { .. }), "{e:?}");
 }
 
 #[test]

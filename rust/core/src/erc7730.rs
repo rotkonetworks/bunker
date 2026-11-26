@@ -191,6 +191,20 @@ const ROUTER_SELF: &[(&str, &str, &str, [u8; 20])] = &[
         [0; 20],
     ),
 ];
+
+/// WBNB on each chain (`nativeCurrencyAddress` of the v2 Router names both):
+/// shown as BNB only on its own chain, as a token elsewhere.
+const WRAPPED_NATIVE: &[(u64, [u8; 20])] = &[
+    (
+        crate::request::MAINNET,
+        crate::display::hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"),
+    ),
+    (
+        crate::request::TESTNET,
+        crate::display::hex20("ae13d989dac2f0debff460ac112a837c89baa7cd"),
+    ),
+];
+
 const ADDRESS_TWO: [u8; 20] = crate::display::hex20("0000000000000000000000000000000000000002");
 
 /// Router descriptors: an address equal to the router's own deployment reads
@@ -1626,12 +1640,17 @@ fn render_field(
                 )));
             }
             let unlimited = threshold.as_ref().is_some_and(|t| ge(amount, t));
-            let info = if native.contains(&addr) {
+            // A chain's WBNB stands for BNB on that chain only.
+            let is_native = native.contains(&addr)
+                && WRAPPED_NATIVE
+                    .iter()
+                    .all(|(c, a)| *a != addr || *c == call.chain_id);
+            let info = if is_native {
                 None
             } else {
                 call.tokens.info(call.chain_id, &addr)
             };
-            let decimals = if native.contains(&addr) {
+            let decimals = if is_native {
                 Some(18)
             } else {
                 info.as_ref().map(|t| t.decimals)
@@ -1643,7 +1662,7 @@ fn render_field(
                     "{label}: the amount is near-unlimited, far more than any real balance."
                 ));
             }
-            let text = if native.contains(&addr) {
+            let text = if is_native {
                 if unlimited {
                     format!("{message} BNB")
                 } else {
