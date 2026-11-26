@@ -65,9 +65,9 @@ private fun type(size: Int, weight: FontWeight = FontWeight.Normal, line: Double
     TextStyle(fontSize = size.sp, fontWeight = weight, lineHeight = line.em)
 
 /**
- * One type scale, system font stack (no bundled fonts): titles 30/24/21/17,
- * labels 16/14/12, body 16/14/12. Hierarchy comes from size and colour
- * first, weight second.
+ * Bunker's type scale on the system font stack (no bundled fonts): titles
+ * 30/24/21/17 sp, labels 16/14/12, body 16/14/12. Size and muted colour
+ * carry the levels; weight stays at regular to semibold.
  */
 private val BunkerTypography = Typography(
     headlineLarge = type(30, FontWeight.SemiBold, 1.2),

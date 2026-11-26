@@ -91,5 +91,5 @@ object KeySetRouting {
     }
 
     private fun notLoaded(sets: List<KeySetRef>): String =
-        "Unlock " + sets.joinToString(", ") { "\"${it.name}\"" } + " in Key sets first."
+        "Unlock " + sets.joinToString(", ") { "\"${it.name}\"" } + " in Key sets first, or delete it if it is locked out."
 }

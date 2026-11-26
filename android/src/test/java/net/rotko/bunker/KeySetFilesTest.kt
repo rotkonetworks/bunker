@@ -112,6 +112,15 @@ class KeySetFilesTest {
         assertArrayEquals(legacySeed, File(tmp.root, "seed.v1.bin").readBytes())
     }
 
+    /** A failed migration leaves seed.v1.bin in place: id 1 (its alias) is not handed out. */
+    @Test
+    fun idOneIsNotGivenAwayWhileTheLegacySeedIsThere() {
+        writeLegacy()
+        val f = files()
+        assertEquals(2, f.allocate())
+        assertTrue(File(tmp.root, "seed.v1.bin").exists())
+    }
+
     @Test
     fun aCacheWithoutASeedIsNotMigrated() {
         writeLegacy(seed = false)

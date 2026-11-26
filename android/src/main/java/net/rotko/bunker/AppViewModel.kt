@@ -265,6 +265,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "+": the name screen, then create or import. */
     fun startAddKeySet() {
+        // Storage that failed to migrate is not added to until a restart fixes it.
+        storageProblem?.let {
+            error = it
+            return
+        }
         pendingName = KeySetFiles.defaultName(files.lastId() + 1)
         navigate(Screen.AddKeySet)
     }

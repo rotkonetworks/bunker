@@ -58,7 +58,11 @@ class KeySetFiles(private val root: File, private val deleteAlias: (String) -> U
      * it is returned, so a crash never hands it out twice.
      */
     fun allocate(): Int {
-        val id = lastId() + 1
+        // Id 1 means 0.1's Keystore alias: while 0.1's seed file is still
+        // unmigrated (a failed migration), a new key set must not take it,
+        // or making its key would delete the old wallet's.
+        val legacy = legacySource(File(root, LEGACY_SEED_FILE)) != null
+        val id = (lastId() + 1).let { if (it == 1 && legacy) 2 else it }
         dir.mkdirs()
         writeLastId(id)
         check(setDir(id).mkdirs() || setDir(id).isDirectory) { "cannot create key set directory" }
