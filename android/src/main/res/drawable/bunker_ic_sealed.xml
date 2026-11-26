@@ -13,9 +13,9 @@
         <path
             android:fillColor="@color/bunker_yellow"
             android:fillType="evenOdd"
-            android:pathData="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z" />
+            android:pathData="M30,76V48A24,24 0 0 1 78,48V76Z M54,32A18,18 0 1 0 54,68A18,18 0 1 0 54,32Z M54,38A12,12 0 1 0 54,62A12,12 0 1 0 54,38Z" />
         <path
             android:fillColor="@color/bunker_yellow"
-            android:pathData="M36,39H45V45H36Z M36,55H45V61H36Z M63,46H72V54H63Z" />
+            android:pathData="M35,39H47V45H35Z M35,55H47V61H35Z M62,46H73V54H62Z" />
     </group>
 </vector>

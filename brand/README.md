@@ -90,8 +90,10 @@ Its farthest point is 30.1 dp from the centre, inside the 33 dp safe radius.
 ## Wordmark
 
 "BUNKER" in geometric stencil capitals drawn as paths: cap height 40, stroke
-8, and a 3-unit stencil gap between each stem and the rest of its letter. The
-gaps all fall on the left of the letters, which gives a steady rhythm. The
+8, and 3-unit stencil gaps. In B, K, E and R the gap separates the stem from
+the rest of the letter, so the cuts fall on the same side and set a steady
+rhythm. U is cut at the bottom centre, and N where the diagonal meets each
+stem. The
 wordmark is 204 × 40. The horizontal lockup is 268 × 52 (mark 48 × 52, gap 16,
 wordmark set 6 below the mark's top).
 
