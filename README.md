@@ -12,8 +12,10 @@ Bunker is an independent project. It is not affiliated with BNB Chain.
 
 ## Status
 
-Early, untested on devices. The app creates or imports one recovery phrase,
-stores it encrypted under an Android Keystore key, pairs with MetaMask and
+Early, untested on devices. The app creates or imports one wallet (a
+24-word recovery phrase, or SLIP-39 shares; it also restores from SLIP-39
+shares and Banana Split QR backups), stores it encrypted under an Android
+Keystore key, pairs with MetaMask and
 Rabby, and scans, reviews and signs BNB transfers, ERC-20 transfers,
 approvals and allowance changes, WBNB wrapping, PancakeSwap swaps and
 liquidity (v2 Router, v3 SwapRouter, Smart Router, Universal Router) and the
@@ -48,7 +50,60 @@ built into the app before importing anything.
   [rust/core/README.md](rust/core/README.md#signed-token-list) for the
   format, the key constant and the maintainer tool.
 
-## How the recovery phrase is stored
+## Backups: recovery phrase, SLIP-39 shares, Banana Split
+
+Bunker holds one wallet of one of two kinds:
+
+- **BIP39 recovery phrase** (12 to 24 words). "Create account" makes 24
+  words; "Import account" takes a phrase, or recovers one from a Banana
+  Split backup.
+- **SLIP-39 shares** ("Create account" -> "Split into shares"). The wallet's
+  256-bit secret is split into N shares of 33 words, any M of which restore
+  it (one group, 2 <= M <= N <= 16; presets 2 of 3 and 3 of 5). Fewer than M
+  shares reveal nothing. An optional passphrase (typed twice) encrypts the
+  secret; a wrong passphrase gives a different, empty wallet without an
+  error. Shares are created with the extendable flag and iteration
+  exponent 1, as the current SLIP-0039 text asks.
+
+SLIP-39 trade-offs, also shown before creation:
+
+- A SLIP-39 wallet has no 24-word form. It can be restored in Bunker,
+  Trezor or Keystone; most phone and browser wallets cannot restore it.
+- An existing 24-word wallet cannot be converted: a SLIP-39 wallet has new
+  addresses, and the funds have to be moved to them.
+- The shares are shown once, one at a time, and then checked (two words
+  from each of M shares). Bunker stores the wallet's master secret, never
+  the shares or the passphrase, so it cannot show the shares again.
+
+Restoring:
+
+- **SLIP-39** ("Import account" -> "SLIP-39 shares"): type each share with
+  Bunker's keyboard (the 1024-word SLIP-39 list). Each share's checksum and
+  its fit with the shares already entered are checked as it is added;
+  progress is shown per backup ("1 of 2 shares entered", or groups for
+  multi-group backups from other devices). Then the passphrase (empty
+  allowed), and Bunker shows the first address so you can confirm it is the
+  wallet you expect before storing it. 128-, 256- and 512-bit backups are
+  accepted (20, 33 or 59 words).
+- **Banana Split** ("Import account" -> "Restore from Banana Split"): scan
+  the printed QR codes (plain JSON, not UR). That screen accepts nothing
+  but Banana Split shares, each at most 2048 characters. Once enough are
+  scanned, type the passphrase printed with them; the recovered text must be
+  an English BIP39 phrase, and is stored as a normal BIP39 wallet marked
+  "restored from Banana Split". Make Banana Split backups at
+  [bs.parity.io](https://bs.parity.io), ideally on a computer that is
+  offline while you use it, since the phrase is typed into that page.
+
+Settings -> Wallet backup shows the kind and backup method ("24-word
+recovery phrase", "SLIP-39 shares: any 2 of 3", "12-word recovery phrase,
+restored from Banana Split"). "Check my backup" asks for four random words
+of the phrase, or for enough shares and the passphrase, and compares them
+with the stored wallet inside the core (after an unlock).
+
+Passphrases are typed on Bunker's own ASCII keyboard, like the words: the
+system keyboard never sees them.
+
+## How the wallet is stored
 
 - AES-256-GCM, with a key generated inside the Android Keystore (StrongBox
   when available, otherwise the TEE). The key never leaves secure hardware.
@@ -61,8 +116,13 @@ built into the app before importing anything.
   Android may not apply that flag (not yet verified on devices). If the key
   is invalidated, wipe Bunker and import the phrase again.
 - The ciphertext is in the app's no-backup directory, and backup is off.
+- What is encrypted is the core's wallet secret: a format byte, the kind,
+  and either the normalised phrase (plus whether it came from Banana
+  Split) or the SLIP-39 master secret with the share parameters (identifier,
+  flags, thresholds; no share, no passphrase). The app passes it to the core
+  as bytes and wipes its copy after each use; the core wipes its own.
 - Words are entered with Bunker's own keyboard, which only offers words from
-  the BIP39 list: there is no text field, so the system keyboard, autofill
+  the BIP39 (or SLIP-39) list: there is no text field, so the system keyboard, autofill
   and the clipboard never see the phrase. A newly created phrase stays
   covered until you tap to show it, and is covered again whenever Bunker
   leaves the screen.

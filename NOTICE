@@ -94,6 +94,59 @@ rust/core/tests/pancakeswap_vectors.txt (real_* lines): calldata, value and
 sender of public chain-56 transactions, fetched from a public RPC.
 
 ------------------------------------------------------------------------------
+SLIP-0039 and python-shamir-mnemonic
+(https://github.com/trezor/python-shamir-mnemonic), MIT
+
+rust/core/src/slip39.rs is written from the SLIP-0039 specification
+(https://github.com/satoshilabs/slips/blob/master/slip-0039.md). The
+reference implementation python-shamir-mnemonic, at commit
+4c63da0a50696e58b48f300737c4b540928d134c (0.3.1), was used to check
+behaviour on invalid input. No code is copied. Taken from it:
+
+- rust/core/src/slip39_wordlist.txt: shamir_mnemonic/wordlist.txt, unchanged
+  (SHA-256 bcc45553...eec3, identical to slip-0039/wordlist.txt in the
+  SLIPs repository).
+- rust/core/tests/slip39_vectors.json: vectors.json, unchanged.
+- rust/core/tests/slip39.rs (PYTHON_SETS): shares generated with its
+  generate_mnemonics.
+
+Copyright 2019 SatoshiLabs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software
+without restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT
+OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+banana-recovery-rust (https://github.com/paritytech/banana-recovery-rust),
+Apache-2.0
+
+A dependency of rust/core, pinned to commit
+a6d8d3214fa1abccca4a64a73a34d610ed02cb10 (the crates.io package named
+"banana-recovery" is a different, GPL-3.0 fork and is not used). Its test
+vectors (SCAN_* and PASSPHRASE_* in its src/tests.rs) are copied into
+rust/core/tests/banana.rs. Its README says it follows the published
+JavaScript of Banana Split; Bunker relies on the crate as published and
+did not read that JavaScript (GPL-3.0).
+
+Banana Split itself (https://github.com/paritytech/banana_split) is
+GPL-3.0: none of its code was read or copied. One test set in
+rust/core/tests/banana.rs was made by running the published web app
+(bs.parity.io) offline and scanning the QR codes it rendered.
+
+------------------------------------------------------------------------------
 Keystone 3 firmware (https://github.com/KeystoneHQ/keystone3-firmware), MIT
 
 Used in rust/core:

@@ -16,8 +16,14 @@ for the Android library.
 
 ## Flow
 
-1. Setup: `generate_mnemonic()` or `validate_mnemonic(typed)`, then store the
-   returned phrase (Android Keystore-encrypted, app side).
+The app stores a **wallet secret**: opaque bytes made by the core (see
+[Wallet secrets](#wallet-secrets)) and passed to the `wallet_*` functions,
+which behave exactly like the phrase functions below. The phrase functions
+are unchanged and stay for tests and tools.
+
+1. Setup: `generate_mnemonic()` then `bip39_wallet_secret(phrase)`, or
+   `slip39_create(...)`, or a restore (`Slip39Restore`, `BananaRestore`);
+   store the returned secret (Android Keystore-encrypted, app side).
 2. Pairing: `export_account(phrase, 200)` and loop `next_part()` on screen.
    In MetaMask choose "Add hardware wallet" and then "QR-based"; Rabby works the same way.
 3. Signing: feed every camera string to a `UrDecoder` until `complete`, then
@@ -66,6 +72,120 @@ derives the signing key and requires its address to equal the one the public
 check derived. `tests/vectors.rs` checks
 that both review functions agree, results and errors alike, on every vector,
 every truncation and every single-bit mutation.
+
+## Wallet secrets
+
+`wallet.rs`. Versioned, parsed strictly (anything else is `Malformed`):
+
+```text
+0x01 0x01 origin(1) phrase                       BIP39: normalised English phrase, UTF-8;
+                                                 origin 0 = typed/created, 1 = Banana Split
+0x01 0x02 id(2) ext(1) e(1) GT(1) G(1) T(1) N(1) len(1) master_secret(len)
+                                                 SLIP-39: identifier (15 bits, BE), extendable
+                                                 flag, iteration exponent, group threshold and
+                                                 count, member threshold (0 if G > 1), member
+                                                 count (0 = unknown, i.e. restored); len 16/32/64
+```
+
+The BIP32 seed is the BIP39 seed (empty passphrase) for `Bip39`, and the
+decrypted SLIP-39 master secret for `Slip39` (SLIP-0039, "BIP-32 wallets").
+The SLIP-39 passphrase is applied when the shares are combined and is not
+stored. `bip32` accepts 16-, 32- and 64-byte seeds only, so other SLIP-39
+lengths are refused. Every `wallet_*` function takes the secret by value
+and wipes it (`Zeroizing`) after use.
+
+Signing for both kinds goes through one path, `sign_with_seed` (the phrase
+exports parse the phrase and call it), so the account-xpub check and the
+rebuilt review are the same.
+
+```kotlin
+fun bip39WalletSecret(phrase: String): ByteArray                  // validated, normalised
+fun walletInfo(secret: ByteArray): WalletInfo                      // kind, backup text, words, SLIP-39 params
+fun walletRecoveryPhrase(secret: ByteArray): List<String>          // BIP39 only; NotSupported for SLIP-39
+fun walletCheckWords(secret: ByteArray, positions: List<UInt>, answers: List<String>): List<UInt>  // wrong positions
+fun walletDeriveAddress(secret: ByteArray, index: UInt): String
+fun walletMasterFingerprint(secret: ByteArray): String
+fun walletExportAccount(secret: ByteArray, maxFragmentLen: UInt): UrEncoder
+fun walletAccountXpub(secret: ByteArray): String
+fun walletReviewSignRequest(secret: ByteArray, requestCbor: ByteArray, testnet: Boolean): TxReview
+fun walletSignRequest(secret: ByteArray, accountXpub: String, requestCbor: ByteArray, testnet: Boolean,
+                      maxFragmentLen: UInt): UrEncoder
+fun walletSignRequestWithTokens(secret: ByteArray, accountXpub: String, requestCbor: ByteArray, testnet: Boolean,
+                                tokenList: ByteArray?, maxFragmentLen: UInt): UrEncoder
+```
+
+## SLIP-39
+
+`slip39.rs` implements SLIP-0039 from the specification: RS1024 checksum
+("shamir" / "shamir_extendable"), GF(256) Shamir sharing with the 4-byte
+HMAC digest at index 254 and the secret at 255, the four-round
+PBKDF2-HMAC-SHA256 Feistel cipher (salt "shamir" + identifier unless
+extendable), and two-level groups. Restore follows python-shamir-mnemonic's
+rules on invalid input. The GF(256) arithmetic uses log/exp tables, so it is
+not constant time; it runs only on the offline phone.
+
+```kotlin
+fun slip39EnglishWords(): List<String>                              // 1024 words, for the keyboard
+fun slip39Create(threshold: UByte, shareCount: UByte, passphrase: String): Slip39NewWallet
+class Slip39Restore() {
+    fun addShare(words: String): Slip39Progress     // checks words, checksum, fit; throws InvalidMnemonic
+    fun progress(): Slip39Progress
+    fun reset()
+    fun recover(passphrase: String): RecoveredWallet
+    fun checkWallet(secret: ByteArray, passphrase: String): Slip39BackupCheck  // Check my backup
+}
+data class RecoveredWallet(secret: ByteArray, firstAddress: String, fingerprint: String, info: WalletInfo)
+```
+
+`slip39_create`: one group, 2 <= threshold <= share_count <= 16, a 256-bit
+master secret from `getrandom`, extendable flag set, iteration exponent 1,
+passphrase printable ASCII. Before returning it re-parses every share from
+its words, recombines every threshold-subset and decrypts the result.
+
+`Slip39Restore` keeps shares apart by identifier (at most 4 backups) and
+refuses a duplicate, a second share with the same member index, a share
+beyond what its group needs, and a share whose identifier matches but whose
+other common parameters differ. `checkWallet` compares the identifier and
+the master secret (constant time); a different identifier with the same
+secret is reported as another share set of the same wallet.
+
+Tests (`tests/slip39.rs`): all 45 official vectors (`vectors.json` from
+python-shamir-mnemonic, passphrase "TREZOR"): 15 valid ones give the
+master secret and the BIP32 root `xprv` they list, 30 invalid ones are
+refused, both by `combine_mnemonics` and by the restore collector. Shares
+made by python-shamir-mnemonic combine in Bunker, and
+`dump_for_python` prints Bunker-made shares that were combined by
+python-shamir-mnemonic for every threshold-subset (run by hand).
+
+## Banana Split
+
+`banana.rs`. A Banana Split QR code is JSON text:
+`{"v":1,"t":title,"r":required,"d":"8"+base64(id || share),"n":base64(24-byte nonce)}`.
+Combining and decryption (scrypt N=2^15 over the passphrase with the
+title's SHA-512 as salt, XSalsa20-Poly1305) are done by
+`banana_recovery` (paritytech/banana-recovery-rust, Apache-2.0, pinned git
+commit). That crate panics on a zero share id or a nonce of the wrong
+length, and release builds abort on panic, so each code is first checked
+with the crate's own JSON parser: at most 2048 chars, only the keys
+`v t r d n`, `v` absent or 1, `r` 2..255, a 24-byte nonce, `d` starting
+with "8" (GF(2^8)), a body of 2..1024 bytes with share id 1..255, a title
+of at most 256 characters.
+
+```kotlin
+class BananaRestore() {
+    fun addQr(text: String): BananaProgress   // InvalidQr for anything that is not a share of this backup
+    fun progress(): BananaProgress?
+    fun reset()
+    fun recover(passphrase: String): RecoveredWallet   // BIP39 wallet, origin Banana Split
+}
+data class BananaProgress(title: String, have: UInt, need: UInt, complete: Boolean)
+```
+
+A wrong passphrase, or a secret that is not an English BIP39 phrase, throws
+`InvalidMnemonic`. Tests (`tests/banana.rs`): the crate's vectors, a set
+made with the real Banana Split web app (run offline), a set made with the
+crate's `encrypt`, hostile codes (zero id, short nonce, duplicate keys,
+oversize) and every single-byte mutation of a share, none of which panics.
 
 ## Functions
 
