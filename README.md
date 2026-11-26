@@ -25,8 +25,7 @@ It also signs two kinds of off-chain request, shown in full or refused:
 
 - EIP-712 typed data (MetaMask's `eth_signTypedData_v4`) on BNB Smart Chain:
   EIP-2612 permits for any token, Permit2 approvals and transfers
-  (PancakeSwap's and Uniswap's Permit2), UniswapX orders and 1inch limit
-  orders. Bunker parses and hashes the typed data itself and shows every
+  (PancakeSwap's and Uniswap's Permit2) and 1inch limit orders. Bunker parses and hashes the typed data itself and shows every
   member. The review starts with a warning that the signature sends nothing
   now but can let someone move tokens later. Typed data it cannot show is
   refused: "Bunker can't show this typed data, so it won't sign it."

@@ -34,10 +34,6 @@ Vendored data, from commit 7010e0b2ffb31d5f1b1f718e1bb61ccc4fdda1a5:
   descriptors under registry/, with context.eip712.deployments cut down to
   chain 56 in the same way:
   - uniswap/eip712-uniswap-permit2.json
-  - uniswap/eip712-UniswapX-DutchOrder.json
-  - uniswap/eip712-UniswapX-ExclusiveDutchOrder.json
-  - uniswap/eip712-UniswapX-LimitOrder.json
-  - uniswap/eip712-uniswap-V2DutchOrder.json
   - 1inch/eip712-1inch-limit-order.json
   - 1inch/eip712-AggregationRouterV6.json
   - uniswap/common-eip712-uniswap.json (their include)
@@ -191,8 +187,8 @@ Used in rust/core:
   personal messages and typed data (recid + 27). Re-implemented in
   rust/core/src/request.rs (sign). No code is copied.
 
-Keystone's @keystonehq/base-eth-keyring 0.15.1 (npm, MIT, same licence
-and licensor): signTypedData and signPersonalMessage, the encoding of
+Keystone's @keystonehq/base-eth-keyring 0.15.1 (npm, licence MIT per its
+package.json; KeystoneHQ's keystone-airgaped-base repository): signTypedData and signPersonalMessage, the encoding of
 ERC-4527 typed-data and personal-message requests (sign-data the UTF-8 of
 JSON.stringify(typedData) with data type 2, or the message bytes with data
 type 3; no chain id; the account address; r || s || v returned as is).
@@ -226,7 +222,9 @@ Typed-data and message test tools (not shipped)
 Read or run only to confirm formats and produce test vectors; no code from
 them is in Bunker:
 
-- @metamask/eth-qr-keyring 3.0.2 (ISC): read to confirm that MetaMask's
+- ERC-4527 (CC0): data types 2 and 3, sign-data encoding, eth-signature
+  layout.
+- @metamask/eth-qr-keyring 3.0.2 (ISC): read, not run or copied, to confirm that MetaMask's
   current QR keyring builds typed-data and personal-message requests as
   Keystone's base-eth-keyring does (above).
 - @metamask/eth-sig-util 8.2.0 (ISC), ethers 6.17.0 (MIT), Python

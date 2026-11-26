@@ -609,7 +609,9 @@ sample of chain-56 traffic on 2026-11-26, INFI_SWAP was in about 40% of
 
 ## Typed data (EIP-712)
 
-`eth-sign-request` data type 2. MetaMask's QR keyring sends the UTF-8 text of
+`eth-sign-request` data type 2 ("eth-typed-data = 2; EIP-712 typed signing
+data" in ERC-4527, whose `sign-data` for typed data is "the bytes of json
+string"). MetaMask's QR keyring sends the UTF-8 text of
 `JSON.stringify(typedData)` (the `eth_signTypedData_v4` document: `types`,
 `primaryType`, `domain`, `message`), the account `address`, and no chain id
 (Keystone's `@keystonehq/base-eth-keyring` 0.15.1, MIT, `signTypedData`;
@@ -619,7 +621,10 @@ it on the device; `typed_review.rs` decides what the review shows.
 **Chain.** The domain's `chainId` (a JSON integer, a decimal string or a `0x`
 string) must be 56, or 97 with `testnet`. A domain without `chainId`, or with
 another chain, is `WrongChain`. A request chain id is optional here; when it is
-present it must be the same chain.
+present it must be the same chain. (ERC-4527's CDDL gives `chain-id` a
+default of 1; MetaMask and Keystone's keyrings omit it for typed data and
+messages, so for data types 2 and 3 Bunker treats a missing request chain id
+as absent rather than as chain 1, and takes the chain from the domain.)
 
 **Parsing** (`Malformed` otherwise):
 
@@ -694,7 +699,6 @@ MetaMask's eth-sig-util, ethers and eth_account (see
 | Descriptor | Deployment (chain 56) | Primary types shown |
 |---|---|---|
 | Uniswap Permit2 (registry) | `0x0000…78BA3` | PermitSingle, PermitBatch, PermitTransferFrom |
-| UniswapX Dutch, Exclusive Dutch, V2 Dutch, Limit orders (registry) | `0x0000…78BA3` | PermitWitnessTransferFrom (four witness types) |
 | 1inch Limit Order Protocol v2 (registry) | `0x1e38…6362` | Order |
 | 1inch Aggregation Router V6 (registry) | `0x1111…2A65` | Order |
 | PancakeSwap Permit2 (`erc7730/local/`, CC0) | `0x31c2…c768` | PermitSingle, PermitBatch, PermitTransferFrom |
@@ -708,7 +712,12 @@ https://developer.pancakeswap.finance/contracts/permit2/addresses (fetched
 (0x024cdb51...), as Uniswap's Permit2 does at its address (0x4142cc3c...).
 Its display section is the registry's Uniswap Permit2 one.
 
-Not covered: the registry's chain-56 permit descriptors (the 1INCH and
+Not covered: the registry's UniswapX order descriptors (Dutch, Exclusive
+Dutch, V2 Dutch, Limit) bind to chain 56 only through the shared Permit2
+include; their order terms are enforced only by a UniswapX reactor, and none
+was confirmed on BSC, so they are not vendored and such orders are refused.
+Descriptors match on chain 56 only, so with `testnet` on only the built-in
+permit handler applies. The registry's chain-56 permit descriptors (the 1INCH and
 Polkastarter tokens) add nothing over the built-in permit handler, and no
 built-in token has one; CoW Protocol and 0x have no chain-56 EIP-712
 deployment in the registry, and Ondo none at all; Safe transactions (their
@@ -716,10 +725,23 @@ deployment in the registry, and Ondo none at all; Safe transactions (their
 were left out. DAI-style permits (`holder`, `allowed`) and any other type
 are refused.
 
+Stricter than MetaMask (which would sign these, Bunker refuses them as
+malformed): documents with types that the primary type does not use, a
+message with members its type does not define, numbers with a fraction or
+exponent, and text with invisible characters; the printable rule also
+refuses variation selectors and zero-width joiners, so some emoji sequences
+(flags of subdivisions, joined emoji) are refused.
+
+1inch V6 orders are shown as the registry's descriptor shows them: a
+`receiver` of zero (shown "(zero address)") means the maker, this account,
+receives the tokens in 1inch's Limit Order Protocol v4; `makerTraits` (in the
+details, a raw integer) packs the allowed taker, expiry, nonce and flags,
+which Bunker does not unpack.
+
 **Every member is on the review.** Each leaf of the message (array elements
 by index, an empty array as one entry) is shown by a field (its path, or the
 token of a shown `tokenAmount`) or listed in the details by path, e.g.
-`details[1].nonce` or `witness.info.reactor`. The domain's chain is the
+`details[1].nonce` or `salt`. The domain's chain is the
 review's chain, its `verifyingContract` the Contract or Token field, and its
 other members are details (`domain.name`, `domain.version`, `domain.salt`).
 The details end with "Primary type", "Domain hash" and "Message hash", which
@@ -759,7 +781,8 @@ only a message you expect and understand."
 
 ## Signatures for typed data and messages
 
-`ur:eth-signature` with r || s || v, low s, and v = 27 + recovery id: the
+`ur:eth-signature` (ERC-4527: request id, a 65-byte r || s || v signature,
+origin) with low s and v = 27 + recovery id: the
 `eth_signTypedData_v4` / `personal_sign` form that MetaMask's QR keyring
 returns to the dapp unchanged, and what Keystone firmware produces
 (`sign_typed_data_message`, `sign_personal_message`, see NOTICE). Signing goes
@@ -933,8 +956,10 @@ or path, a malformed tuple, and trailing calldata (the 1inch tag aside).
 `tests/typed_data.rs` covers typed data and personal messages with
 `tests/typed_vectors.txt`, made outside this crate by
 `tests/xcheck/typed.js`: sign requests built the way MetaMask's QR keyring
-builds them (`@metamask/eth-qr-keyring` 3.0.2 over Keystone's
-`EthSignRequest`: JSON text or message bytes, no chain id, the address) for a
+builds them: Keystone's `EthSignRequest.constructETHRequest` called with the
+arguments `@metamask/eth-qr-keyring` 3.0.2 passes (read from its source; the
+keyring itself was not run): JSON text or message bytes, no chain id, the
+address. For a
 PancakeSwap Permit2 PermitSingle, a Uniswap Permit2 PermitBatch and
 PermitTransferFrom, two EIP-2612 permits (USDT, and an unknown token with
 unlimited value and deadline), a 1inch V6 order and a sign-in message, plus

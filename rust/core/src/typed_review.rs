@@ -271,13 +271,6 @@ fn permit_2612(td: &TypedData, chain_id: u64, token: &[u8; 20], from: &[u8; 20],
 const EIP712_FILES: &[(&str, &str)] = &[
     ("uniswap--common-eip712-uniswap.json", include_str!("../erc7730/descriptors/uniswap--common-eip712-uniswap.json")),
     ("uniswap--eip712-uniswap-permit2.json", include_str!("../erc7730/descriptors/uniswap--eip712-uniswap-permit2.json")),
-    ("uniswap--eip712-UniswapX-DutchOrder.json", include_str!("../erc7730/descriptors/uniswap--eip712-UniswapX-DutchOrder.json")),
-    (
-        "uniswap--eip712-UniswapX-ExclusiveDutchOrder.json",
-        include_str!("../erc7730/descriptors/uniswap--eip712-UniswapX-ExclusiveDutchOrder.json"),
-    ),
-    ("uniswap--eip712-UniswapX-LimitOrder.json", include_str!("../erc7730/descriptors/uniswap--eip712-UniswapX-LimitOrder.json")),
-    ("uniswap--eip712-uniswap-V2DutchOrder.json", include_str!("../erc7730/descriptors/uniswap--eip712-uniswap-V2DutchOrder.json")),
     ("1inch--eip712-1inch-limit-order.json", include_str!("../erc7730/descriptors/1inch--eip712-1inch-limit-order.json")),
     ("1inch--eip712-AggregationRouterV6.json", include_str!("../erc7730/descriptors/1inch--eip712-AggregationRouterV6.json")),
     // Bunker's own (erc7730/local/, CC0). PancakeSwap's Permit2: BSC row of
@@ -1065,10 +1058,6 @@ pub(crate) mod tests {
     /// Formats of each descriptor that compile; everything else is refused.
     const SUPPORTED: &[(&str, &[&str])] = &[
         ("uniswap--eip712-uniswap-permit2.json", &["PermitBatch", "PermitSingle", "PermitTransferFrom"]),
-        ("uniswap--eip712-UniswapX-DutchOrder.json", &["PermitWitnessTransferFrom"]),
-        ("uniswap--eip712-UniswapX-ExclusiveDutchOrder.json", &["PermitWitnessTransferFrom"]),
-        ("uniswap--eip712-UniswapX-LimitOrder.json", &["PermitWitnessTransferFrom"]),
-        ("uniswap--eip712-uniswap-V2DutchOrder.json", &["PermitWitnessTransferFrom"]),
         ("1inch--eip712-1inch-limit-order.json", &["Order"]),
         ("1inch--eip712-AggregationRouterV6.json", &["Order"]),
         (PANCAKE_PERMIT2, &["PermitBatch", "PermitSingle", "PermitTransferFrom"]),

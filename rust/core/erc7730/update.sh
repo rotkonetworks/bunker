@@ -34,12 +34,11 @@ DESCRIPTORS=(
 
 # EIP-712 descriptors (typed data) bound to a chain 56 deployment, directly
 # or through their includes. Loaded by src/typed_review.rs (EIP712_FILES).
+# Not vendored: the UniswapX order descriptors, bound to chain 56 only through
+# the shared Permit2 include (their order terms bind only on a UniswapX
+# reactor, and none was confirmed on BSC).
 EIP712_DESCRIPTORS=(
   uniswap/eip712-uniswap-permit2.json
-  uniswap/eip712-UniswapX-DutchOrder.json
-  uniswap/eip712-UniswapX-ExclusiveDutchOrder.json
-  uniswap/eip712-UniswapX-LimitOrder.json
-  uniswap/eip712-uniswap-V2DutchOrder.json
   1inch/eip712-1inch-limit-order.json
   1inch/eip712-AggregationRouterV6.json
 )
