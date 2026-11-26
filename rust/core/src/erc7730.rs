@@ -87,7 +87,11 @@ const FILES: &[(&str, &str)] = &[
     ),
     // Bunker's own descriptors (erc7730/local/, CC0-1.0). Each deployment
     // address was checked against the source named here and has code on
-    // chain 56 (eth_getCode, 2026-11-26).
+    // chain 56 (eth_getCode, 2026-11-26). The chain 97 (BSC Testnet)
+    // deployments are the "BSC Testnet" rows of the same pages, fetched
+    // 2026-11-27, each with code on chain 97 (eth_getCode, 2026-11-27); the
+    // testnet v3 SwapRouter has the mainnet address. The testnet WBNB is the
+    // WETH()/WETH9() of the three testnet routers.
     //
     // PancakeSwap v2 Router: "Periphery", BSC row of
     // https://developer.pancakeswap.finance/contracts/v2/addresses (fetched 2026-11-26).
@@ -2292,7 +2296,18 @@ mod tests {
         assert_eq!(ds.len(), SUPPORTED.len());
         for d in ds {
             assert!(!d.deployments.is_empty());
-            assert!(d.deployments.iter().all(|(c, _)| *c == 56), "{}", d.file);
+            // Registry descriptors are cut down to chain 56; only Bunker's own
+            // (PancakeSwap, WBNB) also name their chain 97 deployments.
+            let chains: &[u64] = if LOCAL_FILES.contains(&d.file) {
+                &[56, 97]
+            } else {
+                &[56]
+            };
+            assert!(
+                d.deployments.iter().all(|(c, _)| chains.contains(c)),
+                "{}",
+                d.file
+            );
             assert!(!d.owner.is_empty());
         }
     }
@@ -2316,10 +2331,14 @@ mod tests {
     #[test]
     fn earlier_handlers_shadow_no_descriptor_function() {
         use crate::display::{CallHandler, Erc20Handler};
-        use crate::universal_router::{UniversalRouterHandler, DEPLOYMENTS};
+        use crate::universal_router::{deployments, UniversalRouterHandler};
         for d in descriptors().unwrap() {
             for (chain, to) in &d.deployments {
-                assert!(DEPLOYMENTS.iter().all(|(a, _, _)| a != to), "{}", d.file);
+                assert!(
+                    deployments(*chain).iter().all(|(a, _, _)| a != to),
+                    "{}",
+                    d.file
+                );
                 for f in &d.functions {
                     assert!(
                         !Erc20Handler.matches(*chain, to, f.selector),

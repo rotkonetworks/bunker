@@ -362,8 +362,11 @@ const EIP712_FILES: &[(&str, &str)] = &[
     // https://developer.pancakeswap.finance/contracts/permit2/addresses
     // (fetched 2026-11-26). Its DOMAIN_SEPARATOR() on chain 56 equals
     // hashStruct(EIP712Domain{name: "Permit2", chainId: 56,
-    // verifyingContract}) (0x024cdb51...). The display section is the
-    // registry's Uniswap Permit2 one.
+    // verifyingContract}) (0x024cdb51...). Chain 97: the "BSC testnet" row
+    // of the same page (fetched 2026-11-27), the same address; its
+    // DOMAIN_SEPARATOR() on chain 97 equals the hash of the domain with
+    // chainId 97 (0xdf608d70...). The display section is the registry's
+    // Uniswap Permit2 one.
     (
         PANCAKE_PERMIT2,
         include_str!("../erc7730/local/pancakeswap--eip712-Permit2.json"),
@@ -1397,7 +1400,18 @@ pub(crate) mod tests {
         let ds = descriptors().unwrap();
         assert_eq!(ds.len(), SUPPORTED.len());
         for d in ds {
-            assert!(d.deployments.iter().all(|(c, _)| *c == 56), "{}", d.file);
+            // Registry descriptors are cut down to chain 56; only Bunker's
+            // own (PancakeSwap's Permit2) also names chain 97.
+            let chains: &[u64] = if d.file == PANCAKE_PERMIT2 {
+                &[56, 97]
+            } else {
+                &[56]
+            };
+            assert!(
+                d.deployments.iter().all(|(c, _)| chains.contains(c)),
+                "{}",
+                d.file
+            );
             let mut ok: Vec<String> = support_report(d)
                 .into_iter()
                 .map(|(k, r)| {

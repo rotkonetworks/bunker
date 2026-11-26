@@ -373,7 +373,8 @@ Descriptors from the clear-signing registry
 They are compiled in and parsed once. The registry's descriptors use schema
 line 2 (line 1 is deprecated), and Bunker reads line 2 only.
 
-A call is matched by chain id 56, a deployment address, and a selector that
+A call is matched by a chain id (56; 97 for Bunker's own descriptors, see
+below), a deployment address on that chain, and a selector that
 Bunker computes itself as keccak256 of the type-only signature taken from the
 `display.formats` key. The descriptor's own selector strings are ignored. The
 arguments are decoded strictly by `abi.rs`, which re-encodes them and requires
@@ -394,12 +395,12 @@ and address), then the descriptor's fields in order.
 
 Bunker's own descriptors (`erc7730/local/`):
 
-| Descriptor | Deployment (chain 56) | Functions shown |
+| Descriptor | Deployment (chain 56; chain 97) | Functions shown |
 |---|---|---|
-| PancakeSwap v2 Router | `0x10ED…024E` | swapExactTokensForTokens, swapTokensForExactTokens, swapExactETHForTokens, swapTokensForExactETH, swapExactTokensForETH, swapETHForExactTokens, the three ...SupportingFeeOnTransferTokens swaps, addLiquidity, addLiquidityETH, removeLiquidity, removeLiquidityETH, removeLiquidityETHSupportingFeeOnTransferTokens, removeLiquidityWithPermit, removeLiquidityETHWithPermit, removeLiquidityETHWithPermitSupportingFeeOnTransferTokens |
-| PancakeSwap v3 SwapRouter | `0x1b81…eB14` | exactInputSingle, exactInput, exactOutputSingle, exactOutput (with deadline), unwrapWETH9, refundETH, sweepToken; `multicall(bytes[])` |
-| PancakeSwap Smart Router | `0x13f4…8Dd4` | exactInputSingle, exactInput, exactOutputSingle, exactOutput (no deadline), swapExactTokensForTokens, swapTokensForExactTokens (V2 style, no deadline), unwrapWETH9, refundETH, sweepToken, wrapETH; `multicall(bytes[])`, `multicall(uint256 deadline, bytes[])` |
-| WBNB | `0xbb4C…095c` | deposit, withdraw |
+| PancakeSwap v2 Router | `0x10ED…024E`; `0xD99D…50D1` | swapExactTokensForTokens, swapTokensForExactTokens, swapExactETHForTokens, swapTokensForExactETH, swapExactTokensForETH, swapETHForExactTokens, the three ...SupportingFeeOnTransferTokens swaps, addLiquidity, addLiquidityETH, removeLiquidity, removeLiquidityETH, removeLiquidityETHSupportingFeeOnTransferTokens, removeLiquidityWithPermit, removeLiquidityETHWithPermit, removeLiquidityETHWithPermitSupportingFeeOnTransferTokens |
+| PancakeSwap v3 SwapRouter | `0x1b81…eB14`; the same | exactInputSingle, exactInput, exactOutputSingle, exactOutput (with deadline), unwrapWETH9, refundETH, sweepToken; `multicall(bytes[])` |
+| PancakeSwap Smart Router | `0x13f4…8Dd4`; `0x9a48…3796` | exactInputSingle, exactInput, exactOutputSingle, exactOutput (no deadline), swapExactTokensForTokens, swapTokensForExactTokens (V2 style, no deadline), unwrapWETH9, refundETH, sweepToken, wrapETH; `multicall(bytes[])`, `multicall(uint256 deadline, bytes[])` |
+| WBNB | `0xbb4C…095c`; `0xae13…a7cd` | deposit, withdraw |
 
 Address sources: PancakeSwap's developer docs,
 https://developer.pancakeswap.finance/contracts/v2/addresses ("Periphery",
@@ -409,6 +410,26 @@ built-in token table's entry, and `WETH()`/`WETH9()` of all three routers
 return it. Each address has code on chain 56 (`eth_getCode`), and each
 selector above appears in its deployed bytecode. The comment on each entry
 of `FILES` in `erc7730.rs` repeats the source.
+
+Chain 97 (BSC Testnet) addresses come from the "BSC Testnet" rows of the same
+pages, fetched 2026-11-27 (developer.pancakeswap.finance now redirects to
+developer.pancake.xyz, which served them): v2 Router
+`0xD99D1c33F9fC3444f8101754aBC46c52416550D1`, v3 SwapRouter
+`0x1b81D678ffb9C0263b24A97847620C99d213eB14` (the mainnet address) and Smart
+Router `0x9a489505a00cE272eAa5e07Dba6491314CaE3796`. The testnet WBNB,
+`0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd`, is what `WETH()` of the
+testnet v2 Router and `WETH9()` of the testnet SwapRouter and Smart Router
+return; its `symbol()` is "WBNB" and `decimals()` 18. Each has code on chain 97
+(`eth_getCode`, 2026-11-27, https://bsc-testnet-rpc.publicnode.com). The
+testnet SwapRouter and Smart Router bytecode is the mainnet bytecode apart
+from immutables (WBNB, factory and position-manager addresses) and, for the
+Smart Router, the compiler metadata. The testnet v2 Router is a different
+build (shorter bytecode); every v2 selector above appears in it. The v2
+Router descriptor treats both WBNBs as BNB when they end or start a route
+(the router requires its own `WETH()` there, so the other chain's WBNB can
+only appear in a call that reverts). The v3 SwapRouter and PancakeSwap's
+Permit2 have the same address on both chains, so for them only the chain id
+and the Testnet setting tell the chains apart.
 
 - **Routes:** a V2 `address[] path` shows its first and last token as the
   amounts' tokens, and every element (`path[0]`, `path[1]`, ...) in the
@@ -555,6 +576,16 @@ https://developer.pancakeswap.finance/contracts/universal-router/addresses
   also listed on .../contracts/infinity/resources/addresses);
 - `0x1A0A18AC4BECDDbd6389559687d1A73d8927E416`, PancakeSwap v3 Universal
   Router (BSC row of "PancakeSwap v3 Universal Router Addresses").
+
+On chain 97 (BSC Testnet), the "BSC testnet" rows of the same tables (fetched
+2026-11-27), each with code on chain 97:
+
+- `0x87FD5305E6a40F378da124864B2D479c2028BD86`, Infinity Universal Router;
+- `0x9A082015c919AD0E47861e5Db9A1c7070E81A2C7`, v3 Universal Router.
+
+Each one's bytecode has the length of its chain-56 counterpart's and differs
+from it only in immutable addresses (WBNB, the factories, position
+managers), so each accepts the commands of its chain-56 counterpart below.
 
 Each command byte is an allow-revert flag (0x80) and a 7-bit command.
 PancakeSwap's guide
@@ -717,7 +748,7 @@ MetaMask's eth-sig-util, ethers and eth_account (see
 | Uniswap Permit2 (registry) | `0x0000…78BA3` | PermitSingle, PermitBatch, PermitTransferFrom |
 | 1inch Limit Order Protocol v2 (registry) | `0x1e38…6362` | Order |
 | 1inch Aggregation Router V6 (registry) | `0x1111…2A65` | Order |
-| PancakeSwap Permit2 (`erc7730/local/`, CC0) | `0x31c2…c768` | PermitSingle, PermitBatch, PermitTransferFrom |
+| PancakeSwap Permit2 (`erc7730/local/`, CC0) | `0x31c2…c768` (also chain 97) | PermitSingle, PermitBatch, PermitTransferFrom |
 
 The registry descriptors come from the same pinned commit as the calldata
 ones and are regenerated by `update.sh` (deployments cut down to chain 56).
@@ -726,14 +757,18 @@ https://developer.pancakeswap.finance/contracts/permit2/addresses (fetched
 2026-11-26); its `DOMAIN_SEPARATOR()` on chain 56 returns the hash of
 `EIP712Domain{name: "Permit2", chainId: 56, verifyingContract}`
 (0x024cdb51...), as Uniswap's Permit2 does at its address (0x4142cc3c...).
-Its display section is the registry's Uniswap Permit2 one.
+Its display section is the registry's Uniswap Permit2 one. On chain 97 the
+"BSC testnet" row of the same page (fetched 2026-11-27) gives the same
+address; its `DOMAIN_SEPARATOR()` read on chain 97 is the hash of the domain
+with `chainId` 97 (0xdf608d70...). The domain's `chainId` must be the
+request's chain, so a chain 56 domain is refused with Testnet on.
 
 Not covered: the registry's UniswapX order descriptors (Dutch, Exclusive
 Dutch, V2 Dutch, Limit) bind to chain 56 only through the shared Permit2
 include; their order terms are enforced only by a UniswapX reactor, and none
 was confirmed on BSC, so they are not vendored and such orders are refused.
-Descriptors match on chain 56 only, so with `testnet` on only the built-in
-permit handler applies. The registry's chain-56 permit descriptors (the 1INCH and
+The registry descriptors match on chain 56 only, so with `testnet` on only
+PancakeSwap's Permit2 and the built-in permit handler apply. The registry's chain-56 permit descriptors (the 1INCH and
 Polkastarter tokens) add nothing over the built-in permit handler, and no
 built-in token has one; CoW Protocol and 0x have no chain-56 EIP-712
 deployment in the registry, and Ondo none at all; Safe transactions (their
@@ -966,6 +1001,16 @@ commands (INFI_SWAP, stable swap), truncated inputs, malformed v3 routes,
 multicalls with an unknown, nested or short inner call or too many calls,
 trailing bytes on every contract but the 1inch routers, other lengths of
 trailing data on those, and other chains.
+
+`tests/pancakeswap_testnet.rs` renders `tests/pancakeswap_testnet_vectors.txt`
+through whole ERC-4527 requests with Testnet on: real chain-97 transactions
+to the testnet v2 Router, v3 SwapRouter, Infinity Universal Router and WBNB
+(found by reading chain-97 blocks from a public RPC), and `cast` calls for
+what that scan did not find (WBNB deposit and withdraw, v2
+swapExactETHForTokens, a v3 Universal Router execute). It also checks that
+each testnet address is refused as a chain 56 request and each mainnet
+address as a chain 97 one, that PancakeSwap's Permit2 domain must name the
+request's chain, and that WBNB's symbol is keyed by chain.
 
 `tests/erc7730.rs` renders `tests/erc7730_vectors.txt`. Its calldata comes from
 two sources outside this crate's encoder. Some are real transactions from the

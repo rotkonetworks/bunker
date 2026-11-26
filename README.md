@@ -57,10 +57,17 @@ refused.
 - A chain 97 review starts with a banner: "TESTNET — BNB Smart Chain Testnet
   (chain 97). Not real funds." The chain line reads "BNB Smart Chain Testnet
   (97)" or "BNB Smart Chain (56)".
-- The built-in tokens and the PancakeSwap and other contract descriptors are
-  for chain 56 only. On chain 97, a token shows its contract address and a
-  raw amount with the usual unknown-contract warning, unless a signed token
-  list for chain 97 is imported.
+- PancakeSwap swaps and WBNB wrapping are shown on chain 97 too: the v2
+  Router, v3 SwapRouter, Smart Router, both Universal Routers, PancakeSwap's
+  Permit2 and WBNB at their BSC Testnet addresses (from PancakeSwap's
+  developer docs, each checked on chain 97; see rust/core/README.md). Each
+  chain's addresses work on that chain only.
+- On chain 97 the only built-in token is the testnet WBNB. Any other token
+  shows its contract address and a raw amount with the usual
+  unknown-contract warning, unless a signed token list for chain 97 is
+  imported. A mainnet token address never shows its mainnet symbol on chain
+  97, nor the reverse. The other protocols' descriptors (1inch, KyberSwap,
+  Velora, Ondo, Uniswap's Permit2) are for chain 56 only.
 
 ## Token lists
 

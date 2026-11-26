@@ -60,6 +60,11 @@ EIP-712 hash of the domain {name: "Permit2", chainId: 56, verifyingContract}).
 Its display section is copied from the registry's
 uniswap/eip712-uniswap-permit2.json (CC0) at the commit above.
 
+The local descriptors also name chain 97 (BSC Testnet) deployments, the
+"BSC Testnet" rows of the pages below (fetched 2026-11-27); the testnet WBNB
+is the WETH()/WETH9() of the testnet routers. The registry descriptors are
+not extended to chain 97.
+
 ------------------------------------------------------------------------------
 PancakeSwap: facts used, no code
 
@@ -78,6 +83,19 @@ addresses.) Facts taken from PancakeSwap's developer documentation, fetched
 - https://developer.pancakeswap.finance/contracts/universal-router/addresses:
   Infinity Universal Router 0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB and
   v3 Universal Router 0x1A0A18AC4BECDDbd6389559687d1A73d8927E416 (BSC).
+- BSC Testnet (chain 97) rows of the same pages, fetched 2026-11-27 (the
+  developer.pancakeswap.finance URLs redirect to developer.pancake.xyz,
+  which served them): v2 Router 0xD99D1c33F9fC3444f8101754aBC46c52416550D1;
+  SwapRouter (v3) 0x1b81D678ffb9C0263b24A97847620C99d213eB14 and Smart
+  Router 0x9a489505a00cE272eAa5e07Dba6491314CaE3796; Infinity Universal
+  Router 0x87FD5305E6a40F378da124864B2D479c2028BD86 and v3 Universal Router
+  0x9A082015c919AD0E47861e5Db9A1c7070E81A2C7; Permit2
+  0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768
+  (https://developer.pancakeswap.finance/contracts/permit2/addresses). WBNB
+  on chain 97, 0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd, is not listed
+  there; it was read from the testnet routers' WETH()/WETH9() over a public
+  chain-97 RPC (bsc-testnet-rpc.publicnode.com), with its symbol() and
+  decimals(). Every chain-97 address was checked with eth_getCode.
 - https://developer.pancakeswap.finance/contracts/infinity/guides/perform-a-swap:
   the Universal Router command byte layout (allow-revert flag, 7-bit command),
   the command names and input structs, and the values 0x0a (PERMIT2_PERMIT)
@@ -108,6 +126,10 @@ Clear-signing test data from BNB Smart Chain
 
 rust/core/tests/pancakeswap_vectors.txt (real_* lines): calldata, value and
 sender of public chain-56 transactions, fetched from a public RPC.
+
+rust/core/tests/pancakeswap_testnet_vectors.txt (real97_* lines): calldata,
+value and sender of public chain-97 (BSC Testnet) transactions, fetched from
+https://bsc-testnet-rpc.publicnode.com.
 
 ------------------------------------------------------------------------------
 SLIP-0039 and python-shamir-mnemonic

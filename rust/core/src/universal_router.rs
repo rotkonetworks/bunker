@@ -12,6 +12,8 @@
 //! of which PancakeSwap's router is a fork. Each byte is accepted only on a
 //! deployment where real chain-56 `execute` calls with it decode strictly as
 //! the documented struct and show the documented effect ([`Command::evidence`]).
+//! The chain-97 (BSC Testnet) deployments accept the commands of their
+//! chain-56 counterparts ([`TESTNET_DEPLOYMENTS`]).
 //! Every other command, including INFI_SWAP and the stable-swap,
 //! position-manager, batch-permit and sub-plan commands, refuses the
 //! transaction.
@@ -54,6 +56,35 @@ pub const DEPLOYMENTS: &[([u8; 20], &str, &[Command])] = &[
         ],
     ),
 ];
+
+/// Universal Router deployments on chain 97 (BSC Testnet), from the same page
+/// (fetched 2026-11-27; "BSC testnet" rows of both tables). Both have code on
+/// chain 97 (eth_getCode, 2026-11-27), and each one's bytecode is the same
+/// length as its chain-56 counterpart's and differs from it only in
+/// immutable addresses (WBNB, the factories, position managers), so each
+/// accepts the same commands as its chain-56 counterpart.
+pub const TESTNET_DEPLOYMENTS: &[([u8; 20], &str, &[Command])] = &[
+    (
+        hex20("87fd5305e6a40f378da124864b2d479c2028bd86"),
+        "PancakeSwap Infinity Universal Router",
+        DEPLOYMENTS[0].2,
+    ),
+    (
+        hex20("9a082015c919ad0e47861e5db9a1c7070e81a2c7"),
+        "PancakeSwap v3 Universal Router",
+        DEPLOYMENTS[1].2,
+    ),
+];
+
+/// The deployments on `chain_id`: [`DEPLOYMENTS`] on 56,
+/// [`TESTNET_DEPLOYMENTS`] on 97, none elsewhere.
+pub fn deployments(chain_id: u64) -> &'static [([u8; 20], &'static str, &'static [Command])] {
+    match chain_id {
+        crate::request::MAINNET => DEPLOYMENTS,
+        crate::request::TESTNET => TESTNET_DEPLOYMENTS,
+        _ => &[],
+    }
+}
 
 /// `execute(bytes,bytes[],uint256)`.
 pub const EXECUTE_DEADLINE: [u8; 4] = [0x35, 0x93, 0x56, 0x4c];
@@ -105,10 +136,7 @@ fn refuse(m: impl std::fmt::Display) -> BunkerError {
 pub struct UniversalRouterHandler;
 
 fn deployment(chain_id: u64, to: &[u8; 20]) -> Option<(&'static str, &'static [Command])> {
-    if chain_id != crate::request::MAINNET {
-        return None;
-    }
-    DEPLOYMENTS
+    deployments(chain_id)
         .iter()
         .find(|(a, _, _)| a == to)
         .map(|(_, n, c)| (*n, *c))

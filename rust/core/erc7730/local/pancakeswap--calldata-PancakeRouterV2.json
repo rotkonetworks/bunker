@@ -7,6 +7,10 @@
         {
           "chainId": 56,
           "address": "0x10ED43C718714eb63d5aA57B78B54704E256024E"
+        },
+        {
+          "chainId": 97,
+          "address": "0xD99D1c33F9fC3444f8101754aBC46c52416550D1"
         }
       ]
     }
@@ -18,7 +22,8 @@
       "url": "https://pancakeswap.finance/"
     },
     "constants": {
-      "wrappedNative": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+      "wrappedNative": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+      "wrappedNativeTestnet": "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd"
     }
   },
   "display": {
@@ -127,7 +132,8 @@
             "params": {
               "tokenPath": "path.[-1]",
               "nativeCurrencyAddress": [
-                "$.metadata.constants.wrappedNative"
+                "$.metadata.constants.wrappedNative",
+                "$.metadata.constants.wrappedNativeTestnet"
               ]
             }
           },
@@ -173,7 +179,8 @@
             "params": {
               "tokenPath": "path.[-1]",
               "nativeCurrencyAddress": [
-                "$.metadata.constants.wrappedNative"
+                "$.metadata.constants.wrappedNative",
+                "$.metadata.constants.wrappedNativeTestnet"
               ]
             }
           },
@@ -256,7 +263,8 @@
             "params": {
               "tokenPath": "path.[-1]",
               "nativeCurrencyAddress": [
-                "$.metadata.constants.wrappedNative"
+                "$.metadata.constants.wrappedNative",
+                "$.metadata.constants.wrappedNativeTestnet"
               ]
             }
           },

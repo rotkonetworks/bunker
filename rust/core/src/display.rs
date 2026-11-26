@@ -331,6 +331,29 @@ const BSC_TOKENS: &[([u8; 20], Builtin)] = &[
     ),
 ];
 
+/// BEP-20 tokens on BSC Testnet (chain 97). WBNB: WETH() of PancakeSwap's
+/// testnet v2 Router and WETH9() of its testnet v3 SwapRouter and Smart
+/// Router (addresses from https://developer.pancakeswap.finance/contracts/v2/addresses
+/// and .../v3/addresses, "BSC Testnet" rows, fetched 2026-11-27); symbol()
+/// "WBNB" and decimals() 18 read from the contract on chain 97 the same day.
+const BSC_TESTNET_TOKENS: &[([u8; 20], Builtin)] = &[(
+    hex20("ae13d989dac2f0debff460ac112a837c89baa7cd"),
+    Builtin {
+        symbol: "WBNB",
+        decimals: 18,
+    },
+)];
+
+/// The built-in table for `chain_id`: each chain has its own, so an address
+/// never picks up another chain's symbol.
+fn builtin_table(chain_id: u64) -> &'static [([u8; 20], Builtin)] {
+    match chain_id {
+        crate::request::MAINNET => BSC_TOKENS,
+        crate::request::TESTNET => BSC_TESTNET_TOKENS,
+        _ => &[],
+    }
+}
+
 pub(crate) const fn hex20(s: &str) -> [u8; 20] {
     const fn nib(c: u8) -> u8 {
         match c {
@@ -355,12 +378,9 @@ struct Builtin {
     decimals: u8,
 }
 
-/// A token from the built-in table (chain 56 only).
+/// A token from the built-in table of `chain_id`.
 pub fn builtin_token(chain_id: u64, contract: &[u8; 20]) -> Option<TokenInfo> {
-    if chain_id != crate::request::MAINNET {
-        return None;
-    }
-    BSC_TOKENS
+    builtin_table(chain_id)
         .iter()
         .find(|(a, _)| a == contract)
         .map(|(_, t)| TokenInfo {
@@ -380,8 +400,8 @@ pub fn builtin_token(chain_id: u64, contract: &[u8; 20]) -> Option<TokenInfo> {
 ///   real one.
 ///
 /// An entry identical to its built-in one is not a conflict (the built-in
-/// entry is used either way). Built-in tokens are chain 56 only, so a
-/// testnet list has no conflicts.
+/// entry is used either way). Each chain's list is checked against that
+/// chain's built-in table.
 pub fn list_conflicts(list: &TokenList) -> Vec<([u8; 20], String)> {
     let mut out = Vec::new();
     for e in &list.entries {
@@ -397,12 +417,11 @@ pub fn list_conflicts(list: &TokenList) -> Vec<([u8; 20], String)> {
                     ),
                 ));
             }
-        } else if list.chain_id == crate::request::MAINNET {
-            if let Some((ba, b)) = BSC_TOKENS
-                .iter()
-                .find(|(_, b)| b.symbol.eq_ignore_ascii_case(&e.symbol))
-            {
-                out.push((
+        } else if let Some((ba, b)) = builtin_table(list.chain_id)
+            .iter()
+            .find(|(_, b)| b.symbol.eq_ignore_ascii_case(&e.symbol))
+        {
+            out.push((
                     e.address,
                     format!(
                         "Token list #{} names {addr} {}, the symbol of the built-in token {} at {}. The list entry \
@@ -413,7 +432,6 @@ pub fn list_conflicts(list: &TokenList) -> Vec<([u8; 20], String)> {
                         checksum_address(ba)
                     ),
                 ));
-            }
         }
     }
     out
@@ -1062,23 +1080,46 @@ mod tests {
                 .warnings
                 .is_empty()
         );
-        // On testnet there are no built-in tokens, so no conflicts.
+        // A testnet list is checked against the testnet table only: mainnet
+        // USDT is no conflict there, a second "WBNB" is.
         let mut t = list(97, 1, vec![entry(0x11, "USDT", 6)]);
         assert!(list_conflicts(&t).is_empty());
         t.entries[0].address = usdt;
         assert!(list_conflicts(&t).is_empty());
+        let t = list(97, 1, vec![entry(0x11, "WBNB", 18)]);
+        assert_eq!(list_conflicts(&t).len(), 1);
+        let t = list(56, 1, vec![entry(0x11, "WBNB", 18)]);
+        assert_eq!(list_conflicts(&t).len(), 1);
+    }
+
+    #[test]
+    fn builtin_tokens_are_keyed_by_chain() {
+        let wbnb = hex20("bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c");
+        let twbnb = hex20("ae13d989dac2f0debff460ac112a837c89baa7cd");
+        assert_eq!(builtin_token(56, &wbnb).unwrap().symbol, "WBNB");
+        assert_eq!(builtin_token(97, &twbnb).unwrap().symbol, "WBNB");
+        assert_eq!(builtin_token(97, &twbnb).unwrap().decimals, 18);
+        assert!(builtin_token(97, &wbnb).is_none());
+        assert!(builtin_token(56, &twbnb).is_none());
+        for (a, _) in BSC_TOKENS {
+            assert!(builtin_token(97, a).is_none());
+            assert!(builtin_token(1, a).is_none());
+        }
+        assert!(builtin_token(1, &twbnb).is_none());
     }
 
     #[test]
     fn token_table_has_no_duplicates() {
-        for (i, (a, t)) in BSC_TOKENS.iter().enumerate() {
-            assert!(
-                BSC_TOKENS[i + 1..]
-                    .iter()
-                    .all(|(b, u)| b != a && u.symbol != t.symbol),
-                "{}",
-                t.symbol
-            );
+        for table in [BSC_TOKENS, BSC_TESTNET_TOKENS] {
+            for (i, (a, t)) in table.iter().enumerate() {
+                assert!(
+                    table[i + 1..]
+                        .iter()
+                        .all(|(b, u)| b != a && u.symbol != t.symbol),
+                    "{}",
+                    t.symbol
+                );
+            }
         }
         let msft = hex20("6bfe75d1ad432050ea973c3a3dcd88f02e2444c3");
         assert_eq!(

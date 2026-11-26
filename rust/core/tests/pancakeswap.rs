@@ -873,7 +873,29 @@ fn other_chains_are_refused() {
         "real_1inch6_swap_tag_4e5bdafc",
     ] {
         let v = vector(n);
-        for chain in [97, 1] {
+        // PancakeSwap's v3 SwapRouter has the same address on chain 97, so
+        // only there is a chain-56 call to it also a chain-97 one.
+        // There its mainnet tokens are unknown: no chain-56 symbol leaks.
+        let chains: &[u64] = if n == "real_swaprouter_exactInput" {
+            let d = describe(97, &v, &v.data).unwrap();
+            let text: Vec<&str> = d
+                .fields
+                .iter()
+                .chain(&d.details)
+                .map(|f| f.value.as_str())
+                .collect();
+            assert!(text.iter().any(|t| t.contains("unknown token")), "{text:?}");
+            assert!(
+                !text
+                    .iter()
+                    .any(|t| t.contains("USDT") || t.contains("WBNB") || t.contains("BTCB")),
+                "{text:?}"
+            );
+            &[1]
+        } else {
+            &[97, 1]
+        };
+        for &chain in chains {
             assert!(
                 matches!(
                     describe(chain, &v, &v.data),
