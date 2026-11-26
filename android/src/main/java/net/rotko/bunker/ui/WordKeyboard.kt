@@ -34,7 +34,10 @@ private val KEY_ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
  * No text field, so no IME, autofill or clipboard ever sees a word.
  * The letters typed so far live in plain `remember`, never saved state.
  * The typed letters and the suggested words narrow down to the secret word,
- * so both are [SecretContent]; the letter keys stay accessible.
+ * so both are [SecretContent]. The letter keys stay accessible, but which
+ * ones are enabled depends on the typed letters, so that is drawn only:
+ * to accessibility every letter key is always enabled (a tap on a dimmed
+ * one does nothing).
  */
 @Composable
 fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit) {
@@ -55,7 +58,7 @@ fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit)
                     color = if (prefix.isEmpty()) Tokens.TextMuted else Tokens.Text,
                 )
             }
-            Key("⌫", enabled && prefix.isNotEmpty(), Modifier.width(56.dp)) { prefix = prefix.dropLast(1) }
+            Key("⌫", enabled && prefix.isNotEmpty(), Modifier.width(56.dp), a11yEnabled = enabled) { prefix = prefix.dropLast(1) }
         }
         Spacer(Modifier.height(8.dp))
         // Suggestions, two per row.
@@ -75,7 +78,7 @@ fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit)
         KEY_ROWS.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 4.dp)) {
                 row.forEach { c ->
-                    Key(c.toString(), enabled && c in letters, Modifier.weight(1f)) { prefix += c }
+                    Key(c.toString(), enabled && c in letters, Modifier.weight(1f), a11yEnabled = enabled) { prefix += c }
                 }
                 // Keep the shorter rows' keys the same width as the top row's.
                 repeat(KEY_ROWS[0].length - row.length) { Spacer(Modifier.weight(1f)) }
@@ -92,13 +95,15 @@ private fun Key(
     highlight: Boolean = false,
     /** When set, [label] is secret and accessibility hears this instead. */
     secret: String? = null,
+    /** The enabled state accessibility sees, when [enabled] would reveal a secret. */
+    a11yEnabled: Boolean = enabled,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
             .height(44.dp)
             .border(1.dp, if (enabled && highlight) Tokens.Yellow else Tokens.Outline, RoundedCornerShape(6.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = a11yEnabled) { if (enabled) onClick() },
         contentAlignment = Alignment.Center,
     ) {
         val text = @Composable {

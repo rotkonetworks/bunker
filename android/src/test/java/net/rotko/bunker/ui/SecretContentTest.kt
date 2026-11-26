@@ -1,6 +1,7 @@
 package net.rotko.bunker.ui
 
 import android.content.pm.ActivityInfo
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -110,7 +111,7 @@ class SecretContentTest {
      * the tree is asked for, so a node hidden from the semantics walk but
      * still served by the provider is caught too.
      */
-    private fun accessibilityStrings(): List<String> {
+    private fun accessibilityNodes(): List<AccessibilityNodeInfo> {
         rule.waitForIdle()
         val view = composeView()
         val provider = requireNotNull(view.accessibilityNodeProvider) { "no accessibility node provider" }
@@ -120,21 +121,22 @@ class SecretContentTest {
             node.children.forEach(::walk)
         }
         walk(rule.onRoot(useUnmergedTree = true).fetchSemanticsNode())
-        val out = mutableListOf<String>()
-        var served = 0
-        for (id in listOf(View.NO_ID) + (0..maxId + 10_000)) {
-            val info: AccessibilityNodeInfo = rule.runOnUiThread { provider.createAccessibilityNodeInfo(id) } ?: continue
-            served++
-            out += listOfNotNull(
-                info.text, info.contentDescription, info.hintText, info.stateDescription,
-                info.tooltipText, info.paneTitle, info.error, info.containerTitle,
-            ).map { it.toString() }
-            out += info.toString()
-            val extras = info.extras
-            for (k in extras.keySet()) out += "$k=${@Suppress("DEPRECATION") extras.get(k)}"
+        val nodes = (listOf(View.NO_ID) + (0..maxId + 10_000)).mapNotNull { id ->
+            rule.runOnUiThread { provider.createAccessibilityNodeInfo(id) }
         }
-        assertTrue("the provider served no nodes", served > 1)
-        return out
+        // Unknown ids come back as empty, invisible nodes; real ones are visible.
+        assertTrue("the provider served no nodes", nodes.count { it.isVisibleToUser } > 1)
+        return nodes
+    }
+
+    private fun accessibilityStrings(): List<String> = accessibilityNodes().flatMap { info ->
+        val extras = info.extras
+        listOfNotNull(
+            info.text, info.contentDescription, info.hintText, info.stateDescription,
+            info.tooltipText, info.paneTitle, info.error, info.containerTitle,
+        ).map { it.toString() } +
+            info.toString() +
+            extras.keySet().map { k -> "$k=${@Suppress("DEPRECATION") extras.get(k)}" }
     }
 
     private fun readable(): List<String> = semanticsStrings() + accessibilityStrings()
@@ -226,6 +228,47 @@ class SecretContentTest {
         assertReadable("Check and store")
         // Letter keys stay usable by screen-reader users.
         assertReadable("Tap the first letters")
+    }
+
+    @Test
+    fun letterKeysLookTheSameToAccessibilityWhateverWasTyped() {
+        val picker = WordPicker(fakeWords)
+        var picked = ""
+        rule.setContent { WordKeyboard(picker, enabled = true) { picked = it } }
+
+        /**
+         * Every visible node with its place, text, state and actions. Which
+         * letter keys are enabled follows from the typed letters, so this
+         * must not change with them (suggestions are hidden; their number
+         * is the same here).
+         */
+        fun snapshot(): List<String> {
+            val bounds = Rect()
+            return accessibilityNodes().filter { it.isVisibleToUser }.map {
+                it.getBoundsInScreen(bounds)
+                "$bounds text=${it.text} desc=${it.contentDescription} enabled=${it.isEnabled} " +
+                    "clickable=${it.isClickable} actions=${it.actionList.map { a -> a.id }.sorted()}"
+            }.sorted()
+        }
+        fun clickableKeys() = accessibilityNodes().filter { it.isVisibleToUser && it.isClickable }
+
+        // "zqa" leaves every letter possible; "zqd" (20 words) only "a".
+        listOf("z", "q", "a").forEach { rule.onNodeWithText(it).performClick() }
+        val afterZqa = snapshot()
+        rule.onNodeWithText("⌫").performClick()
+        rule.onNodeWithText("d").performClick()
+        val afterZqd = snapshot()
+        assertEquals(afterZqa, afterZqd)
+        // 26 letters, backspace, 8 suggestions: all enabled to accessibility.
+        assertEquals(35, clickableKeys().size)
+        assertTrue(clickableKeys().all { it.isEnabled })
+
+        // A dimmed key still does nothing: after "zqd" only "a" continues.
+        rule.onNodeWithText("b").performClick()
+        rule.onNodeWithText("a").performClick()
+        rule.onAllNodesWithContentDescription("Suggested word 1", substring = true)[0].performClick()
+        assertEquals("zqdaa", picked)
+        assertNoSecret()
     }
 
     // ---- passphrase keyboard: SLIP-39 create/restore, Banana Split ----------------------
