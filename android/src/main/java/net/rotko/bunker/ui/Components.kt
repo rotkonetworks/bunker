@@ -109,18 +109,23 @@ fun InfoRow(label: String, value: String, error: Boolean = false, mono: Boolean 
     }
 }
 
-/** Numbered words in two columns, 1-12 left and 13-24 right. */
+/**
+ * Numbered words in two columns, 1-12 left and 13-24 right. Secret: the
+ * grid is hidden from accessibility services (see [SecretContent]).
+ */
 @Composable
 fun WordGrid(words: List<String>) {
     val half = (words.size + 1) / 2
-    Card {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(0 until half, half until words.size).forEach { range ->
-                Column(Modifier.weight(1f)) {
-                    range.forEach { i ->
-                        Row(Modifier.padding(vertical = 4.dp)) {
-                            Text("${i + 1}.", color = Tokens.TextMuted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(36.dp))
-                            Text(words[i], fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+    SecretContent(description = "${words.size} words, $SECRET_DESCRIPTION_LC") {
+        Card {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(0 until half, half until words.size).forEach { range ->
+                    Column(Modifier.weight(1f)) {
+                        range.forEach { i ->
+                            Row(Modifier.padding(vertical = 4.dp)) {
+                                Text("${i + 1}.", color = Tokens.TextMuted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(36.dp))
+                                Text(words[i], fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

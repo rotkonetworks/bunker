@@ -347,7 +347,10 @@ private fun ColumnScope.ShareEntry(vm: AppViewModel) {
 
     progress?.sets?.forEach { set ->
         Card {
-            Text("Shares starting \"${set.prefix}\"", fontWeight = FontWeight.SemiBold)
+            // The prefix is the first words of every share in the set.
+            SecretContent(description = "Shares of one backup, $SECRET_DESCRIPTION_LC") {
+                Text("Shares starting \"${set.prefix}\"", fontWeight = FontWeight.SemiBold)
+            }
             Text(set.summary, color = if (set.complete) Tokens.Ok else Tokens.TextMuted)
         }
         Spacer(Modifier.height(8.dp))

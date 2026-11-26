@@ -37,7 +37,8 @@ const val MAX_PASSPHRASE = 100
  * Bunker's own keyboard for passphrases (SLIP-39, Banana Split): printable
  * ASCII only, no text field, so no system keyboard, autofill or clipboard
  * sees it. Hidden as dots until "Show" is tapped. The caller keeps [value]
- * in plain `remember`, never in saved state.
+ * in plain `remember`, never in saved state. The echo and its length are
+ * [SecretContent]: even the dots tell an accessibility service the length.
  */
 @Composable
 fun PassphraseKeyboard(value: String, enabled: Boolean, onChange: (String) -> Unit) {
@@ -53,20 +54,23 @@ fun PassphraseKeyboard(value: String, enabled: Boolean, onChange: (String) -> Un
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                when {
-                    value.isEmpty() -> "(empty)"
-                    shown -> value.replace(' ', '␣') // visible space
-                    else -> "•".repeat(value.length)
-                },
-                fontFamily = FontFamily.Monospace,
-                fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
-                color = if (value.isEmpty()) Tokens.TextMuted else Tokens.Text,
-                modifier = Modifier.weight(1f),
-            )
+            SecretContent(Modifier.weight(1f), description = "Passphrase, $SECRET_DESCRIPTION_LC") {
+                Text(
+                    when {
+                        value.isEmpty() -> "(empty)"
+                        shown -> value.replace(' ', '␣') // visible space
+                        else -> "•".repeat(value.length)
+                    },
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (value.isEmpty()) Tokens.TextMuted else Tokens.Text,
+                )
+            }
             TextButton(onClick = { shown = !shown }) { Text(if (shown) "Hide" else "Show") }
         }
-        Text("${value.length} characters", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        SecretContent(description = "Passphrase length, $SECRET_DESCRIPTION_LC") {
+            Text("${value.length} characters", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        }
         Spacer(Modifier.height(8.dp))
         val canType = enabled && value.length < MAX_PASSPHRASE
         val rows = if (symbols) SYMBOL_ROWS else LETTER_ROWS

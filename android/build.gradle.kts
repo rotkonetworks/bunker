@@ -169,6 +169,11 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Compose UI tests run on the JVM under Robolectric.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 androidComponents {
@@ -224,4 +229,7 @@ dependencies {
     implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
+    // Accessibility-tree tests of the secret screens (SecretContentTest).
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test.junit4)
 }

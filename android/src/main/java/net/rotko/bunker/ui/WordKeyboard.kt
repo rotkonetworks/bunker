@@ -33,6 +33,8 @@ private val KEY_ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
  * that lead to a BIP39 word are enabled) and the matching words to pick.
  * No text field, so no IME, autofill or clipboard ever sees a word.
  * The letters typed so far live in plain `remember`, never saved state.
+ * The typed letters and the suggested words narrow down to the secret word,
+ * so both are [SecretContent]; the letter keys stay accessible.
  */
 @Composable
 fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit) {
@@ -42,21 +44,26 @@ fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit)
 
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                prefix.ifEmpty { "Tap the first letters" },
-                fontFamily = FontFamily.Monospace,
-                fontWeight = if (prefix.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
-                color = if (prefix.isEmpty()) Tokens.TextMuted else Tokens.Text,
-                modifier = Modifier.weight(1f),
-            )
+            SecretContent(
+                Modifier.weight(1f),
+                description = if (prefix.isEmpty()) "Tap the first letters" else "Typed letters, $SECRET_DESCRIPTION_LC",
+            ) {
+                Text(
+                    prefix.ifEmpty { "Tap the first letters" },
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = if (prefix.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (prefix.isEmpty()) Tokens.TextMuted else Tokens.Text,
+                )
+            }
             Key("⌫", enabled && prefix.isNotEmpty(), Modifier.width(56.dp)) { prefix = prefix.dropLast(1) }
         }
         Spacer(Modifier.height(8.dp))
         // Suggestions, two per row.
-        suggestions.chunked(2).forEach { pair ->
+        suggestions.chunked(2).forEachIndexed { row, pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
-                pair.forEach { word ->
-                    Key(word, enabled, Modifier.weight(1f), highlight = true) {
+                pair.forEachIndexed { col, word ->
+                    val n = row * 2 + col + 1
+                    Key(word, enabled, Modifier.weight(1f), highlight = true, secret = "Suggested word $n, $SECRET_DESCRIPTION_LC") {
                         prefix = ""
                         onWord(word)
                     }
@@ -78,7 +85,15 @@ fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit)
 }
 
 @Composable
-private fun Key(label: String, enabled: Boolean, modifier: Modifier, highlight: Boolean = false, onClick: () -> Unit) {
+private fun Key(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier,
+    highlight: Boolean = false,
+    /** When set, [label] is secret and accessibility hears this instead. */
+    secret: String? = null,
+    onClick: () -> Unit,
+) {
     Box(
         modifier
             .height(44.dp)
@@ -86,16 +101,22 @@ private fun Key(label: String, enabled: Boolean, modifier: Modifier, highlight: 
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) Tokens.Text else Tokens.TextMuted.copy(alpha = 0.4f),
-        )
+        val text = @Composable {
+            Text(
+                label,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) Tokens.Text else Tokens.TextMuted.copy(alpha = 0.4f),
+            )
+        }
+        if (secret != null) SecretContent(description = secret, content = text) else text()
     }
 }
 
-/** Phrase slots: tap one to (re)fill it with the keyboard. */
+/**
+ * Phrase slots: tap one to (re)fill it with the keyboard. The slot labels
+ * stay accessible; the words in them are [SecretContent].
+ */
 @Composable
 fun WordSlots(labels: List<String>, words: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val half = (labels.size + 1) / 2
@@ -111,7 +132,9 @@ fun WordSlots(labels: List<String>, words: List<String>, selected: Int, onSelect
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                     ) {
                         Text(labels[i], color = Tokens.TextMuted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(36.dp))
-                        Text(words[i], fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                        SecretContent(description = if (words[i].isEmpty()) "empty" else "filled, $SECRET_DESCRIPTION_LC") {
+                            Text(words[i], fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
