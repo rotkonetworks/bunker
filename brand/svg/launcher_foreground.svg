@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <!-- Bunker mark: a concrete portal (arch) holding a round blast door with a
+       slot, hung on two hinges. One colour; the gaps are cut-outs. Scaled 0.86 and
+       centred: 41x45dp, farthest point (base corner) 30.1dp from the centre,
+       inside the 33dp safe radius. -->
+  <g transform="translate(7.56,10.5) scale(0.86)">
+    <path fill="#F0B90B" fill-rule="evenodd" d="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z M47,47.5H63V52.5H47Z"/>
+    <path fill="#F0B90B" d="M36,39H45V45H36Z M36,55H45V61H36Z"/><!-- hinges -->
+  </g>
+</svg>

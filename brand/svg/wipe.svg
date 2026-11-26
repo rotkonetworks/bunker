@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+  <!-- Wipe: the blast door split in two and knocked out of its frame. -->
+  <path fill="#1E2329" d="M20,152A100,96 0 0 1 220,152Z"/>
+  <path fill="#2B3139" d="M0,152H240V156H0Z"/>
+  <g transform="translate(39,38) scale(1.5)">
+    <path fill="#F0B90B" fill-rule="evenodd" d="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z"/>
+    <path fill="#0B0E11" d="M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z"/>
+  </g>
+  <g transform="translate(-13,-4)">
+    <path fill="#F6465D" d="M122,93.6L117,101L123,108L116,116L122,124L119,132.47A19.5,19.5 0 0 1 122,93.6Z"/>
+  </g>
+  <g transform="translate(13,6)">
+    <path fill="#F6465D" d="M122,93.6L117,101L123,108L116,116L122,124L119,132.47A19.5,19.5 0 0 0 122,93.6Z"/>
+  </g>
+  <path fill="#F6465D" d="M84,72h5v5h-5Z M162,94h6v6h-6Z M96,58h3v3h-3Z M150,140h4v4h-4Z"/>
+  <path fill="#F0B90B" d="M152,62h4v4h-4Z M72,104h4v4h-4Z M168,124h3v3h-3Z M140,48h3v3h-3Z"/>
+</svg>

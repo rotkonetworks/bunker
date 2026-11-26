@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from brand/svg/scan.svg by brand/tools/build.py. Edit the SVG, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="160dp"
+    android:viewportWidth="240"
+    android:viewportHeight="160">
+    <path
+        android:fillColor="@color/bunker_surface_raised"
+        android:pathData="M8,152A112,116 0 0 1 232,152Z" />
+    <path
+        android:fillColor="@color/bunker_outline"
+        android:pathData="M0,152H240V156H0Z" />
+    <group
+        android:scaleX="2"
+        android:scaleY="2"
+        android:translateX="12">
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:fillType="evenOdd"
+            android:pathData="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z" />
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:pathData="M36,39H45V45H36Z M36,55H45V61H36Z" />
+    </group>
+    <path
+        android:fillColor="@color/bunker_white"
+        android:pathData="M105,8H139A3,3 0 0 1 142,11V98H102V11A3,3 0 0 1 105,8Z" />
+    <path
+        android:fillColor="@color/bunker_background"
+        android:pathData="M108,14h4v4h-4Z M112,14h4v4h-4Z M116,14h4v4h-4Z M124,14h4v4h-4Z M128,14h4v4h-4Z M132,14h4v4h-4Z M108,18h4v4h-4Z M116,18h4v4h-4Z M120,18h4v4h-4Z M124,18h4v4h-4Z M132,18h4v4h-4Z M108,22h4v4h-4Z M112,22h4v4h-4Z M116,22h4v4h-4Z M124,22h4v4h-4Z M128,22h4v4h-4Z M132,22h4v4h-4Z M112,26h4v4h-4Z M120,26h4v4h-4Z M124,26h4v4h-4Z M132,26h4v4h-4Z M108,30h4v4h-4Z M112,30h4v4h-4Z M116,30h4v4h-4Z M128,30h4v4h-4Z M108,34h4v4h-4Z M116,34h4v4h-4Z M120,34h4v4h-4Z M128,34h4v4h-4Z M132,34h4v4h-4Z M108,38h4v4h-4Z M112,38h4v4h-4Z M116,38h4v4h-4Z M124,38h4v4h-4Z M128,38h4v4h-4Z" />
+    <path
+        android:strokeColor="@color/bunker_yellow"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M114,54L122,62L130,54 M114,70L122,78L130,70" />
+    <path
+        android:fillColor="@color/bunker_background"
+        android:pathData="M100,95H144V105H100Z" />
+</vector>

@@ -1,25 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Original mark: a geometric lowercase "b" whose bowl sits inside a QR
-     finder corner. Everything stays inside the 66dp safe zone (21..87). -->
+<!-- Generated from brand/svg/launcher_foreground.svg by brand/tools/build.py. Edit the SVG, not this file. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88">
-    <!-- QR finder corner, top right -->
-    <path
-        android:fillColor="@color/bigner_yellow"
-        android:fillType="evenOdd"
-        android:pathData="M60,30h18v18h-18z M65,35v8h8v-8z" />
-    <!-- stem of the b -->
-    <path
-        android:fillColor="@color/bigner_yellow"
-        android:pathData="M32,28h9v52h-9z" />
-    <!-- bowl of the b -->
-    <path
-        android:fillColor="@color/bigner_yellow"
-        android:fillType="evenOdd"
-        android:pathData="M32,52h28a14,14 0,0 1,14 14a14,14 0,0 1,-14 14h-28z M41,60v12h19a6,6 0,0 0,0 -12z" />
+    <group
+        android:scaleX="0.86"
+        android:scaleY="0.86"
+        android:translateX="7.56"
+        android:translateY="10.5">
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:fillType="evenOdd"
+            android:pathData="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z M47,47.5H63V52.5H47Z" />
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:pathData="M36,39H45V45H36Z M36,55H45V61H36Z" />
     </group>
 </vector>

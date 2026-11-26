@@ -3,4 +3,20 @@
     <!-- Mirrors ui/Tokens.kt for the resources that load before Compose. -->
     <color name="bigner_background">#FF0B0E11</color>
     <color name="bigner_yellow">#FFF0B90B</color>
+
+    <!-- Bunker brand palette (brand/README.md). Same values as ui/Tokens.kt;
+         the bunker_* drawables reference these. The bigner_* pair above goes
+         away in the rename pass. -->
+    <color name="bunker_yellow">#FFF0B90B</color>
+    <color name="bunker_yellow_pressed">#FFC99A09</color>
+    <color name="bunker_yellow_muted">#FF3A3016</color>
+    <color name="bunker_background">#FF0B0E11</color>
+    <color name="bunker_surface">#FF14181D</color>
+    <color name="bunker_surface_raised">#FF1E2329</color>
+    <color name="bunker_outline">#FF2B3139</color>
+    <color name="bunker_white">#FFFFFFFF</color>
+    <color name="bunker_text_muted">#FF9AA0A8</color>
+    <color name="bunker_error">#FFF6465D</color>
+    <color name="bunker_error_container">#FF3B1A20</color>
+    <color name="bunker_ok">#FF2EBD85</color>
 </resources>

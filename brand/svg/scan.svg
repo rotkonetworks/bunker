@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+  <!-- Scan: "Pass the transaction through the slot". A QR card going in. -->
+  <path fill="#1E2329" d="M8,152A112,116 0 0 1 232,152Z"/>
+  <path fill="#2B3139" d="M0,152H240V156H0Z"/>
+  <g transform="translate(12,0) scale(2)">
+    <path fill="#F0B90B" fill-rule="evenodd" d="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z"/>
+    <path fill="#F0B90B" d="M36,39H45V45H36Z M36,55H45V61H36Z"/>
+  </g>
+  <path fill="#FFFFFF" d="M105,8H139A3,3 0 0 1 142,11V98H102V11A3,3 0 0 1 105,8Z"/>
+  <path fill="#0B0E11" d="M108,14h4v4h-4Z M112,14h4v4h-4Z M116,14h4v4h-4Z M124,14h4v4h-4Z M128,14h4v4h-4Z M132,14h4v4h-4Z M108,18h4v4h-4Z M116,18h4v4h-4Z M120,18h4v4h-4Z M124,18h4v4h-4Z M132,18h4v4h-4Z M108,22h4v4h-4Z M112,22h4v4h-4Z M116,22h4v4h-4Z M124,22h4v4h-4Z M128,22h4v4h-4Z M132,22h4v4h-4Z M112,26h4v4h-4Z M120,26h4v4h-4Z M124,26h4v4h-4Z M132,26h4v4h-4Z M108,30h4v4h-4Z M112,30h4v4h-4Z M116,30h4v4h-4Z M128,30h4v4h-4Z M108,34h4v4h-4Z M116,34h4v4h-4Z M120,34h4v4h-4Z M128,34h4v4h-4Z M132,34h4v4h-4Z M108,38h4v4h-4Z M112,38h4v4h-4Z M116,38h4v4h-4Z M124,38h4v4h-4Z M128,38h4v4h-4Z"/>
+  <path fill="none" stroke="#F0B90B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M114,54L122,62L130,54 M114,70L122,78L130,70"/>
+  <path fill="#0B0E11" d="M100,95H144V105H100Z"/>
+</svg>

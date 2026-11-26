@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+  <!-- Signed: "Signed. Hand it back." A stamped QR leaving through the slot. -->
+  <path fill="#1E2329" d="M8,152A68,84 0 0 1 144,152Z"/>
+  <path fill="#2B3139" d="M0,152H240V156H0Z"/>
+  <g transform="translate(-5,38) scale(1.5)">
+    <path fill="#F0B90B" fill-rule="evenodd" d="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z"/>
+    <path fill="#F0B90B" d="M36,39H45V45H36Z M36,55H45V61H36Z"/>
+  </g>
+  <path fill="#0B0E11" d="M65.5,109.25H89.5V116.75H65.5Z"/>
+  <path fill="#F0B90B" d="M96,111H104V115H96Z M110,111H116V115H110Z M122,111H126V115H122Z"/>
+  <path fill="#FFFFFF" d="M145,82H191A3,3 0 0 1 194,85V139A3,3 0 0 1 191,142H145A3,3 0 0 1 142,139V85A3,3 0 0 1 145,82Z"/>
+  <path fill="#0B0E11" d="M150.5,90h5v5h-5Z M155.5,90h5v5h-5Z M160.5,90h5v5h-5Z M170.5,90h5v5h-5Z M175.5,90h5v5h-5Z M180.5,90h5v5h-5Z M150.5,95h5v5h-5Z M160.5,95h5v5h-5Z M165.5,95h5v5h-5Z M170.5,95h5v5h-5Z M180.5,95h5v5h-5Z M150.5,100h5v5h-5Z M155.5,100h5v5h-5Z M160.5,100h5v5h-5Z M170.5,100h5v5h-5Z M175.5,100h5v5h-5Z M180.5,100h5v5h-5Z M155.5,105h5v5h-5Z M165.5,105h5v5h-5Z M170.5,105h5v5h-5Z M180.5,105h5v5h-5Z M150.5,110h5v5h-5Z M155.5,110h5v5h-5Z M160.5,110h5v5h-5Z M175.5,110h5v5h-5Z M150.5,115h5v5h-5Z M160.5,115h5v5h-5Z M165.5,115h5v5h-5Z M175.5,115h5v5h-5Z M180.5,115h5v5h-5Z M150.5,120h5v5h-5Z M155.5,120h5v5h-5Z M160.5,120h5v5h-5Z M170.5,120h5v5h-5Z M175.5,120h5v5h-5Z"/>
+  <path fill="#0B0E11" d="M194,65A17,17 0 1 0 194,99A17,17 0 1 0 194,65Z"/>
+  <path fill="#F0B90B" d="M194,68A14,14 0 1 0 194,96A14,14 0 1 0 194,68Z"/>
+  <path fill="none" stroke="#0B0E11" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M187.5,82L192,86.5L200.5,77.5"/>
+</svg>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from brand/svg/ic_exposed.svg by brand/tools/build.py. Edit the SVG, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.33"
+        android:scaleY="0.33"
+        android:translateX="-7.9"
+        android:translateY="-3.08">
+        <path
+            android:fillColor="@color/bunker_error"
+            android:fillType="evenOdd"
+            android:pathData="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z" />
+    </group>
+    <path
+        android:strokeColor="@color/bunker_error"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M16.5,5.2A3.3,3.3 0 0 1 19.8,8.5 M16.5,2A6.5,6.5 0 0 1 23,8.5" />
+</vector>

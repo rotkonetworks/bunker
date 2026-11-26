@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <!-- B "Vault wheel": round door in a ring frame, four-spoke handwheel. -->
+  <path fill="#0B0E11" d="M0,0H108V108H0Z"/>
+  <path fill="#F0B90B" fill-rule="evenodd" d="M54,22A32,32 0 1 0 54,86A32,32 0 1 0 54,22Z M54,27A27,27 0 1 0 54,81A27,27 0 1 0 54,27Z M54,31A23,23 0 1 0 54,77A23,23 0 1 0 54,31Z M54,36A18,18 0 1 0 54,72A18,18 0 1 0 54,36Z"/>
+  <path fill="#F0B90B" d="M51.5,36H56.5V72H51.5Z M36,51.5H72V56.5H36Z M54,47A7,7 0 1 0 54,61A7,7 0 1 0 54,47Z"/>
+</svg>

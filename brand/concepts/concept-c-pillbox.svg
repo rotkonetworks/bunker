@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <!-- C "Pillbox": low concrete dome with a horizontal slit, on a slab. -->
+  <path fill="#0B0E11" d="M0,0H108V108H0Z"/>
+  <path fill="#F0B90B" fill-rule="evenodd" d="M24,70A30,30 0 0 1 84,70Z M40,54H68V60H40Z"/>
+  <path fill="#F0B90B" d="M27,73H81V78H27Z"/>
+</svg>

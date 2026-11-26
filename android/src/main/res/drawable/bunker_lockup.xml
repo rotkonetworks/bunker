@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from brand/svg/lockup.svg by brand/tools/build.py. Edit the SVG, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="268dp"
+    android:height="52dp"
+    android:viewportWidth="268"
+    android:viewportHeight="52">
+    <group
+        android:translateX="-30"
+        android:translateY="-24">
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:fillType="evenOdd"
+            android:pathData="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z M47,47.5H63V52.5H47Z" />
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:pathData="M36,39H45V45H36Z M36,55H45V61H36Z" />
+    </group>
+    <group
+        android:translateX="64"
+        android:translateY="6">
+        <group>
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M0,0H8V40H0Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:fillType="evenOdd"
+                android:pathData="M11,0H15A12,12 0 0 1 15,24H11Z M11,8H15A4,4 0 0 1 15,16H11Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:fillType="evenOdd"
+                android:pathData="M11,16H17A12,12 0 0 1 17,40H11Z M11,24H17A4,4 0 0 1 17,32H11Z" />
+        </group>
+        <group
+            android:translateX="35">
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M0,0H8V26A6,6 0 0 0 12.5,31.81V39.92A14,14 0 0 1 0,26Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M28,0H20V26A6,6 0 0 1 15.5,31.81V39.92A14,14 0 0 0 28,26Z" />
+        </group>
+        <group
+            android:translateX="69">
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M0,0H10L32,40H22Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M0,6.2L8,20.7V40H0Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M32,33.8L24,19.3V0H32Z" />
+        </group>
+        <group
+            android:translateX="107">
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M0,0H8V40H0Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M21,0H31L17.5,20L31,40H21L11,24V16Z" />
+        </group>
+        <group
+            android:translateX="144">
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M0,0H8V40H0Z M11,0H24V8H11Z M11,16H22V24H11Z M11,32H24V40H11Z" />
+        </group>
+        <group
+            android:translateX="174">
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M0,0H8V40H0Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:fillType="evenOdd"
+                android:pathData="M11,0H17A12,12 0 0 1 17,24H11Z M11,8H17A4,4 0 0 1 17,16H11Z" />
+            <path
+                android:fillColor="@color/bunker_white"
+                android:pathData="M15,24H24L30,40H21Z" />
+        </group>
+    </group>
+</vector>

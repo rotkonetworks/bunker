@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from brand/svg/signed.svg by brand/tools/build.py. Edit the SVG, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="160dp"
+    android:viewportWidth="240"
+    android:viewportHeight="160">
+    <path
+        android:fillColor="@color/bunker_surface_raised"
+        android:pathData="M8,152A68,84 0 0 1 144,152Z" />
+    <path
+        android:fillColor="@color/bunker_outline"
+        android:pathData="M0,152H240V156H0Z" />
+    <group
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="-5"
+        android:translateY="38">
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:fillType="evenOdd"
+            android:pathData="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z" />
+        <path
+            android:fillColor="@color/bunker_yellow"
+            android:pathData="M36,39H45V45H36Z M36,55H45V61H36Z" />
+    </group>
+    <path
+        android:fillColor="@color/bunker_background"
+        android:pathData="M65.5,109.25H89.5V116.75H65.5Z" />
+    <path
+        android:fillColor="@color/bunker_yellow"
+        android:pathData="M96,111H104V115H96Z M110,111H116V115H110Z M122,111H126V115H122Z" />
+    <path
+        android:fillColor="@color/bunker_white"
+        android:pathData="M145,82H191A3,3 0 0 1 194,85V139A3,3 0 0 1 191,142H145A3,3 0 0 1 142,139V85A3,3 0 0 1 145,82Z" />
+    <path
+        android:fillColor="@color/bunker_background"
+        android:pathData="M150.5,90h5v5h-5Z M155.5,90h5v5h-5Z M160.5,90h5v5h-5Z M170.5,90h5v5h-5Z M175.5,90h5v5h-5Z M180.5,90h5v5h-5Z M150.5,95h5v5h-5Z M160.5,95h5v5h-5Z M165.5,95h5v5h-5Z M170.5,95h5v5h-5Z M180.5,95h5v5h-5Z M150.5,100h5v5h-5Z M155.5,100h5v5h-5Z M160.5,100h5v5h-5Z M170.5,100h5v5h-5Z M175.5,100h5v5h-5Z M180.5,100h5v5h-5Z M155.5,105h5v5h-5Z M165.5,105h5v5h-5Z M170.5,105h5v5h-5Z M180.5,105h5v5h-5Z M150.5,110h5v5h-5Z M155.5,110h5v5h-5Z M160.5,110h5v5h-5Z M175.5,110h5v5h-5Z M150.5,115h5v5h-5Z M160.5,115h5v5h-5Z M165.5,115h5v5h-5Z M175.5,115h5v5h-5Z M180.5,115h5v5h-5Z M150.5,120h5v5h-5Z M155.5,120h5v5h-5Z M160.5,120h5v5h-5Z M170.5,120h5v5h-5Z M175.5,120h5v5h-5Z" />
+    <path
+        android:fillColor="@color/bunker_background"
+        android:pathData="M194,65A17,17 0 1 0 194,99A17,17 0 1 0 194,65Z" />
+    <path
+        android:fillColor="@color/bunker_yellow"
+        android:pathData="M194,68A14,14 0 1 0 194,96A14,14 0 1 0 194,68Z" />
+    <path
+        android:strokeColor="@color/bunker_background"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M187.5,82L192,86.5L200.5,77.5" />
+</vector>

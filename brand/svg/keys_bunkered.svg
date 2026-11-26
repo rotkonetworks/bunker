@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+  <!-- Empty state / onboarding: "Your keys stay bunkered". Cutaway of a bunker
+       under an earth mound, the key inside. -->
+  <path fill="#1E2329" d="M16,136A104,88 0 0 1 224,136Z"/>
+  <path fill="#2B3139" d="M0,136H240V140H0Z"/>
+  <path fill="#F0B90B" fill-rule="evenodd" d="M78,136V96A42,42 0 0 1 162,96V136Z M86,136V96A34,34 0 0 1 154,96V136Z"/>
+  <path fill="#0B0E11" d="M86,136V96A34,34 0 0 1 154,96V136Z"/>
+  <path fill="#F0B90B" fill-rule="evenodd" d="M104,97A11,11 0 1 0 104,119A11,11 0 1 0 104,97Z M104,103.5A4.5,4.5 0 1 0 104,112.5A4.5,4.5 0 1 0 104,103.5Z"/>
+  <path fill="#F0B90B" d="M113,105H145V111H113Z M133,111H137V118H133Z M140,111H145V116H140Z"/>
+</svg>

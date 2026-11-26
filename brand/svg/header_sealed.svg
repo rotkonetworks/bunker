@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140" width="240" height="140">
+  <!-- Header for the air-gap OK state: "Bunkered". Door shut and latched. -->
+  <path fill="#1E2329" d="M24,128A96,88 0 0 1 216,128Z"/>
+  <path fill="#2B3139" d="M0,128H240V132H0Z"/>
+  <g transform="translate(33.6,6.4) scale(1.6)">
+    <path fill="#F0B90B" fill-rule="evenodd" d="M30,76V48A24,24 0 0 1 78,48V76Z M54,33A17,17 0 1 0 54,67A17,17 0 1 0 54,33Z M54,37A13,13 0 1 0 54,63A13,13 0 1 0 54,37Z"/>
+    <path fill="#F0B90B" d="M36,39H45V45H36Z M36,55H45V61H36Z M63,46H72V54H63Z"/>
+  </g>
+  <path fill="#0B0E11" d="M164,39A17,17 0 1 0 164,73A17,17 0 1 0 164,39Z"/>
+  <path fill="#2EBD85" d="M164,42A14,14 0 1 0 164,70A14,14 0 1 0 164,42Z"/>
+  <path fill="none" stroke="#0B0E11" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M157.5,56L162,60.5L170.5,51.5"/>
+</svg>

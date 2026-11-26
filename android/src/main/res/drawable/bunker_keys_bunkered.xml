@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from brand/svg/keys_bunkered.svg by brand/tools/build.py. Edit the SVG, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="160dp"
+    android:viewportWidth="240"
+    android:viewportHeight="160">
+    <path
+        android:fillColor="@color/bunker_surface_raised"
+        android:pathData="M16,136A104,88 0 0 1 224,136Z" />
+    <path
+        android:fillColor="@color/bunker_outline"
+        android:pathData="M0,136H240V140H0Z" />
+    <path
+        android:fillColor="@color/bunker_yellow"
+        android:fillType="evenOdd"
+        android:pathData="M78,136V96A42,42 0 0 1 162,96V136Z M86,136V96A34,34 0 0 1 154,96V136Z" />
+    <path
+        android:fillColor="@color/bunker_background"
+        android:pathData="M86,136V96A34,34 0 0 1 154,96V136Z" />
+    <path
+        android:fillColor="@color/bunker_yellow"
+        android:fillType="evenOdd"
+        android:pathData="M104,97A11,11 0 1 0 104,119A11,11 0 1 0 104,97Z M104,103.5A4.5,4.5 0 1 0 104,112.5A4.5,4.5 0 1 0 104,103.5Z" />
+    <path
+        android:fillColor="@color/bunker_yellow"
+        android:pathData="M113,105H145V111H113Z M133,111H137V118H133Z M140,111H145V116H140Z" />
+</vector>
