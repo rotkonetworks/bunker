@@ -1628,7 +1628,7 @@ pub(crate) mod tests {
         let req = w.0;
         const MN: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
         const XPUB: &str = "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4TU45Q7LPXWuNd8TMtVxRrgjtEshuqpK3mdhaWHPFsBngh5GFZaM6si3yZdUsT8ddYM3PwnATt";
-        let r = crate::review_public_with_key(XPUB, &req, false, Some(&l), &key()).unwrap();
+        let r = crate::review_public_with_key(XPUB, &req, false, false, Some(&l), &key()).unwrap();
         assert_eq!(r.fields[3].value, "2.5 FOO (token list #7)");
         assert!(
             r.warnings.iter().all(|w| w != UNKNOWN_CONTRACT_WARNING),
@@ -1636,16 +1636,16 @@ pub(crate) mod tests {
             r.warnings
         );
         assert_eq!(
-            crate::sign_with_key(MN, XPUB, &req, false, Some(&l), &key())
+            crate::sign_with_key(MN, XPUB, &req, false, false, Some(&l), &key())
                 .unwrap()
                 .0,
             r
         );
         // Without the list: an unknown token, in review and signing alike.
-        let bare = crate::review_public_with_key(XPUB, &req, false, None, &key()).unwrap();
+        let bare = crate::review_public_with_key(XPUB, &req, false, false, None, &key()).unwrap();
         assert_eq!(bare.warnings[0], UNKNOWN_CONTRACT_WARNING);
         assert_eq!(
-            crate::sign_with_key(MN, XPUB, &req, false, None, &key())
+            crate::sign_with_key(MN, XPUB, &req, false, false, None, &key())
                 .unwrap()
                 .0,
             bare

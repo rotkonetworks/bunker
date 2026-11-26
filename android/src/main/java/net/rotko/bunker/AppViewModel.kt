@@ -2,6 +2,7 @@ package net.rotko.bunker
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,7 @@ import uniffi.bunker_core.BananaProgress
 import uniffi.bunker_core.BananaRestore
 import uniffi.bunker_core.BunkerException
 import uniffi.bunker_core.RecoveredWallet
+import uniffi.bunker_core.ReviewKind
 import uniffi.bunker_core.Slip39Progress
 import uniffi.bunker_core.Slip39Restore
 import uniffi.bunker_core.TokenListInfo
@@ -26,7 +28,7 @@ import java.io.File
 enum class Screen {
     Home, CreateChoice, CreateWords, CreateConfirm, Slip39Setup, Slip39Shares, Slip39Confirm,
     ImportChoice, Import, Slip39Restore, BananaRestore, RestoreConfirm, SetupDone,
-    Pairing, Scan, Review, Signed, Settings, Reveal, CheckBackup, Wipe, TokenListImport,
+    Pairing, Scan, Review, Signed, Settings, Reveal, CheckBackup, Wipe, TokenListImport, BlindSigning,
 }
 
 /** Where a recovered wallet came from, for the confirm screen's Back. */
@@ -55,6 +57,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val cacheMac = CacheMac()
     private val prefs = app.getSharedPreferences("bunker", Context.MODE_PRIVATE)
     private val tokenListStore = TokenListStore(app.noBackupFilesDir)
+    private val blindStore = BlindRecordStore(app.noBackupFilesDir)
 
     var screen by mutableStateOf(Screen.Home)
         private set
@@ -141,6 +144,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var signature by mutableStateOf<UrEncoder?>(null)
         private set
+    /**
+     * Set with [reviewRefusal] when the core refused only because no handler
+     * can show the calldata (NeedsBlindSigning): the review screen adds a
+     * line pointing to Settings, and nothing more.
+     */
+    var reviewBlindEligible by mutableStateOf(false)
+        private set
+
+    // Blind signing: on for one blind signature or 10 minutes, in memory
+    // only (elapsedRealtime), so a restart turns it off.
+    var blindWindow by mutableStateOf<BlindWindow?>(null)
+        private set
+    /** The blind signature counter; null when its file failed its integrity check. */
+    var blindRecord by mutableStateOf(blindStore.record())
+        private set
 
     // Token lists: per chain id, the stored list that verified, and why a
     // stored one did not.
@@ -193,7 +211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Slip39Confirm -> { shareIndex = newShares.size - 1; navigate(Screen.Slip39Shares) }
             Screen.Import, Screen.Slip39Restore, Screen.BananaRestore -> { dropRestores(); navigate(Screen.ImportChoice) }
             Screen.RestoreConfirm -> navigate(if (restoreSource == RestoreSource.Banana) Screen.BananaRestore else Screen.Slip39Restore)
-            Screen.Reveal, Screen.Wipe, Screen.TokenListImport, Screen.CheckBackup -> navigate(Screen.Settings)
+            Screen.Reveal, Screen.Wipe, Screen.TokenListImport, Screen.CheckBackup, Screen.BlindSigning -> navigate(Screen.Settings)
             Screen.CreateChoice, Screen.ImportChoice -> { dropNewPhrase(); dropNewSlip39(); dropRestores(); navigate(Screen.Home) }
             else -> navigate(Screen.Home)
         }
@@ -214,6 +232,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hideNewWords() {
         newWordsShown = false
+    }
+
+    // ---- blind signing ----
+
+    private fun now(): Long = SystemClock.elapsedRealtime()
+
+    /** Whether blind signing is on right now. */
+    fun blindActive(): Boolean = BlindWindow.current(blindWindow, now()) != null
+
+    fun blindRemainingMs(): Long = blindWindow?.remainingMs(now()) ?: 0L
+
+    /**
+     * Turns blind signing on after the typed sentence and a device
+     * authentication (the wallet key's prompt; nothing is decrypted). Only
+     * with a stored wallet and a trusted counter.
+     */
+    fun enableBlindSigning(typed: String, auth: Authenticator) {
+        error = null
+        if (!BlindRules.consentMatches(typed)) {
+            error = "Type the sentence exactly as shown."
+            return
+        }
+        if (seedState != SeedState.Ready) return
+        if (blindRecord == null) {
+            error = "The blind signature record failed its integrity check. Wipe Bunker to reset it."
+            return
+        }
+        runBusy {
+            val sealed = vault.openForDecrypt()
+            auth.authenticate(sealed.cipher, "Turn on blind signing", "Dangerous: lets Bunker sign what it cannot read")
+            if (screen != Screen.BlindSigning) return@runBusy
+            blindWindow = BlindWindow(now())
+            navigate(Screen.Settings)
+        }
+    }
+
+    fun disableBlindSigning() {
+        blindWindow = null
+        dropBlindReview()
+    }
+
+    /** Called every second while blind signing is on: ends it on time. */
+    fun tickBlind() {
+        if (blindWindow != null && !blindActive()) disableBlindSigning()
+    }
+
+    /** A blind review on screen after blind signing ended: replace it with a refusal. */
+    private fun dropBlindReview() {
+        if (review?.kind == ReviewKind.BLIND_TRANSACTION) {
+            review = null
+            reviewXpub = null
+            reviewTokenList = null
+            reviewRefusal = "Blind signing turned off, so this transaction can no longer be signed. Nothing was signed."
+            reviewBlindEligible = true
+        }
     }
 
     fun changeTestnet(on: Boolean) {
@@ -570,10 +643,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val net = reviewTestnet
         // The list for the review's chain, held so Approve signs with these bytes.
         val list = tokenLists[chainOf(net)]?.bytes
+        val allowBlind = blindActive()
         runBusy {
             try {
                 val r = withContext(Dispatchers.Default) {
-                    uniffi.bunker_core.reviewSignRequestPublicWithTokens(xpub, cbor, net, list)
+                    uniffi.bunker_core.reviewSignRequestPublicWithTokens(xpub, cbor, net, allowBlind, list)
                 }
                 if (stillReviewing(cbor)) {
                     reviewXpub = xpub
@@ -583,6 +657,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: BunkerException) {
                 if (stillReviewing(cbor)) {
                     reviewRefusal = e.message ?: "Bunker refused this request."
+                    reviewBlindEligible = e is BunkerException.NeedsBlindSigning
                     reviewTestnetFix = when (e) {
                         is BunkerException.TestnetRequest -> true
                         is BunkerException.MainnetRequest -> false
@@ -604,6 +679,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         review = null
         reviewRefusal = null
         reviewTestnetFix = null
+        reviewBlindEligible = false
         reviewXpub = null
         reviewTokenList = null
         loadReview()
@@ -611,19 +687,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun approve(auth: Authenticator) {
         val cbor = scannedCbor ?: return
-        if (review == null) return
+        val shown = review ?: return
         // The core refuses unless this is the seed's own account key, so a
         // tampered cache cannot show one account and sign with another.
         val xpub = reviewXpub ?: return
         val net = reviewTestnet
         val list = reviewTokenList
+        // Only a blind review signs blind: a review that showed the call can
+        // never produce a blind signature.
+        val blind = shown.kind == ReviewKind.BLIND_TRANSACTION
+        if (blind && !blindActive()) {
+            disableBlindSigning()
+            return
+        }
         runBusy {
             val encoder = try {
-                withSecret(auth, "Approve and sign", "Sign what you just reviewed") { secret ->
-                    withContext(Dispatchers.Default) {
-                        uniffi.bunker_core.walletSignRequestWithTokens(secret, xpub, cbor, net, list, MAX_FRAGMENT_LEN)
+                withSecret(auth, if (blind) "Approve blind signature" else "Approve and sign", "Sign what you just reviewed") { secret ->
+                    if (blind) {
+                        // Checked again after the prompt, then used up before
+                        // signing: one blind signature per window.
+                        if (!blindActive()) {
+                            disableBlindSigning()
+                            return@withSecret null
+                        }
+                        blindWindow = BlindWindow.afterSignature(blindWindow, wasBlind = true)
                     }
-                }
+                    withContext(Dispatchers.Default) {
+                        uniffi.bunker_core.walletSignRequestWithTokens(secret, xpub, cbor, net, blind, list, MAX_FRAGMENT_LEN)
+                    }
+                } ?: return@runBusy
             } catch (e: BunkerException.WrongAccount) {
                 // Only a cached xpub that is not this phrase's gets here: drop
                 // the cache, so the home screen offers the Unlock that rebuilds it.
@@ -632,6 +724,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     account = null
                 }
                 throw e
+            }
+            if (blind) {
+                // Counted before the signature is shown; if the record
+                // cannot be written, the signature is not shown either.
+                try {
+                    val record = blindRecord ?: throw java.io.IOException("blind record untrusted")
+                    val next = record.plusOne(System.currentTimeMillis())
+                    withContext(Dispatchers.IO) { blindStore.save(next) }
+                    blindRecord = next
+                } catch (e: Exception) {
+                    encoder.close()
+                    throw e
+                }
             }
             // Rejected or backed out while the prompt or signing ran: drop it.
             if (!stillReviewing(cbor)) {
@@ -657,6 +762,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         review = null
         reviewRefusal = null
         reviewTestnetFix = null
+        reviewBlindEligible = false
         signature?.close()
         signature = null
     }
@@ -763,6 +869,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         cacheMac.delete()
         tokenListStore.wipe()
         loadTokenLists()
+        blindWindow = null
+        blindStore.wipe()
+        blindRecord = blindStore.record()
         clearPendingTokenList()
         account = null
         seedState = SeedState.None

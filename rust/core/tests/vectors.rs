@@ -83,8 +83,8 @@ const XPUB: &str = "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4T
 /// Both FFI review functions on the same bytes; they must agree exactly,
 /// errors included.
 fn review_both(req: &[u8], testnet: bool) -> Result<bunker_core::TxReview, BunkerError> {
-    let with_seed = bunker_core::review_sign_request(MN.into(), req.to_vec(), testnet);
-    let public = bunker_core::review_sign_request_public(XPUB.into(), req.to_vec(), testnet);
+    let with_seed = bunker_core::review_sign_request(MN.into(), req.to_vec(), testnet, false);
+    let public = bunker_core::review_sign_request_public(XPUB.into(), req.to_vec(), testnet, false);
     assert_eq!(with_seed, public);
     with_seed
 }
@@ -104,7 +104,8 @@ fn review_both_internal(
 }
 
 fn signature_of(case: &Case) -> Vec<u8> {
-    let out = bunker_core::sign_request_cbor(MN, XPUB, &unhex(case.cbor), case.testnet).unwrap();
+    let out =
+        bunker_core::sign_request_cbor(MN, XPUB, &unhex(case.cbor), case.testnet, false).unwrap();
     // eth-signature: {1: 37(uuid), 2: bytes(65), 3: "Bunker"}
     let v = bunker_core::cbor::decode(&out).unwrap();
     let m = v.map_with_keys(&[1, 2, 3]).unwrap();
@@ -143,8 +144,8 @@ fn assert_case(case: &Case) {
 #[test]
 fn legacy_bsc_matches_eth_account() {
     assert_case(&LEGACY_56_NATIVE);
-    let r =
-        bunker_core::review_sign_request(MN.into(), unhex(LEGACY_56_NATIVE.cbor), false).unwrap();
+    let r = bunker_core::review_sign_request(MN.into(), unhex(LEGACY_56_NATIVE.cbor), false, false)
+        .unwrap();
     assert_eq!(r.title, "Send BNB");
     assert_eq!(r.chain_name, "BNB Smart Chain");
     assert_eq!(r.tx_type, "Legacy (EIP-155)");
@@ -169,8 +170,8 @@ fn legacy_bsc_matches_eth_account() {
 #[test]
 fn eip1559_usdt_matches_eth_account() {
     assert_case(&EIP1559_56_USDT);
-    let r =
-        bunker_core::review_sign_request(MN.into(), unhex(EIP1559_56_USDT.cbor), false).unwrap();
+    let r = bunker_core::review_sign_request(MN.into(), unhex(EIP1559_56_USDT.cbor), false, false)
+        .unwrap();
     assert_eq!(r.title, "Send token");
     let f = |l: &str| {
         r.fields
@@ -190,8 +191,8 @@ fn eip1559_usdt_matches_eth_account() {
 #[test]
 fn legacy_testnet_unlimited_approve_matches_eth_account() {
     assert_case(&LEGACY_97_APPROVE);
-    let r =
-        bunker_core::review_sign_request(MN.into(), unhex(LEGACY_97_APPROVE.cbor), true).unwrap();
+    let r = bunker_core::review_sign_request(MN.into(), unhex(LEGACY_97_APPROVE.cbor), true, false)
+        .unwrap();
     assert_eq!(r.title, "Approve token spending");
     // The token list is mainnet-only, so on testnet the contract is unknown.
     assert_eq!(r.warnings.len(), 2);
@@ -539,14 +540,17 @@ fn refuses_unknown_calldata_and_creation() {
     let tx = legacy_tx(&[0x44; 20], &[0x12, 0x34, 0x56, 0x78, 0, 0, 0, 1]);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
     let e = err_of(&req, false);
-    assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{e:?}");
+    // No handler matched: refused, and eligible for blind signing only.
+    assert!(matches!(e, BunkerError::NeedsBlindSigning { .. }), "{e:?}");
     assert!(e.message().contains("contract call Bunker cannot show"));
     // Signing refuses too.
-    assert!(bunker_core::sign_request_cbor(MN, XPUB, &req, false).is_err());
+    assert!(bunker_core::sign_request_cbor(MN, XPUB, &req, false, false).is_err());
 
     let tx = legacy_tx(&[], &[0x60, 0x80]);
     let req = build_request(&tx, 1, 56, STD_PATH, None, None);
     let e = err_of(&req, false);
+    // Contract creation is never blind-signable.
+    assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{e:?}");
     assert!(e.message().contains("contract call Bunker cannot show"));
     // Sanity: the helper builds a valid native transfer.
     let tx = legacy_tx(&[0x44; 20], &[]);
@@ -711,7 +715,7 @@ fn fuzz_descriptor_calls() {
             // The signing path re-derives the seed (PBKDF2, slow in debug):
             // sign a sample of what was shown.
             if shown % 10 == 1 {
-                bunker_core::sign_request_cbor(MN, XPUB, &req, false).unwrap();
+                bunker_core::sign_request_cbor(MN, XPUB, &req, false, false).unwrap();
             }
             assert!(!review.fields.is_empty());
         }
@@ -794,13 +798,15 @@ fn account_xpub_is_stable_and_public_review_matches() {
         "legal winner thank year wave sausage worth useful legal winner thank yellow".into(),
     )
     .unwrap();
-    let e = bunker_core::review_sign_request_public(other, unhex(LEGACY_56_NATIVE.cbor), false)
-        .unwrap_err();
+    let e =
+        bunker_core::review_sign_request_public(other, unhex(LEGACY_56_NATIVE.cbor), false, false)
+            .unwrap_err();
     assert!(matches!(e, BunkerError::WrongAccount { .. }));
     // A malformed account key is refused before the request is looked at.
     let e = bunker_core::review_sign_request_public(
         XPUB.replace("xpub", "tpub"),
         unhex(LEGACY_56_NATIVE.cbor),
+        false,
         false,
     )
     .unwrap_err();
@@ -824,25 +830,27 @@ fn signing_refuses_an_account_key_the_seed_does_not_have() {
     let tx = legacy_tx(&[0x55; 20], &[]);
     for (fp, key) in [(None, &other), (Some(0x73c5da0a), &forged)] {
         let req = build_request(&tx, 1, 56, STD_PATH, fp, None);
-        let shown =
-            bunker_core::review_sign_request_public(key.clone(), req.clone(), false).unwrap();
+        let shown = bunker_core::review_sign_request_public(key.clone(), req.clone(), false, false)
+            .unwrap();
         assert_ne!(
             shown.from_address,
             "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
         );
-        let e = bunker_core::sign_request_cbor(MN, key, &req, false).unwrap_err();
+        let e = bunker_core::sign_request_cbor(MN, key, &req, false, false).unwrap_err();
         assert!(matches!(e, BunkerError::WrongAccount { .. }), "{e:?}");
         assert!(
-            bunker_core::sign_request(MN.into(), key.clone(), req.clone(), false, 200).is_err()
+            bunker_core::sign_request(MN.into(), key.clone(), req.clone(), false, false, 200)
+                .is_err()
         );
         // The genuine key signs the same request.
-        assert!(bunker_core::sign_request_cbor(MN, XPUB, &req, false).is_ok());
+        assert!(bunker_core::sign_request_cbor(MN, XPUB, &req, false, false).is_ok());
     }
     // A malformed key is refused before the seed is used.
     let e = bunker_core::sign_request_cbor(
         MN,
         &XPUB.replace("xpub", "tpub"),
         &unhex(LEGACY_56_NATIVE.cbor),
+        false,
         false,
     )
     .unwrap_err();
@@ -932,9 +940,15 @@ fn dump_for_js() {
         ("eip1559_56_usdt", &EIP1559_56_USDT),
         ("legacy97_approve", &LEGACY_97_APPROVE),
     ] {
-        let enc =
-            bunker_core::sign_request(MN.into(), XPUB.into(), unhex(case.cbor), case.testnet, 1000)
-                .unwrap();
+        let enc = bunker_core::sign_request(
+            MN.into(),
+            XPUB.into(),
+            unhex(case.cbor),
+            case.testnet,
+            false,
+            1000,
+        )
+        .unwrap();
         println!("SIG {name} {}", enc.next_part().unwrap());
     }
 }

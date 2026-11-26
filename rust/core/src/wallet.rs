@@ -394,12 +394,14 @@ pub fn wallet_review_sign_request(
     secret: Vec<u8>,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
 ) -> Result<TxReview> {
     let seed = seed_of(secret)?;
     crate::review_with_account(
         &keys::AccountPub::from_seed(&seed[..])?,
         &request_cbor,
         testnet,
+        allow_blind,
         None,
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )
@@ -412,6 +414,7 @@ pub fn wallet_sign_request(
     account_xpub: String,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
     wallet_sign_request_with_tokens(
@@ -419,6 +422,7 @@ pub fn wallet_sign_request(
         account_xpub,
         request_cbor,
         testnet,
+        allow_blind,
         None,
         max_fragment_len,
     )
@@ -431,6 +435,7 @@ pub fn wallet_sign_request_with_tokens(
     account_xpub: String,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
     token_list: Option<Vec<u8>>,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
@@ -442,6 +447,7 @@ pub fn wallet_sign_request_with_tokens(
         &account_xpub,
         &request_cbor,
         testnet,
+        allow_blind,
         token_list.as_deref(),
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )?;

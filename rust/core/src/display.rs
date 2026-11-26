@@ -2,7 +2,8 @@
 //!
 //! The review is generic: a title plus labelled fields. Calldata goes through
 //! a list of handlers: the first one that recognises (chain, contract,
-//! selector) renders the fields; if none does, the transaction is refused.
+//! selector) renders the fields; if none does, the transaction is refused
+//! (or, only when the caller allows it, reviewed blind: see [`crate::blind`]).
 //! The built-in ERC-20 handler is the first; the ERC-7730 descriptor handler
 //! ([`crate::erc7730`]) comes next.
 
@@ -93,7 +94,21 @@ pub static HANDLERS: &[&dyn CallHandler] = &[
     &crate::erc7730::Erc7730Handler,
 ];
 
-pub fn describe_call(call: &Call) -> Result<CallDisplay> {
+/// What the handler list made of a call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Dispatch {
+    /// A handler matched and rendered the call.
+    Shown(CallDisplay),
+    /// No handler matches (chain, contract, selector). The only outcome that
+    /// blind signing may override.
+    NoHandler,
+}
+
+/// Run the handler list. Calldata shorter than a selector is refused
+/// (`CannotDisplay`); a handler that matches and refuses is that refusal; a
+/// descriptor registry that fails to load is an error, so a broken build
+/// can never turn a known protocol into [`Dispatch::NoHandler`].
+pub fn dispatch_call(call: &Call) -> Result<Dispatch> {
     if call.data.len() < 4 {
         return Err(BunkerError::cannot_display(
             "This is a contract call Bunker cannot show (calldata shorter than a selector).",
@@ -104,13 +119,32 @@ pub fn describe_call(call: &Call) -> Result<CallDisplay> {
         if h.matches(call.chain_id, &call.to, sel) {
             let mut d = h.render(call)?;
             d.warnings.extend(call.tokens.take_warnings());
-            return Ok(d);
+            return Ok(Dispatch::Shown(d));
         }
     }
-    Err(BunkerError::cannot_display(format!(
-        "This is a contract call Bunker cannot show (function 0x{}). It was not signed.",
-        sel.iter().map(|b| format!("{b:02x}")).collect::<String>()
-    )))
+    crate::erc7730::descriptors()?;
+    Ok(Dispatch::NoHandler)
+}
+
+/// [`BunkerError::NeedsBlindSigning`] for `selector`.
+pub fn no_handler_error(selector: [u8; 4]) -> BunkerError {
+    BunkerError::NeedsBlindSigning {
+        message: format!(
+            "This is a contract call Bunker cannot show (function 0x{}). It was not signed.",
+            selector
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        ),
+    }
+}
+
+/// [`dispatch_call`], with no handler as [`BunkerError::NeedsBlindSigning`].
+pub fn describe_call(call: &Call) -> Result<CallDisplay> {
+    match dispatch_call(call)? {
+        Dispatch::Shown(d) => Ok(d),
+        Dispatch::NoHandler => Err(no_handler_error(call.selector())),
+    }
 }
 
 // ---- token metadata ---------------------------------------------------------
@@ -957,7 +991,7 @@ mod tests {
             tokens: &Tokens::builtin(),
         })
         .unwrap_err();
-        assert!(matches!(e, BunkerError::CannotDisplay { .. }));
+        assert!(matches!(e, BunkerError::NeedsBlindSigning { .. }));
     }
 
     #[test]

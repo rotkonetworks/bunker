@@ -466,8 +466,20 @@ fn multicalls_are_refused_unless_every_call_is_shown() {
             "function 0x1f0464d1",
         ),
     ] {
-        let e = refused(n);
-        assert!(e.contains(want), "{n}: {e}");
+        let v = vector(n);
+        let e = describe(56, &v, &v.data).unwrap_err();
+        assert!(e.message().contains(want), "{n}: {e}");
+        // The multicall handler matched and refused: never blind-signable.
+        // The last two are selectors no handler matches on that contract.
+        let no_handler = n.ends_with("_deadline") || n.ends_with("_blockhash");
+        assert_eq!(
+            matches!(e, BunkerError::NeedsBlindSigning { .. }),
+            no_handler,
+            "{n}: {e:?}"
+        );
+        if !no_handler {
+            assert!(matches!(e, BunkerError::CannotDisplay { .. }), "{n}: {e:?}");
+        }
     }
 }
 
@@ -874,10 +886,13 @@ fn other_chains_are_refused() {
     ] {
         let v = vector(n);
         for chain in [97, 1] {
+            // The descriptors and routers are bound to chain 56: elsewhere no
+            // handler matches (blind-signable only on 97, with the flag; the
+            // request check refuses chain 1 before any handler runs).
             assert!(
                 matches!(
                     describe(chain, &v, &v.data),
-                    Err(BunkerError::CannotDisplay { .. })
+                    Err(BunkerError::NeedsBlindSigning { .. })
                 ),
                 "{n} on {chain}"
             );

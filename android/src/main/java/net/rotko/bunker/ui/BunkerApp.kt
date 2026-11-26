@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ fun BunkerApp(vm: AppViewModel, auth: Authenticator) {
     Surface(color = Tokens.Background, contentColor = Tokens.Text, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             if (vm.testnet) TestnetBadge()
+            if (vm.blindWindow != null) BlindSigningBar(vm)
             Box(Modifier.weight(1f)) {
                 when (vm.screen) {
                     Screen.Home -> HomeScreen(vm, auth)
@@ -73,6 +75,7 @@ fun BunkerApp(vm: AppViewModel, auth: Authenticator) {
                     Screen.Reveal -> RevealScreen(vm)
                     Screen.Wipe -> WipeScreen(vm)
                     Screen.TokenListImport -> TokenListImportScreen(vm)
+                    Screen.BlindSigning -> BlindSigningScreen(vm, auth)
                 }
             }
         }
@@ -136,6 +139,7 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
                 }
                 else -> AccountCard(vm, account)
             }
+            BlindSignatureCount(vm)
         }
 
         // Scanning needs the cached account (its xpub drives the review).
@@ -144,6 +148,30 @@ private fun HomeScreen(vm: AppViewModel, auth: Authenticator) {
             Button(onClick = { vm.navigate(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Scan transaction") }
         }
     }
+}
+
+/** "N blind signatures since <date>" once there is one; a warning if the counter cannot be trusted. */
+@Composable
+private fun BlindSignatureCount(vm: AppViewModel) {
+    val record = vm.blindRecord
+    if (record == null) {
+        Spacer(Modifier.height(12.dp))
+        AlertBox(
+            "Blind signature record damaged",
+            listOf("The count of blind signatures failed its integrity check. Blind signing stays off until you wipe Bunker."),
+        )
+        return
+    }
+    val since = record.since ?: return
+    if (record.count <= 0) return
+    val date = remember(since) { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(since)) }
+    Spacer(Modifier.height(12.dp))
+    Text(
+        "${record.count} blind signature${if (record.count == 1L) "" else "s"} since $date",
+        color = Tokens.Error,
+        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable

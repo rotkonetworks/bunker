@@ -26,6 +26,13 @@ pub enum BunkerError {
     /// The transaction is valid but Bunker cannot show what it does, so it
     /// will not sign it.
     CannotDisplay { message: String },
+    /// A valid transaction whose calldata no handler or descriptor
+    /// recognises. Refused like [`BunkerError::CannotDisplay`] unless the
+    /// caller passes `allow_blind = true`, in which case it is reviewed as a
+    /// [`crate::ReviewKind::BlindTransaction`]. Nothing else is ever
+    /// eligible: a call a handler recognises and refuses stays
+    /// `CannotDisplay` (or `Malformed`).
+    NeedsBlindSigning { message: String },
     /// The request or transaction bytes are malformed.
     Malformed { message: String },
     /// Unexpected failure inside the core (randomness, key derivation).
@@ -69,6 +76,7 @@ impl BunkerError {
             | Self::MainnetRequest { message }
             | Self::WrongAccount { message }
             | Self::CannotDisplay { message }
+            | Self::NeedsBlindSigning { message }
             | Self::Malformed { message }
             | Self::Internal { message }
             | Self::InvalidTokenList { message } => message,

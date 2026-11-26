@@ -3,12 +3,16 @@ package net.rotko.bunker.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,17 +30,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import net.rotko.bunker.AirGapStatus
 import net.rotko.bunker.R
 
@@ -138,6 +150,84 @@ fun WordGrid(words: List<String>) {
 fun TestnetBadge() {
     Box(Modifier.fillMaxWidth().background(Tokens.Error).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
         Text("TESTNET (chain 97)", color = Tokens.Text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** App-wide while blind signing is on, with the time left; ends it on time. */
+@Composable
+fun BlindSigningBar(vm: net.rotko.bunker.AppViewModel) {
+    var remaining by remember { mutableStateOf(vm.blindRemainingMs()) }
+    LaunchedEffect(vm.blindWindow) {
+        while (true) {
+            vm.tickBlind()
+            remaining = vm.blindRemainingMs()
+            if (vm.blindWindow == null) break
+            delay(1000)
+        }
+    }
+    val seconds = (remaining + 999) / 1000
+    Box(Modifier.fillMaxWidth().background(Tokens.Error).padding(vertical = 6.dp, horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Text(
+            "Blind signing ON \u2014 turns off after one signature (%d:%02d)".format(seconds / 60, seconds % 60),
+            color = Tokens.Text,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+/**
+ * A button that fires only after a continuous press of [holdMillis]; a tap
+ * or a shorter press does nothing. Fills with [Tokens.Error] while held.
+ */
+@Composable
+fun HoldToConfirmButton(
+    text: String,
+    enabled: Boolean,
+    onConfirmed: () -> Unit,
+    modifier: Modifier = Modifier,
+    holdMillis: Long = 3000,
+) {
+    var progress by remember { mutableStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val confirm by rememberUpdatedState(onConfirmed)
+    Box(
+        modifier
+            .height(52.dp)
+            .background(Tokens.ErrorContainer, RoundedCornerShape(26.dp))
+            .border(1.dp, Tokens.Error, RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(26.dp))
+            .semantics { contentDescription = "$text. Press and hold for ${holdMillis / 1000} seconds." }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown()
+                    val job = scope.launch {
+                        val start = withFrameMillis { it }
+                        while (true) {
+                            val t = withFrameMillis { it }
+                            progress = ((t - start).toFloat() / holdMillis).coerceIn(0f, 1f)
+                            if (t - start >= holdMillis) {
+                                confirm()
+                                break
+                            }
+                        }
+                    }
+                    waitForUpOrCancellation()
+                    job.cancel()
+                    progress = 0f
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Tokens.Error))
+        }
+        Text(
+            if (progress > 0f) "Keep holding\u2026" else text,
+            color = if (enabled) Tokens.Text else Tokens.TextMuted,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 

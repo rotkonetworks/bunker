@@ -520,8 +520,11 @@ fn refuses_wrong_chain() {
     let v = vector("registry_ondo_mint_googlon");
     for chain in [1, 97, 137] {
         let e = describe_at(chain, v.to, &v, &v.data).unwrap_err();
+        // No descriptor binds this contract on that chain: no handler, so
+        // only blind signing could take it (and the request check refuses
+        // chains other than 56 and 97 before any handler runs).
         assert!(
-            matches!(e, BunkerError::CannotDisplay { .. }),
+            matches!(e, BunkerError::NeedsBlindSigning { .. }),
             "chain {chain}"
         );
     }
@@ -546,7 +549,8 @@ fn refuses_unknown_selector_on_known_contract() {
     let mut data = v.data.clone();
     data[..4].copy_from_slice(&[0xde, 0xad, 0xbe, 0xef]);
     let e = describe_at(56, v.to, &v, &data).unwrap_err();
-    assert!(matches!(e, BunkerError::CannotDisplay { .. }));
+    // A known contract but no descriptor function: no handler matched.
+    assert!(matches!(e, BunkerError::NeedsBlindSigning { .. }));
     assert!(e.message().contains("0xdeadbeef"));
 }
 

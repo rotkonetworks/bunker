@@ -16,7 +16,7 @@ import javax.crypto.SecretKey
  * key at load time means the cache is refused, never re-keyed and accepted.
  *
  * [keyAlias] names the key: the token list state ([TokenListState]) uses a
- * key of its own.
+ * key of its own, and so does the blind signature record ([BlindRecord]).
  */
 class CacheMac(private val keyAlias: String = KEY_ALIAS) {
     /** Whether the key exists. */
@@ -56,6 +56,7 @@ class CacheMac(private val keyAlias: String = KEY_ALIAS) {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "bunker.cache-mac.v1"
         const val TOKEN_LIST_KEY_ALIAS = "bunker.tokenlist-mac.v1"
+        const val BLIND_RECORD_KEY_ALIAS = "bunker.blind-mac.v1"
         private const val ALGORITHM = "HmacSHA256"
     }
 }

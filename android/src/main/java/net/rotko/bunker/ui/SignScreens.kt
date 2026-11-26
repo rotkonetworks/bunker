@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -195,6 +196,16 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
             refusal != null -> {
                 val fix = vm.reviewTestnetFix
                 AlertBox(if (fix == null) "Bunker will not sign this" else "Wrong network setting", listOf(refusal))
+                // Only for "no handler can show this", and only a pointer:
+                // no button here turns blind signing on.
+                if (vm.reviewBlindEligible && !vm.blindActive()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Advanced: blind signing can be enabled in Settings.",
+                        color = Tokens.TextMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
                 if (fix != null) {
                     // Same scanned bytes, reviewed again under the other setting.
@@ -220,6 +231,12 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                 OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Reject") }
             }
             else -> {
+                val blind = review.kind == ReviewKind.BLIND_TRANSACTION
+                // Blind: a full-width red header above everything else.
+                if (blind) {
+                    BlindReviewHeader(review.notice)
+                    Spacer(Modifier.height(16.dp))
+                }
                 // Chain 97: the testnet banner above everything else.
                 if (review.isTestnet) {
                     TestnetReviewBanner()
@@ -227,7 +244,7 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                 }
                 // Typed data and messages are not transactions: say so first,
                 // above the title, in the strongest colour.
-                review.notice?.let { notice ->
+                review.notice?.takeIf { !blind }?.let { notice ->
                     AlertBox(
                         when (review.kind) {
                             ReviewKind.MESSAGE -> "Message signature, not a transaction"
@@ -257,7 +274,11 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                     Mono(review.fromAddress)
                     Spacer(Modifier.height(12.dp))
                     review.fields.forEach { FieldView(it) }
-                    FieldBlock(if (review.kind == ReviewKind.TRANSACTION) "Transaction type" else "Signature type", review.txType, FieldKind.RAW)
+                    FieldBlock(
+                        if (review.kind == ReviewKind.TRANSACTION || blind) "Transaction type" else "Signature type",
+                        review.txType,
+                        FieldKind.RAW,
+                    )
                 }
                 // Every contract call argument (or typed-data member) is on
                 // this screen: what the fields above do not show is listed
@@ -271,6 +292,7 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                                 ReviewKind.TRANSACTION -> "Other arguments of this call, as raw values."
                                 ReviewKind.TYPED_DATA -> "Other members of the message and its domain, as raw values."
                                 ReviewKind.MESSAGE -> "About the message."
+                                ReviewKind.BLIND_TRANSACTION -> "About the calldata."
                             },
                             color = Tokens.TextMuted,
                             style = MaterialTheme.typography.bodySmall,
@@ -288,14 +310,52 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
 
                 ErrorText(vm.error)
                 Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Reject") }
-                    Button(onClick = { vm.approve(auth) }, enabled = !vm.busy, modifier = Modifier.weight(1f).height(52.dp)) {
-                        Text("Approve")
+                if (blind) {
+                    // Press and hold, never a tap; Reject is the easy button.
+                    Button(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Reject") }
+                    Spacer(Modifier.height(12.dp))
+                    HoldToConfirmButton(
+                        "Hold 3 s to sign blind",
+                        enabled = !vm.busy,
+                        onConfirmed = { vm.approve(auth) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Reject") }
+                        Button(onClick = { vm.approve(auth) }, enabled = !vm.busy, modifier = Modifier.weight(1f).height(52.dp)) {
+                            Text("Approve")
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BlindReviewHeader(notice: String?) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Tokens.Error, RoundedCornerShape(12.dp))
+            .padding(16.dp),
+    ) {
+        Text("BLIND SIGNING", color = Tokens.Text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            notice ?: "Bunker cannot read this transaction.",
+            color = Tokens.Text,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Compare the contract, the BNB amount and the calldata fingerprint with what the dApp shows. Reject if " +
+                "anyone asked you to turn blind signing on.",
+            color = Tokens.Text,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

@@ -6,8 +6,11 @@
 //! choice and the signature `v` convention follow Keystone firmware (MIT), see
 //! NOTICE.
 
+use crate::blind;
 use crate::cbor::{self, find, Value, Writer};
-use crate::display::{describe_call, Call, FieldKind, ReviewField, Tokens};
+use crate::display::{
+    dispatch_call, no_handler_error, Call, Dispatch, FieldKind, ReviewField, Tokens,
+};
 use crate::eip712::{self, TypedData};
 use crate::error::{BunkerError, Result};
 use crate::keys::{self, checksum_address, AccountPub, ACCOUNT_PATH};
@@ -434,6 +437,10 @@ pub enum ReviewKind {
     TypedData,
     /// A personal message (data type 3, EIP-191): not tied to a chain.
     Message,
+    /// A transaction whose calldata Bunker cannot read, reviewed only
+    /// because the caller passed `allow_blind = true`. `notice` carries
+    /// [`blind::BLIND_NOTICE`].
+    BlindTransaction,
 }
 
 /// Everything the review screen shows; all values come from the decoded
@@ -468,8 +475,9 @@ pub struct TxReview {
     pub request_id: Option<String>,
     /// Transaction, typed data or message.
     pub kind: ReviewKind,
-    /// For typed data and messages: what an off-chain signature can do, to be
-    /// shown prominently above everything else. None for transactions.
+    /// For typed data and messages: what an off-chain signature can do; for a
+    /// blind transaction, [`blind::BLIND_NOTICE`]. Shown prominently above
+    /// everything else. None for other transactions.
     pub notice: Option<String>,
 }
 
@@ -500,23 +508,46 @@ fn uuid_string(id: &[u8; 16]) -> String {
     )
 }
 
-/// The review of a checked request, built-in tokens only. Same output for
-/// seed and public checks.
+/// The review of a checked request, built-in tokens only, blind signing
+/// off. Same output for seed and public checks.
 pub fn build_review(c: &Checked) -> Result<TxReview> {
-    build_review_with(c, &Tokens::builtin())
+    build_review_with(c, &Tokens::builtin(), false)
 }
 
 pub fn build_review_public(c: &PublicChecked) -> Result<TxReview> {
-    build_review_public_with(c, &Tokens::builtin())
+    build_review_public_with(c, &Tokens::builtin(), false)
 }
 
-/// [`build_review`] with token symbols from `tokens`.
-pub fn build_review_with(c: &Checked, tokens: &Tokens) -> Result<TxReview> {
-    review_payload(&c.request, &c.payload, c.index, &c.from, c.chain_id, tokens)
+/// [`build_review`] with token symbols from `tokens`. With `allow_blind`, a
+/// transaction whose calldata no handler matches is reviewed as
+/// [`ReviewKind::BlindTransaction`] instead of refused with
+/// [`BunkerError::NeedsBlindSigning`]; nothing else changes.
+pub fn build_review_with(c: &Checked, tokens: &Tokens, allow_blind: bool) -> Result<TxReview> {
+    review_payload(
+        &c.request,
+        &c.payload,
+        c.index,
+        &c.from,
+        c.chain_id,
+        tokens,
+        allow_blind,
+    )
 }
 
-pub fn build_review_public_with(c: &PublicChecked, tokens: &Tokens) -> Result<TxReview> {
-    review_payload(&c.request, &c.payload, c.index, &c.from, c.chain_id, tokens)
+pub fn build_review_public_with(
+    c: &PublicChecked,
+    tokens: &Tokens,
+    allow_blind: bool,
+) -> Result<TxReview> {
+    review_payload(
+        &c.request,
+        &c.payload,
+        c.index,
+        &c.from,
+        c.chain_id,
+        tokens,
+        allow_blind,
+    )
 }
 
 /// "Chain" of a message review that names no chain: personal messages are not tied to one.
@@ -529,9 +560,12 @@ fn review_payload(
     from: &[u8; 20],
     chain_id: Option<u64>,
     tokens: &Tokens,
+    allow_blind: bool,
 ) -> Result<TxReview> {
+    // `allow_blind` reaches transactions only: typed data and messages are
+    // shown in full or refused, whatever the caller asks.
     let (title, chain_id, chain, tx_type, fields, details, warnings, kind, notice) = match payload {
-        Payload::Tx(tx) => return review_of(request, tx, index, from, tokens),
+        Payload::Tx(tx) => return review_of(request, tx, index, from, tokens, allow_blind),
         Payload::Typed { data, chain_id } => {
             let d = typed_review::describe(data, *chain_id, from, tokens)?;
             let chain = chain_name(*chain_id).to_string();
@@ -589,7 +623,10 @@ fn review_of(
     index: u32,
     from: &[u8; 20],
     tokens: &Tokens,
+    allow_blind: bool,
 ) -> Result<TxReview> {
+    // Contract creation is never blind-signable: there is no contract and no
+    // selector to show, only init code.
     let Some(to) = tx.to else {
         return Err(BunkerError::cannot_display(
             "This is a contract creation, a contract call Bunker cannot show. It was not signed.",
@@ -597,6 +634,8 @@ fn review_of(
     };
     let mut warnings = Vec::new();
     let mut details = Vec::new();
+    let mut kind = ReviewKind::Transaction;
+    let mut notice = None;
     let (title, mut fields) = if tx.data.is_empty() {
         (
             "Send BNB".to_string(),
@@ -606,17 +645,31 @@ fn review_of(
             ],
         )
     } else {
-        let d = describe_call(&Call {
+        let call = Call {
             chain_id: tx.chain_id,
             from: *from,
             to,
             value: tx.value,
             data: &tx.data,
             tokens,
-        })?;
-        warnings.extend(d.warnings);
-        details = d.details;
-        let mut f = d.fields;
+        };
+        let (title, mut f) = match dispatch_call(&call)? {
+            Dispatch::Shown(d) => {
+                warnings.extend(d.warnings);
+                details = d.details;
+                (d.title, d.fields)
+            }
+            // The one refusal blind signing may override: no handler knows
+            // this (chain, contract, selector).
+            Dispatch::NoHandler if allow_blind => {
+                let (f, w) = blind::describe(&call)?;
+                warnings.extend(w);
+                kind = ReviewKind::BlindTransaction;
+                notice = Some(blind::BLIND_NOTICE.to_string());
+                (blind::BLIND_TITLE.to_string(), f)
+            }
+            Dispatch::NoHandler => return Err(no_handler_error(call.selector())),
+        };
         f.push(ReviewField::new(
             "BNB sent with call",
             bnb(&tx.value),
@@ -625,7 +678,7 @@ fn review_of(
         if !tx.value.is_zero() {
             warnings.push("This contract call also sends BNB.".into());
         }
-        (d.title, f)
+        (title, f)
     };
     let max_fee = tx.max_fee_wei()?;
     if max_fee.to_be_bytes() > U256::from_u64(HIGH_FEE_WEI).to_be_bytes() {
@@ -692,8 +745,8 @@ fn review_of(
         warnings,
         signing_hash: format!("0x{}", hex(&tx.signing_hash)),
         request_id: request.request_id.as_ref().map(uuid_string),
-        kind: ReviewKind::Transaction,
-        notice: None,
+        kind,
+        notice,
     })
 }
 

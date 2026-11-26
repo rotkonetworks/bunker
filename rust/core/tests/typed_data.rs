@@ -62,15 +62,15 @@ fn vector(name: &str) -> SignVector {
 
 /// Both review exports on the same bytes; they must agree, errors included.
 fn review(req: &[u8], testnet: bool) -> Result<TxReview, BunkerError> {
-    let public = bunker_core::review_sign_request_public(XPUB.into(), req.to_vec(), testnet);
-    let with_seed = bunker_core::review_sign_request(MN.into(), req.to_vec(), testnet);
+    let public = bunker_core::review_sign_request_public(XPUB.into(), req.to_vec(), testnet, false);
+    let with_seed = bunker_core::review_sign_request(MN.into(), req.to_vec(), testnet, false);
     assert_eq!(public, with_seed);
     public
 }
 
 /// The 65-byte signature from Bunker's `eth-signature` CBOR.
 fn sign(req: &[u8], testnet: bool) -> Result<Vec<u8>, BunkerError> {
-    let out = bunker_core::sign_request_cbor(MN, XPUB, req, testnet)?;
+    let out = bunker_core::sign_request_cbor(MN, XPUB, req, testnet, false)?;
     let v = bunker_core::cbor::decode(&out).unwrap();
     let m = v.map_with_keys(&[1, 2, 3]).unwrap();
     match bunker_core::cbor::find(&m, 2).unwrap() {
@@ -692,12 +692,17 @@ fn signing_needs_the_reviewed_account() {
     const MN2: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
     let other = bunker_core::account_xpub(MN2.into()).unwrap();
     for v in [vector("eip2612_usdt"), vector("personal_sign_in")] {
-        let e = bunker_core::sign_request_cbor(MN, &other, &v.request, false).unwrap_err();
+        let e = bunker_core::sign_request_cbor(MN, &other, &v.request, false, false).unwrap_err();
         assert!(matches!(e, BunkerError::WrongAccount { .. }), "{e:?}");
-        assert!(
-            bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 200)
-                .is_ok()
-        );
+        assert!(bunker_core::sign_request(
+            MN.into(),
+            XPUB.into(),
+            v.request.clone(),
+            false,
+            false,
+            200
+        )
+        .is_ok());
     }
 }
 
@@ -711,6 +716,7 @@ fn wallet_secret_exports_sign_typed_data_and_messages() {
             secret.clone(),
             v.request.clone(),
             false,
+            false,
         )
         .unwrap();
         assert_eq!(r, review(&v.request, false).unwrap());
@@ -719,12 +725,19 @@ fn wallet_secret_exports_sign_typed_data_and_messages() {
             XPUB.into(),
             v.request.clone(),
             false,
+            false,
             1000,
         )
         .unwrap();
-        let phrase =
-            bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 1000)
-                .unwrap();
+        let phrase = bunker_core::sign_request(
+            MN.into(),
+            XPUB.into(),
+            v.request.clone(),
+            false,
+            false,
+            1000,
+        )
+        .unwrap();
         assert_eq!(
             enc.next_part().unwrap(),
             phrase.next_part().unwrap(),
@@ -784,8 +797,15 @@ fn dump_signatures() {
             v.name,
             hex(&sign(&v.request, false).unwrap())
         );
-        let enc = bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 1000)
-            .unwrap();
+        let enc = bunker_core::sign_request(
+            MN.into(),
+            XPUB.into(),
+            v.request.clone(),
+            false,
+            false,
+            1000,
+        )
+        .unwrap();
         println!("BUNKER_UR {} {}", v.name, enc.next_part().unwrap());
     }
 }

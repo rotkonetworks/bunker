@@ -114,6 +114,11 @@ fn deployment(chain_id: u64, to: &[u8; 20]) -> Option<(&'static str, &'static [C
         .map(|(_, n, c)| (*n, *c))
 }
 
+/// Name of the Universal Router deployed at `to`, if any.
+pub fn router_name(chain_id: u64, to: &[u8; 20]) -> Option<&'static str> {
+    deployment(chain_id, to).map(|(n, _)| n)
+}
+
 impl CallHandler for UniversalRouterHandler {
     fn matches(&self, chain_id: u64, to: &[u8; 20], selector: [u8; 4]) -> bool {
         deployment(chain_id, to).is_some() && (selector == EXECUTE || selector == EXECUTE_DEADLINE)

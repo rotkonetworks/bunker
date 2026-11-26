@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 pub mod abi;
 pub mod backup;
 pub mod banana;
+pub mod blind;
 pub mod cbor;
 pub mod display;
 pub mod eip712;
@@ -105,11 +106,19 @@ pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrE
 /// valid request for the other of the two is [`BunkerError::TestnetRequest`]
 /// or [`BunkerError::MainnetRequest`], so the app can offer to flip the
 /// setting and review the same bytes again; any other chain is `WrongChain`.
+///
+/// `allow_blind`: a transaction (legacy or EIP-1559, not a contract
+/// creation) whose calldata no handler or descriptor recognises is refused
+/// with [`BunkerError::NeedsBlindSigning`] when false, and reviewed as a
+/// [`ReviewKind::BlindTransaction`] when true. It changes nothing else:
+/// typed data, messages, malformed requests, wrong chains or accounts and
+/// calls a handler recognises but refuses are the same either way.
 #[uniffi::export]
 pub fn review_sign_request(
     mnemonic: String,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
 ) -> Result<TxReview> {
     let mnemonic = Zeroizing::new(mnemonic);
     let seed = keys::seed_from_phrase(&mnemonic)?;
@@ -117,6 +126,7 @@ pub fn review_sign_request(
         &keys::AccountPub::from_seed(&seed)?,
         &request_cbor,
         testnet,
+        allow_blind,
         None,
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )
@@ -140,8 +150,9 @@ pub fn review_sign_request_public(
     account_xpub: String,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
 ) -> Result<TxReview> {
-    review_sign_request_public_with_tokens(account_xpub, request_cbor, testnet, None)
+    review_sign_request_public_with_tokens(account_xpub, request_cbor, testnet, allow_blind, None)
 }
 
 /// [`review_sign_request_public`] with a signed token list (the bytes of a
@@ -153,12 +164,14 @@ pub fn review_sign_request_public_with_tokens(
     account_xpub: String,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
     token_list: Option<Vec<u8>>,
 ) -> Result<TxReview> {
     review_public_with_key(
         &account_xpub,
         &request_cbor,
         testnet,
+        allow_blind,
         token_list.as_deref(),
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )
@@ -170,11 +183,19 @@ pub(crate) fn review_public_with_key(
     account_xpub: &str,
     request_cbor: &[u8],
     testnet: bool,
+    allow_blind: bool,
     token_list: Option<&[u8]>,
     key: &[u8; 32],
 ) -> Result<TxReview> {
     let account = keys::AccountPub::parse(account_xpub)?;
-    review_with_account(&account, request_cbor, testnet, token_list, key)
+    review_with_account(
+        &account,
+        request_cbor,
+        testnet,
+        allow_blind,
+        token_list,
+        key,
+    )
 }
 
 /// The one review path behind every review export.
@@ -182,6 +203,7 @@ fn review_with_account(
     account: &keys::AccountPub,
     request_cbor: &[u8],
     testnet: bool,
+    allow_blind: bool,
     token_list: Option<&[u8]>,
     key: &[u8; 32],
 ) -> Result<TxReview> {
@@ -190,6 +212,7 @@ fn review_with_account(
     request::build_review_public_with(
         &request::check_public(request_cbor, account, testnet)?,
         &tokens,
+        allow_blind,
     )
 }
 
@@ -218,13 +241,16 @@ pub fn verify_token_list(token_list: Vec<u8>) -> Result<TokenListInfo> {
 /// depth, parent fingerprint, child number and master fingerprint), so a
 /// tampered cached key can never change what the review showed (the "From"
 /// line) without also stopping the signature. Returns the `ur:eth-signature`
-/// to show to the hot wallet.
+/// to show to the hot wallet. `allow_blind` must be the value the review
+/// used: the review is rebuilt with it, and a blind-only transaction is
+/// signed only when it is true.
 #[uniffi::export]
 pub fn sign_request(
     mnemonic: String,
     account_xpub: String,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
     sign_request_with_tokens(
@@ -232,6 +258,7 @@ pub fn sign_request(
         account_xpub,
         request_cbor,
         testnet,
+        allow_blind,
         None,
         max_fragment_len,
     )
@@ -246,6 +273,7 @@ pub fn sign_request_with_tokens(
     account_xpub: String,
     request_cbor: Vec<u8>,
     testnet: bool,
+    allow_blind: bool,
     token_list: Option<Vec<u8>>,
     max_fragment_len: u32,
 ) -> Result<Arc<UrEncoder>> {
@@ -255,6 +283,7 @@ pub fn sign_request_with_tokens(
         &account_xpub,
         &request_cbor,
         testnet,
+        allow_blind,
         token_list.as_deref(),
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )?;
@@ -271,12 +300,14 @@ pub fn sign_request_cbor(
     account_xpub: &str,
     request_cbor: &[u8],
     testnet: bool,
+    allow_blind: bool,
 ) -> Result<Vec<u8>> {
     Ok(sign_with_key(
         mnemonic,
         account_xpub,
         request_cbor,
         testnet,
+        allow_blind,
         None,
         &tokenlist::TOKEN_LIST_PUBLIC_KEY,
     )?
@@ -291,6 +322,7 @@ pub(crate) fn sign_with_key(
     account_xpub: &str,
     request_cbor: &[u8],
     testnet: bool,
+    allow_blind: bool,
     token_list: Option<&[u8]>,
     key: &[u8; 32],
 ) -> Result<(TxReview, Vec<u8>)> {
@@ -301,6 +333,7 @@ pub(crate) fn sign_with_key(
         account_xpub,
         request_cbor,
         testnet,
+        allow_blind,
         token_list,
         key,
     )
@@ -313,6 +346,7 @@ pub(crate) fn sign_with_seed(
     account_xpub: &str,
     request_cbor: &[u8],
     testnet: bool,
+    allow_blind: bool,
     token_list: Option<&[u8]>,
     key: &[u8; 32],
 ) -> Result<(TxReview, Vec<u8>)> {
@@ -327,13 +361,18 @@ pub(crate) fn sign_with_seed(
     let list = tokenlist::load_for_chain(token_list, request::expected_chain(testnet), key)?;
     let tokens = display::Tokens::with_list(list.as_ref(), request::expected_chain(testnet));
     let checked = request::check(request_cbor, seed, testnet)?;
-    let review = request::build_review_with(&checked, &tokens)?;
+    // The review is rebuilt before anything is signed: a blind-only
+    // transaction without `allow_blind` stops here.
+    let review = request::build_review_with(&checked, &tokens, allow_blind)?;
     let sig = request::sign(&checked)?;
     Ok((
         review,
         request::signature_cbor(checked.request.request_id.as_ref(), &sig),
     ))
 }
+
+#[cfg(test)]
+mod blind_tests;
 
 /// Token list review/sign parity, with a test key (the built-in key is
 /// all zero, so the exports refuse every list in this build).
@@ -394,11 +433,11 @@ mod token_list_tests {
     }
 
     fn review(req: &[u8], testnet: bool, l: Option<&[u8]>) -> Result<TxReview> {
-        review_public_with_key(XPUB, req, testnet, l, &key())
+        review_public_with_key(XPUB, req, testnet, false, l, &key())
     }
 
     fn signed(req: &[u8], testnet: bool, l: Option<&[u8]>) -> Result<TxReview> {
-        sign_with_key(MN, XPUB, req, testnet, l, &key()).map(|(r, _)| r)
+        sign_with_key(MN, XPUB, req, testnet, false, l, &key()).map(|(r, _)| r)
     }
 
     #[test]
@@ -426,16 +465,17 @@ mod token_list_tests {
         assert_eq!(bare.warnings[0], display::UNKNOWN_CONTRACT_WARNING);
         // The old exports are the new ones without a list.
         assert_eq!(
-            review_sign_request_public(XPUB.into(), req.clone(), false).unwrap(),
+            review_sign_request_public(XPUB.into(), req.clone(), false, false).unwrap(),
             bare
         );
         assert_eq!(
-            review_sign_request_public_with_tokens(XPUB.into(), req.clone(), false, None).unwrap(),
+            review_sign_request_public_with_tokens(XPUB.into(), req.clone(), false, false, None)
+                .unwrap(),
             bare
         );
         // The signature itself does not depend on the list.
-        let (_, a) = sign_with_key(MN, XPUB, &req, false, Some(&l), &key()).unwrap();
-        assert_eq!(a, sign_request_cbor(MN, XPUB, &req, false).unwrap());
+        let (_, a) = sign_with_key(MN, XPUB, &req, false, false, Some(&l), &key()).unwrap();
+        assert_eq!(a, sign_request_cbor(MN, XPUB, &req, false, false).unwrap());
     }
 
     #[test]
@@ -452,13 +492,15 @@ mod token_list_tests {
             XPUB.into(),
             req.clone(),
             false,
+            false,
             Some(good.clone()),
         )
         .unwrap_err();
         assert!(e.message().contains("signing key not set"), "{e}");
-        let e2 = sign_request_with_tokens(MN.into(), XPUB.into(), req, false, Some(good), 200)
-            .err()
-            .unwrap();
+        let e2 =
+            sign_request_with_tokens(MN.into(), XPUB.into(), req, false, false, Some(good), 200)
+                .err()
+                .unwrap();
         assert_eq!(e2, e);
     }
 

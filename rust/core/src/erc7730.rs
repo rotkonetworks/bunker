@@ -1785,6 +1785,19 @@ fn find(
     Some((d, f))
 }
 
+/// "Owner (contract name)" of the vendored descriptor deployed at `to` on
+/// `chain_id`, for the blind review's contract line.
+pub fn protocol_at(chain_id: u64, to: &[u8; 20]) -> Result<Option<String>> {
+    Ok(registry()?
+        .descriptors
+        .iter()
+        .find(|d| d.deployments.contains(&(chain_id, *to)))
+        .map(|d| match &d.contract_name {
+            Some(n) => format!("{} ({n})", d.owner),
+            None => d.owner.clone(),
+        }))
+}
+
 pub struct Erc7730Handler;
 
 impl CallHandler for Erc7730Handler {
