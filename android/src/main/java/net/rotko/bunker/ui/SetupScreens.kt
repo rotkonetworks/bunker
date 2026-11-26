@@ -1,10 +1,12 @@
 package net.rotko.bunker.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
@@ -160,6 +163,12 @@ fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
 fun SetupDoneScreen(vm: AppViewModel) {
     val address = vm.account?.addresses?.firstOrNull()
     Page("Account ready", onBack = null) {
+        Image(
+            painterResource(R.drawable.bunker_lockup),
+            contentDescription = "Bunker",
+            modifier = Modifier.width(124.dp).height(24.dp), // 268 x 52 scaled
+        )
+        Spacer(Modifier.height(16.dp))
         IllustratedLine(
             R.drawable.bunker_keys_bunkered,
             "A key inside the bunker",
