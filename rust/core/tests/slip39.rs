@@ -99,7 +99,8 @@ fn wrong_passphrase_gives_another_secret() {
 
 /// Bunker-made shares for python-shamir-mnemonic:
 /// `cargo test --test slip39 dump_for_python -- --ignored --nocapture`
-/// prints `SECRET <hex>` and `SHARE <words>` lines (passphrase "TREZOR").
+/// prints `SET`, `SECRET <hex>` and `SHARE <words>` lines (passphrase
+/// "TREZOR") for tests/xcheck/slip39.py.
 #[test]
 #[ignore]
 fn dump_for_python() {
@@ -143,4 +144,77 @@ fn python_made_shares_recover() {
             assert_eq!(&combine_mnemonics(&pick, "TREZOR").unwrap()[..], &unhex(ms)[..]);
         }
     }
+}
+
+/// Shares made by Bunker with ext = 0 (dump_for_python) that
+/// python-shamir-mnemonic 0.3.1 (commit 4c63da0a) read as non-extendable
+/// and combined for every threshold-subset (tests/xcheck/slip39.py).
+const BUNKER_EXT0_SETS: &[(usize, &str, &[&str])] = &[
+    (2, "2ca9afb9b38071ed4f145e428ac1714559445b5bc55cdc63748cc6deb1554b0f", &[
+        "alcohol guilt academic acid artist knife duke document liquid orbit evoke modify ruin society order pickup already clock satoshi frozen adapt both armed cargo wisdom coding uncover chew lift spend cargo steady material",
+        "alcohol guilt academic agency alien blind yoga umbrella wireless transfer artist pleasure rebuild grin miracle satisfy lobe funding music breathe lips emerald multiple manager cleanup much adapt evaluate ivory emission express adequate program",
+        "alcohol guilt academic always angel credit piece wits sunlight usher smart manual custody weapon license human again moment hearing staff rescue public category dilemma friendly scatter daisy ordinary graduate detect recover pecan declare",
+    ]),
+    (3, "52babd4a82375086ea6d4982299c4d8d9c4b6e614b8fad839aff81323e88c7d3", &[
+        "escape brave academic acne amount medal stadium public vampire parcel shaft fraction brother trip visitor spelling black alto pancake identify exceed lawsuit symbolic unhappy focus founder fortune include learn museum trouble dramatic bumpy",
+        "escape brave academic agree anatomy swing ting firefly paper cause grief diagnose unwrap away umbrella swimming traffic plunge training moisture spit flexible image inherit advocate party fatal game beyond elder echo stilt golden",
+        "escape brave academic amazing agency health exchange hanger smell trip bedroom flame biology duckling script undergo glance iris should voter scramble grownup formal gather often exercise downtown switch thumb have capacity union pistol",
+        "escape brave academic arcade agree discuss ladle medical paid health retailer domestic testify scared switch testify ounce submit level blanket friendly ecology vitamins wine sack receiver depart vampire island rival rebuild antenna starting",
+        "escape brave academic axle afraid magazine domestic craft beam music diploma petition elder mustang meaning firefly saver syndrome pumps rebuild humidity argue viral tackle chew review ecology yelp category dive cowboy theory erode",
+    ]),
+];
+
+/// ext = 0 shares made by python-shamir-mnemonic 0.3.1 (generate_mnemonics,
+/// extendable=False, iteration exponent 1, passphrase "TREZOR", master
+/// secret 00 01 .. 1f), from tests/xcheck/slip39.py.
+const PYTHON_EXT0_SETS: &[(usize, &str, &[&str])] = &[
+    (2, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", &[
+        "parking smug academic acid airline strike lilac aquatic cage camera holy traveler priority dilemma medal smirk costume legend steady grill union domain funding muscle verify elite therapy identify election idle talent saver grill",
+        "parking smug academic agency alcohol acquire dance advance champion vexed cards capital retailer lawsuit source amazing fiscal echo nervous luxury veteran inmate blessing discuss modify plan freshman twice sled shadow animal iris grasp",
+        "parking smug academic always admit hearing similar juice seafood episode mandate advance early phrase devote empty indicate safari flip speak juice grant shadow peaceful likely smoking member cubic work liquid pleasure fancy infant",
+    ]),
+    (3, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", &[
+        "game extra academic acne argue bedroom sniff example reject endless primary strategy result pecan dragon impact vexed rapids fawn retailer champion market wildlife argue parking obesity knit pajamas tracks ecology junction cultural surprise",
+        "game extra academic agree admit velvet alien prize clogs grumpy round oral exotic teacher math watch penalty liberty satisfy theory unusual burning expect similar hush trial rebuild miracle fortune smirk rocky display timely",
+        "game extra academic amazing argue swing valid aunt critical process venture script fact type theory deadline slice carbon legend budget screw easel salt rebuild evil fraction fatal muscle voter triumph aircraft hawk satoshi",
+        "game extra academic arcade admit duckling cluster ugly rapids medal ounce license peanut pistol finger perfect organize credit boring emphasis ambition pitch intend image ordinary counter numb pencil evaluate grief romp lamp wealthy",
+        "game extra academic axle again warmth verdict pharmacy exotic humidity dilemma agency insect husband bulb move best year envelope literary axle cards replace snapshot safari military modify election biology sidewalk enforce move thunder",
+    ]),
+];
+
+fn assert_all_subsets(sets: &[(usize, &str, &[&str])]) {
+    for (t, ms, shares) in sets {
+        let n = shares.len();
+        for s in shares.iter() {
+            assert!(!slip39::Share::parse(s).unwrap().extendable);
+        }
+        for mask in 0u32..(1 << n) {
+            let pick: Vec<&str> = (0..n).filter(|i| mask & (1 << i) != 0).map(|i| shares[i]).collect();
+            let got = combine_mnemonics(&pick, "TREZOR");
+            if pick.len() == *t {
+                assert_eq!(&got.unwrap()[..], &unhex(ms)[..]);
+            } else if pick.len() < *t {
+                assert!(got.is_err());
+            }
+        }
+    }
+}
+
+/// New Bunker backups are non-extendable, and both directions of the
+/// python-shamir-mnemonic cross-check hold for ext = 0.
+#[test]
+fn new_shares_are_not_extendable_and_cross_check_with_python() {
+    const { assert!(!slip39::NEW_EXTENDABLE) };
+    for (t, n) in [(2u8, 3u8), (3, 5)] {
+        let b = slip39::create(t, n, "TREZOR").unwrap();
+        for s in &b.shares {
+            let share = slip39::Share::parse(s).unwrap();
+            assert!(!share.extendable);
+            assert_eq!(share.iteration_exponent, 1);
+        }
+        let w = bunker_core::backup::slip39_create(t, n, String::new()).unwrap();
+        assert!(!slip39::Share::parse(&w.shares[0]).unwrap().extendable);
+    }
+    assert_all_subsets(BUNKER_EXT0_SETS);
+    assert_all_subsets(PYTHON_EXT0_SETS);
 }

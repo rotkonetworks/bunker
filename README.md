@@ -62,8 +62,9 @@ Bunker holds one wallet of one of two kinds:
   it (one group, 2 <= M <= N <= 16; presets 2 of 3 and 3 of 5). Fewer than M
   shares reveal nothing. An optional passphrase (typed twice) encrypts the
   secret; a wrong passphrase gives a different, empty wallet without an
-  error. Shares are created with the extendable flag and iteration
-  exponent 1, as the current SLIP-0039 text asks.
+  error. Shares are created without the extendable flag (ext = 0) and with
+  iteration exponent 1, so devices whose firmware predates that flag can
+  read them; restore accepts shares with or without it.
 
 SLIP-39 trade-offs, also shown before creation:
 

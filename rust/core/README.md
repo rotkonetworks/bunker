@@ -138,7 +138,9 @@ data class RecoveredWallet(secret: ByteArray, firstAddress: String, fingerprint:
 ```
 
 `slip39_create`: one group, 2 <= threshold <= share_count <= 16, a 256-bit
-master secret from `getrandom`, extendable flag set, iteration exponent 1,
+master secret from `getrandom`, extendable flag off (ext = 0, so firmware
+from before the flag reads the shares; SLIP-0039 suggests ext = 1 for new
+shares, see `NEW_EXTENDABLE`), iteration exponent 1,
 passphrase printable ASCII. Before returning it re-parses every share from
 its words, recombines every threshold-subset and decrypts the result.
 
@@ -153,9 +155,10 @@ Tests (`tests/slip39.rs`): all 45 official vectors (`vectors.json` from
 python-shamir-mnemonic, passphrase "TREZOR"): 15 valid ones give the
 master secret and the BIP32 root `xprv` they list, 30 invalid ones are
 refused, both by `combine_mnemonics` and by the restore collector. Shares
-made by python-shamir-mnemonic combine in Bunker, and
-`dump_for_python` prints Bunker-made shares that were combined by
-python-shamir-mnemonic for every threshold-subset (run by hand).
+made by python-shamir-mnemonic (ext = 1 and ext = 0) combine in Bunker.
+`dump_for_python` prints Bunker-made shares; `tests/xcheck/slip39.py`
+checks with python-shamir-mnemonic that they are ext = 0 and combine for
+every threshold-subset, and the sets it checked are kept as fixtures.
 
 ## Banana Split
 

@@ -45,6 +45,15 @@ const CS_EXTENDABLE: &[u8] = b"shamir_extendable";
 /// what Trezor uses.
 pub const NEW_ITERATION_EXPONENT: u8 = 1;
 
+/// Extendable backup flag for new backups: off. SLIP-0039 now says new
+/// shares SHOULD set it, but firmware written before the flag existed
+/// checks every share with the "shamir" checksum and reads a 5-bit
+/// iteration exponent, so it rejects ext = 1 shares. With ext = 0 the
+/// identifier salts the encryption; Bunker never makes a second share set
+/// for the same secret, which is what the spec asks of ext = 0 backups.
+/// Restore accepts both values.
+pub const NEW_EXTENDABLE: bool = false;
+
 /// The SLIP-39 word list (1024 words, sorted, unique in their first four letters).
 pub fn words() -> &'static [&'static str] {
     static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
@@ -560,7 +569,7 @@ pub fn combine_mnemonics(mnemonics: &[&str], passphrase: &str) -> Result<Zeroizi
 }
 
 /// A new single-group backup: `threshold` of `count` shares of a fresh
-/// 256-bit master secret, extendable, iteration exponent 1. Every
+/// 256-bit master secret, not extendable (ext = 0), iteration exponent 1. Every
 /// `threshold`-subset of the shares is recombined (through the words) and
 /// decrypted before this returns.
 pub struct NewBackup {
@@ -577,8 +586,8 @@ pub fn create(threshold: u8, count: u8, passphrase: &str) -> Result<NewBackup> {
     let ms = random_bytes(32)?;
     let id = random_bytes(2)?;
     let identifier = u16::from_be_bytes([id[0], id[1]]) & ((1 << ID_BITS) - 1);
-    let ciphertext = encrypt(&ms, passphrase, NEW_ITERATION_EXPONENT, identifier, true)?;
-    let ems = Ems { identifier, extendable: true, iteration_exponent: NEW_ITERATION_EXPONENT, group_threshold: 1, group_count: 1, ciphertext };
+    let ciphertext = encrypt(&ms, passphrase, NEW_ITERATION_EXPONENT, identifier, NEW_EXTENDABLE)?;
+    let ems = Ems { identifier, extendable: NEW_EXTENDABLE, iteration_exponent: NEW_ITERATION_EXPONENT, group_threshold: 1, group_count: 1, ciphertext };
     let mut groups = split_ems(1, &[(threshold, count)], &ems)?;
     let members = groups.pop().ok_or_else(|| BunkerError::internal("Splitting failed."))?;
     let shares: Vec<Zeroizing<String>> = members.iter().map(Share::mnemonic).collect();
@@ -659,7 +668,7 @@ mod tests {
             // Another passphrase gives another secret, silently.
             assert_ne!(&combine_mnemonics(&refs, "").unwrap()[..], &b.master_secret[..]);
             let first = Share::parse(&b.shares[0]).unwrap();
-            assert!(first.extendable);
+            assert!(!first.extendable);
             assert_eq!(first.iteration_exponent, 1);
             assert_eq!((first.group_threshold, first.group_count, first.member_threshold), (1, 1, t));
         }

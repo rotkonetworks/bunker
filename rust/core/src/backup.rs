@@ -35,7 +35,8 @@ pub struct Slip39NewWallet {
 /// A new wallet backed up as `threshold`-of-`share_count` SLIP-39 shares
 /// (one group, 2 <= threshold <= share_count <= 16): a 256-bit master
 /// secret from OS randomness, encrypted with `passphrase` (printable ASCII,
-/// may be empty), extendable flag set, iteration exponent 1. Every
+/// may be empty), extendable flag off (ext = 0, see
+/// [`slip39::NEW_EXTENDABLE`]), iteration exponent 1. Every
 /// threshold-subset of the shares is recombined before this returns.
 #[uniffi::export]
 pub fn slip39_create(threshold: u8, share_count: u8, passphrase: String) -> Result<Slip39NewWallet> {
@@ -45,7 +46,7 @@ pub fn slip39_create(threshold: u8, share_count: u8, passphrase: String) -> Resu
         master_secret: b.master_secret,
         params: Slip39Params {
             identifier: b.identifier,
-            extendable: true,
+            extendable: slip39::NEW_EXTENDABLE,
             iteration_exponent: slip39::NEW_ITERATION_EXPONENT,
             group_threshold: 1,
             group_count: 1,
