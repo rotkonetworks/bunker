@@ -414,6 +414,20 @@ fn signing_needs_the_reviewed_account() {
     }
 }
 
+/// The wallet-secret exports (what the app calls) sign typed data and
+/// messages exactly like the phrase exports.
+#[test]
+fn wallet_secret_exports_sign_typed_data_and_messages() {
+    let secret = bunker_core::wallet::bip39_wallet_secret(MN.into()).unwrap();
+    for v in [vector("eip2612_usdt"), vector("personal_sign_in")] {
+        let r = bunker_core::wallet::wallet_review_sign_request(secret.clone(), v.request.clone(), false).unwrap();
+        assert_eq!(r, review(&v.request, false).unwrap());
+        let enc = bunker_core::wallet::wallet_sign_request(secret.clone(), XPUB.into(), v.request.clone(), false, 1000).unwrap();
+        let phrase = bunker_core::sign_request(MN.into(), XPUB.into(), v.request.clone(), false, 1000).unwrap();
+        assert_eq!(enc.next_part().unwrap(), phrase.next_part().unwrap(), "{}", v.name);
+    }
+}
+
 /// Every truncation, and four single-bit flips of every byte (bits 0, 1, 5
 /// and 7: digits, letter case, quotes and UTF-8), of a typed-data and a
 /// message request: the two review paths agree, nothing panics, and every

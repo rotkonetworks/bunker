@@ -1214,6 +1214,38 @@ pub(crate) mod tests {
         assert_eq!(checked, formats + 1);
     }
 
+    /// A permit on a signed-list token: named by the list, and the review the
+    /// signing path rebuilds is the one the review export returned.
+    #[test]
+    fn permit_on_a_listed_token_has_review_sign_parity() {
+        use crate::tokenlist::tests::{entry, key, list, SECRET};
+        let l = crate::tokenlist::tools::sign(&list(56, 7, vec![entry(0x11, "FOO", 6)]), &SECRET).unwrap();
+        let doc = r#"{"types":{"EIP712Domain":[{"name":"chainId","type":"uint256"},{"name":"verifyingContract","type":"address"}],
+          "Permit":[{"name":"owner","type":"address"},{"name":"spender","type":"address"},{"name":"value","type":"uint256"},{"name":"nonce","type":"uint256"},{"name":"deadline","type":"uint256"}]},
+          "primaryType":"Permit","domain":{"chainId":56,"verifyingContract":"0x1111111111111111111111111111111111111111"},
+          "message":{"owner":"0x9858EfFD232B4033E47d90003D41EC34EcaEda94","spender":"0x2222222222222222222222222222222222222222","value":"2500000","nonce":"0","deadline":"1800000000"}}"#;
+        let mut w = crate::cbor::Writer::new();
+        w.map(4);
+        w.uint(1).tag(37).bytes(&[7u8; 16]);
+        w.uint(2).bytes(doc.as_bytes());
+        w.uint(3).uint(2);
+        w.uint(5).tag(304).map(1).uint(1).array(10);
+        for (i, h) in [(44, true), (60, true), (0, true), (0, false), (0, false)] {
+            w.uint(i).bool(h);
+        }
+        let req = w.0;
+        const MN: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        const XPUB: &str = "[73c5da0a/44'/60'/0']xpub6DCoCpSuQZB2jawqnGMEPS63ePKWkwWPH4TU45Q7LPXWuNd8TMtVxRrgjtEshuqpK3mdhaWHPFsBngh5GFZaM6si3yZdUsT8ddYM3PwnATt";
+        let r = crate::review_public_with_key(XPUB, &req, false, Some(&l), &key()).unwrap();
+        assert_eq!(r.fields[3].value, "2.5 FOO (token list #7)");
+        assert!(r.warnings.iter().all(|w| w != UNKNOWN_CONTRACT_WARNING), "{:?}", r.warnings);
+        assert_eq!(crate::sign_with_key(MN, XPUB, &req, false, Some(&l), &key()).unwrap().0, r);
+        // Without the list: an unknown token, in review and signing alike.
+        let bare = crate::review_public_with_key(XPUB, &req, false, None, &key()).unwrap();
+        assert_eq!(bare.warnings[0], UNKNOWN_CONTRACT_WARNING);
+        assert_eq!(crate::sign_with_key(MN, XPUB, &req, false, None, &key()).unwrap().0, bare);
+    }
+
     #[test]
     fn unsupported_descriptor_features_are_refused() {
         let base = |fields: serde_json::Value| -> std::result::Result<Vec<Plan>, String> {

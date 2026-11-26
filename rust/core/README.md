@@ -786,8 +786,11 @@ origin) with low s and v = 27 + recovery id: the
 `eth_signTypedData_v4` / `personal_sign` form that MetaMask's QR keyring
 returns to the dapp unchanged, and what Keystone firmware produces
 (`sign_typed_data_message`, `sign_personal_message`, see NOTICE). Signing goes
-through the same path as transactions: `sign_request` re-parses the bytes,
-rebuilds the review, and requires the reviewed account xpub to be the seed's.
+through the same path as transactions: `sign_request` and the wallet-secret
+exports `wallet_review_sign_request`, `wallet_sign_request` and
+`wallet_sign_request_with_tokens` (both seed kinds, via `sign_with_seed`)
+re-parse the bytes, rebuild the review, and require the reviewed account xpub
+to be the seed's. No export was added for typed data or messages.
 
 ## Tokens
 
