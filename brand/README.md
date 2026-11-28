@@ -5,9 +5,10 @@ brand: your keys are bunkered, sealed offline behind a blast door, and
 transactions pass through a slot in that door as QR codes.
 
 Everything here is original work under the repository's Apache-2.0 licence.
-No fonts, stock art or icon packs are used: the wordmark is drawn as paths
-and the preview uses the system font stack. Nothing third-party needs a
-NOTICE entry.
+No stock art or icon packs are used, and the wordmark is drawn as paths. The
+app's UI fonts (Atkinson Hyperlegible, JetBrains Mono, Big Shoulders Stencil,
+all OFL) are bundled for the UI only and are listed in NOTICE. The brand
+assets here use none of them.
 
 - `svg/`: the sources. Each file becomes one Android VectorDrawable.
 - `concepts/`: the three mark concepts (A was chosen).
@@ -99,8 +100,11 @@ wordmark set 6 below the mark's top).
 
 ## Palette
 
-These are the same values as `ui/Tokens.kt`. The `bunker_*` colour resources in
-`values/colors.xml` mirror them for drawables.
+These are the drawables' colours: `values/colors.xml` and `brand/svg/`. The UI
+colours in `ui/Tokens.kt` follow bunker.rotko.net (paper text `#F3EFE4`, muted
+`#C8C2B4`, danger `#FF6B7D`, ok `#5BD68A`, line `#2E353D`) and are documented
+with their contrast ratios in `docs/design.md`. The Token column below names
+the brand role, not a Kotlin constant.
 
 | Hex | Resource | Token | Use |
 |---|---|---|---|
@@ -117,27 +121,23 @@ These are the same values as `ui/Tokens.kt`. The `bunker_*` colour resources in
 | `#3B1A20` | `bunker_error_container` | `Tokens.ErrorContainer` | Warning banner fill |
 | `#2EBD85` | `bunker_ok` | `Tokens.Ok` | Bunkered check |
 
-No new Kotlin tokens were needed: the illustrations are drawables and take
-their colours from the `bunker_*` resources. `Tokens.Divider` (the hairline
-between rows) is `Tokens.Outline`.
+The illustrations are drawables and take their colours from the `bunker_*`
+resources, not from `Tokens.kt`.
 
 ## Shape, type and density
 
-Also in `ui/Tokens.kt`. The layout follows a dense list style: a top bar, flat
-rows separated by hairlines, a bottom bar with three tabs (Key sets, Scan,
-Settings). Nothing is boxed in rounded cards.
+See `docs/design.md`, which maps the website's design language onto the app.
+In short:
 
-- Corners: square. `BunkerShapes.Square` (0 dp) for rows, sections,
-  banners, buttons, text fields, dialogs and the camera frame;
-  `BunkerShapes.Small` (2 dp) only for keyboard keys and chips. Material's
-  own shape slots are all square, and `ui/Controls.kt` wraps Button,
-  OutlinedButton and TextButton, whose pill shape does not come from the
-  theme. No other file makes a corner shape. The launcher icon and the
-  illustrations keep their own geometry.
-- Type (system font stack, no bundled fonts): titles 30 / 24 / 21 / 17 sp,
-  labels 16 / 14 / 12, body 16 / 14 / 12.
-- Spacing: 16 dp side gutter, 14 dp row padding, 56 dp top bar, 64 dp bottom
-  bar, 48 dp buttons and touch targets, 1 dp hairlines.
+- Every corner is square (`BunkerShapes.Square`, 0 dp), including buttons,
+  chips, keyboard keys, the switch and the progress bar. Material's pill
+  buttons and switch are replaced by `ui/Controls.kt`. The launcher icon and
+  the illustrations keep their own geometry.
+- Type: Atkinson Hyperlegible (regular and bold) for UI text, JetBrains Mono
+  for addresses, hashes and labels, and Big Shoulders Stencil for one hero
+  line per screen at most. The wordmark stays paths.
+- Spacing is on a 4 dp grid with a 16 dp gutter. Lines are 1 dp hairlines and
+  2 dp rules. Buttons are 52 dp and touch targets at least 48 dp.
 
 ## Voice and tone
 
@@ -165,17 +165,17 @@ Drawables are in `android/src/main/res/drawable/` and are generated from
 | Drawable | Size (dp) | Used in |
 |---|---|---|
 | `ic_launcher_foreground` / `_background` / `_monochrome` | 108 | Adaptive launcher icon (`mipmap-anydpi-v26/ic_launcher.xml`), including the Android 13 themed icon |
-| `bunker_mark` | 48 × 52 | Settings, About (40 dp tall) |
-| `bunker_wordmark` | 204 × 40 | Not used yet (white; tint for other colours) |
-| `bunker_lockup` | 268 × 52 | Key set ready screen, 24 dp tall |
+| `bunker_mark` | 48 × 52 | Top bar of a flow screen without Back (24 dp tall) |
+| `bunker_wordmark` | 204 × 40 | Not used in the app (the site's hero) |
+| `bunker_lockup` | 268 × 52 | Top bar of each tab's first screen (26 dp tall), About (32 dp) |
 | `bunker_splash_icon` | 240 | `windowSplashScreenAnimatedIcon` in `values-v31/themes.xml`, on `bunker_background` |
 | `bunker_ic_sealed` | 24 | Top bar air-gap chip (16 dp) and `AirGapBanner` icon, OK state |
 | `bunker_ic_exposed` | 24 | Top bar air-gap chip (16 dp) and `AirGapBanner` icon, warning state |
 | `bunker_header_sealed` | 240 × 140 | Not used since the key-set list replaced the single-wallet home |
 | `bunker_header_exposed` | 240 × 140 | Not used since the key-set list replaced the single-wallet home |
-| `bunker_keys_bunkered` | 240 × 160 | Empty Key sets list (96 dp), SetupDone (96 × 64 beside the text) |
-| `bunker_scan` | 240 × 160 | Scan screen, 96 × 64 beside the text above the camera |
-| `bunker_signed` | 240 × 160 | Signed screen, 96 × 64 beside the text above the signature QR |
+| `bunker_keys_bunkered` | 240 × 160 | Empty Key sets list (136 dp), SetupDone (96 × 64 beside the text) |
+| `bunker_scan` | 240 × 160 | Scan screen header, 84 × 56 |
+| `bunker_signed` | 240 × 160 | Signed screen header, 96 × 64 beside "SIGNED." |
 | `bunker_wipe` | 240 × 160 | Wipe and Delete key set confirmation screens (96 dp) |
 
 Illustrations are drawn with `Image(painterResource(...))` at a fixed height,

@@ -17,7 +17,12 @@ codes (ERC-4527), shows what they do and returns signatures as QR codes.
   screen cannot show is refused, never skipped.
 - No INTERNET permission, ever.
 - Theme colours from BNB Chain's brand page (#F0B90B, #0B0E11, white). No
-  BNB Chain logo, no "official" wording.
+  BNB Chain logo, no "official" wording. The UI follows bunker.rotko.net:
+  `docs/design.md`, with tokens in `ui/Tokens.kt` (paper #F3EFE4 for text,
+  square corners, bundled OFL fonts).
+- The phone blocks screenshots (FLAG_SECURE). To see the UI, render it on the
+  JVM: `./gradlew :android:testDebugUnitTest --tests '*ScreenshotTest*'
+  -Proborazzi.record=true`. The PNGs go to `android/build/outputs/roborazzi/`.
 
 ## Layout
 

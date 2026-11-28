@@ -256,3 +256,35 @@ them is in Bunker:
   rust/core/tests/typed_vectors.txt, and to recover Bunker's signatures.
 - The EIP-712 specification's Mail example (CC0) in
   rust/core/src/eip712.rs tests.
+
+------------------------------------------------------------------------------
+Bundled fonts, SIL Open Font License 1.1
+
+Unmodified TTF files in android/src/main/res/font/, renamed to Android
+resource names. Licence texts are in licenses/fonts/.
+
+- atkinson_hyperlegible_regular.ttf, atkinson_hyperlegible_bold.ttf:
+  Atkinson Hyperlegible, Copyright 2020 Braille Institute of America, Inc.
+  From https://github.com/google/fonts, ofl/atkinsonhyperlegible/ at commit
+  5026800714d07231937d92eb4cceabf06e05d74e.
+  sha256 7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669 (Regular)
+  sha256 5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f (Bold)
+  Licence: licenses/fonts/OFL-atkinson-hyperlegible.txt
+- jetbrains_mono_regular.ttf, jetbrains_mono_bold.ttf: JetBrains Mono,
+  Copyright 2020 The JetBrains Mono Project Authors.
+  From https://github.com/JetBrains/JetBrainsMono, fonts/ttf/ at commit
+  19371302b95d218af43299bce79ddbddd0bc364d.
+  sha256 e6fd0d7e91550b3ed2b735d4312474362c4716edc4fc0577a0f61ed782d5aed1 (Regular)
+  sha256 d22c4f3821d725eb01210d278d95dfcfcaadc34699a06658d47c8a5cc5830ada (Bold)
+  Licence: licenses/fonts/OFL-jetbrains-mono.txt
+- big_shoulders_stencil_display_black.ttf: Big Shoulders Stencil Display
+  Black, Copyright 2019 The Big Shoulders Project Authors.
+  From https://github.com/xotypeco/big_shoulders,
+  Big-Shoulders-Stencil/fonts/ttf/BigShouldersStencilDisplay-Black.ttf at
+  commit 8ba99c9e347396d828b263b8b818269cb99eb27c.
+  sha256 ee621e19eb6d1eacbc26c319ff9480127f55506baf33b53f36db1c88a6463be4
+  Licence: licenses/fonts/OFL-big-shoulders.txt
+
+Test-only dependency (not in the APK): Roborazzi 1.79.0
+(https://github.com/takahirom/roborazzi), Apache-2.0, for the JVM screenshot
+tests.
