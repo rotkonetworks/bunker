@@ -1,6 +1,8 @@
 package net.rotko.bunker.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -48,8 +49,9 @@ fun PassphraseKeyboard(value: String, enabled: Boolean, onChange: (String) -> Un
         Row(
             Modifier
                 .fillMaxWidth()
-                .border(1.dp, Tokens.Outline, BunkerShapes.Small)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .background(Tokens.Plate, BunkerShapes.Square)
+                .border(Dimens.Rule, Tokens.Line, BunkerShapes.Square)
+                .padding(start = Dimens.S3, end = Dimens.S1),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SecretContent(Modifier.weight(1f), description = "Passphrase, $SECRET_DESCRIPTION_LC") {
@@ -59,15 +61,14 @@ fun PassphraseKeyboard(value: String, enabled: Boolean, onChange: (String) -> Un
                         shown -> value.replace(' ', '␣') // visible space
                         else -> "•".repeat(value.length)
                     },
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
-                    color = if (value.isEmpty()) Tokens.TextMuted else Tokens.Text,
+                    style = if (value.isEmpty()) MaterialTheme.typography.bodyLarge else MonoStyles.Large.copy(fontWeight = FontWeight.Bold),
+                    color = if (value.isEmpty()) Tokens.TextMuted else Tokens.Yellow,
                 )
             }
             TextButton(onClick = { shown = !shown }) { Text(if (shown) "Hide" else "Show") }
         }
         SecretContent(description = "Passphrase length, $SECRET_DESCRIPTION_LC") {
-            Text("${value.length} characters", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+            Text("${value.length} characters", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(8.dp))
         val canType = enabled && value.length < MAX_PASSPHRASE
@@ -99,16 +100,18 @@ fun PassphraseKeyboard(value: String, enabled: Boolean, onChange: (String) -> Un
 private fun TextKey(label: String, enabled: Boolean, modifier: Modifier, highlight: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier
-            .height(42.dp)
-            .border(1.dp, if (highlight) Tokens.Yellow else Tokens.Outline, BunkerShapes.Small)
+            .heightIn(min = Dimens.Touch)
+            .background(if (enabled) Tokens.Plate else Tokens.Ink, BunkerShapes.Square)
+            .border(if (highlight) Dimens.Rule else Dimens.Hairline, if (highlight) Tokens.Yellow else Tokens.Line, BunkerShapes.Square)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) Tokens.Text else Tokens.TextMuted.copy(alpha = 0.4f),
+            style = MonoStyles.Large.copy(fontWeight = FontWeight.Bold),
+            color = if (enabled) Tokens.Text else Tokens.TextDisabled,
+            maxLines = 1,
+            modifier = Modifier.padding(vertical = Dimens.S2),
         )
     }
 }

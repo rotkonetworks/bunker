@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +102,7 @@ fun Slip39SetupContent(busy: Boolean, error: String?, onBack: () -> Unit, onStar
             ),
         )
         Spacer(Modifier.height(16.dp))
-        Text("How many shares?", fontWeight = FontWeight.SemiBold)
+        Text("How many shares?", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(2 to 3, 3 to 5).forEach { (t, n) ->
@@ -133,7 +131,7 @@ fun Slip39SetupContent(busy: Boolean, error: String?, onBack: () -> Unit, onStar
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Passphrase (optional)", fontWeight = FontWeight.SemiBold)
+                Text("Passphrase (optional)", fontWeight = FontWeight.Bold)
                 Text("Needed, with the shares, to restore.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = usePassphrase, onCheckedChange = {
@@ -154,7 +152,7 @@ fun Slip39SetupContent(busy: Boolean, error: String?, onBack: () -> Unit, onStar
                 ),
             )
             Spacer(Modifier.height(12.dp))
-            Text(if (typingSecond) "Type it again" else "Passphrase", fontWeight = FontWeight.SemiBold)
+            Text(if (typingSecond) "Type it again" else "Passphrase", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             if (!typingSecond) {
                 PassphraseKeyboard(first, enabled = !busy) { first = it }
@@ -182,7 +180,7 @@ fun Slip39SetupContent(busy: Boolean, error: String?, onBack: () -> Unit, onStar
         ) { Text("Create $count shares") }
         if (busy) {
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            BusyBar()
         }
         ErrorText(error)
     }
@@ -193,7 +191,7 @@ private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(label, modifier = Modifier.weight(1f))
         OutlinedButton(onClick = { onChange(value - 1) }, enabled = value > range.first) { Text("-") }
-        Text("$value", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(40.dp))
+        Text("$value", fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(40.dp))
         OutlinedButton(onClick = { onChange(value + 1) }, enabled = value < range.last) { Text("+") }
     }
 }
@@ -338,7 +336,7 @@ private fun ColumnScope.ShareEntry(vm: AppViewModel) {
         Card {
             // The prefix is the first words of every share in the set.
             SecretContent(description = "Shares of one backup, $SECRET_DESCRIPTION_LC") {
-                Text("Shares starting \"${set.prefix}\"", fontWeight = FontWeight.SemiBold)
+                Text("Shares starting \"${set.prefix}\"", fontWeight = FontWeight.Bold)
             }
             Text(set.summary, color = if (set.complete) Tokens.Ok else Tokens.TextMuted)
         }
@@ -347,7 +345,7 @@ private fun ColumnScope.ShareEntry(vm: AppViewModel) {
     if (progress?.complete == true) return
 
     val entered = progress?.sharesEntered?.toInt() ?: 0
-    Text("Share ${entered + 1}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Text("Share ${entered + 1}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         SHARE_LENGTHS.forEach { n ->
@@ -361,7 +359,7 @@ private fun ColumnScope.ShareEntry(vm: AppViewModel) {
     Spacer(Modifier.height(12.dp))
     WordSlots(List(length) { "${it + 1}." }, words, slot) { slot = it }
     Spacer(Modifier.height(12.dp))
-    Text("Word ${slot + 1}", fontWeight = FontWeight.SemiBold)
+    Text("Word ${slot + 1}", fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(6.dp))
     WordKeyboard(vm.slip39Picker, enabled = !vm.busy) { word ->
         words[slot] = word
@@ -407,7 +405,7 @@ fun Slip39RestoreScreen(vm: AppViewModel) {
 
 @Composable
 private fun PassphraseStep(vm: AppViewModel, value: String, onChange: (String) -> Unit, action: String, onGo: () -> Unit) {
-    Text("Passphrase", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Text("Passphrase", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     Text(
         "Leave it empty if the backup has none. Any passphrase gives a wallet: check the address on the next screen.",
         color = Tokens.TextMuted,
@@ -419,7 +417,7 @@ private fun PassphraseStep(vm: AppViewModel, value: String, onChange: (String) -
     Button(onClick = onGo, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) { Text(action) }
     if (vm.busy) {
         Spacer(Modifier.height(8.dp))
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        BusyBar()
     }
 }
 
@@ -444,7 +442,7 @@ fun BananaRestoreScreen(vm: AppViewModel) {
         Spacer(Modifier.height(12.dp))
         if (progress != null) {
             Card {
-                Text("\"${progress.title}\"", fontWeight = FontWeight.SemiBold)
+                Text("\"${progress.title}\"", fontWeight = FontWeight.Bold)
                 Text(
                     "${progress.have} of ${progress.need} shares scanned",
                     color = if (progress.complete) Tokens.Ok else Tokens.TextMuted,
@@ -527,7 +525,7 @@ fun RestoreConfirmScreen(vm: AppViewModel, auth: Authenticator) {
         )
         Spacer(Modifier.height(16.dp))
         Card {
-            Text("Account 0", fontWeight = FontWeight.SemiBold)
+            Text("Account 0", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Mono(w.firstAddress)
             Spacer(Modifier.height(8.dp))
@@ -560,7 +558,7 @@ fun CheckBackupScreen(vm: AppViewModel, auth: Authenticator) {
         vm.checkResult?.let { r ->
             Spacer(Modifier.height(12.dp))
             if (r.ok) {
-                Card { Text(r.message, color = Tokens.Ok, fontWeight = FontWeight.SemiBold) }
+                Card { Text(r.message, color = Tokens.Ok, fontWeight = FontWeight.Bold) }
             } else {
                 AlertBox("Backup does not match", listOf(r.message))
             }

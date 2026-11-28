@@ -27,8 +27,8 @@ const val UR_FRAME_MS = 200L
  */
 private fun qrBitmap(text: String): ImageBitmap {
     val matrix = Qr.encode(text)
-    val dark = Tokens.Background.toArgb()
-    val light = Tokens.Text.toArgb()
+    val dark = Tokens.Ink.toArgb()
+    val light = Tokens.QrPaper.toArgb()
     val w = matrix.width
     val h = matrix.height
     val pixels = IntArray(w * h) { i -> if (matrix.get(i % w, i / w)) dark else light }

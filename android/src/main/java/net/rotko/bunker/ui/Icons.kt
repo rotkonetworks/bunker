@@ -64,4 +64,37 @@ object BunkerIcons {
     val Chevron: ImageVector = icon("chevron") {
         moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f)
     }
+
+    val ChevronDown: ImageVector = icon("chevron-down") {
+        moveTo(5f, 9f); lineTo(12f, 16f); lineTo(19f, 9f)
+    }
+
+    val ChevronUp: ImageVector = icon("chevron-up") {
+        moveTo(5f, 15f); lineTo(12f, 8f); lineTo(19f, 15f)
+    }
+
+    /** Warning: a triangle with a bar and a dot. */
+    val Warning: ImageVector = icon("warning") {
+        moveTo(12f, 3f); lineTo(22f, 20f); lineTo(2f, 20f); close()
+        moveTo(12f, 9f); lineTo(12f, 14f)
+        moveTo(12f, 17f); lineTo(12f, 17.5f)
+    }
+
+    /** Information: a square with an i. */
+    val Info: ImageVector = icon("info") {
+        moveTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 21f); lineTo(3f, 21f); close()
+        moveTo(12f, 10f); lineTo(12f, 17f)
+        moveTo(12f, 7f); lineTo(12f, 7.5f)
+    }
+
+    val Check: ImageVector = icon("check") {
+        moveTo(4f, 12f); lineTo(9f, 17f); lineTo(20f, 6f)
+    }
+
+    /** Backspace: a key cap pointing left with an x. */
+    val Backspace: ImageVector = icon("backspace") {
+        moveTo(8f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(8f, 19f); lineTo(2f, 12f); close()
+        moveTo(11f, 9f); lineTo(17f, 15f)
+        moveTo(17f, 9f); lineTo(11f, 15f)
+    }
 }

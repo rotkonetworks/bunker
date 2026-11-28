@@ -1,6 +1,8 @@
 package net.rotko.bunker.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.rotko.bunker.WordPicker
@@ -45,24 +46,26 @@ fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit)
     val suggestions = remember(prefix) { picker.matches(prefix) }
 
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().background(Tokens.Plate).border(Dimens.Rule, Tokens.Line, BunkerShapes.Square),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             SecretContent(
-                Modifier.weight(1f),
+                Modifier.weight(1f).padding(horizontal = Dimens.S3),
                 description = if (prefix.isEmpty()) "Tap the first letters" else "Typed letters, $SECRET_DESCRIPTION_LC",
             ) {
                 Text(
                     prefix.ifEmpty { "Tap the first letters" },
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (prefix.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
-                    color = if (prefix.isEmpty()) Tokens.TextMuted else Tokens.Text,
+                    style = if (prefix.isEmpty()) MaterialTheme.typography.bodyLarge else MonoStyles.Large.copy(fontWeight = FontWeight.Bold),
+                    color = if (prefix.isEmpty()) Tokens.TextMuted else Tokens.Yellow,
                 )
             }
-            Key("⌫", enabled && prefix.isNotEmpty(), Modifier.width(56.dp), a11yEnabled = enabled) { prefix = prefix.dropLast(1) }
+            Key("⌫", enabled && prefix.isNotEmpty(), Modifier.width(64.dp), a11yEnabled = enabled) { prefix = prefix.dropLast(1) }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Dimens.S2))
         // Suggestions, two per row.
         suggestions.chunked(2).forEachIndexed { row, pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S2), modifier = Modifier.padding(bottom = Dimens.S2)) {
                 pair.forEachIndexed { col, word ->
                     val n = row * 2 + col + 1
                     Key(word, enabled, Modifier.weight(1f), highlight = true, secret = "Suggested word $n, $SECRET_DESCRIPTION_LC") {
@@ -73,7 +76,7 @@ fun WordKeyboard(picker: WordPicker, enabled: Boolean, onWord: (String) -> Unit)
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Dimens.S1))
         KEY_ROWS.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 4.dp)) {
                 row.forEach { c ->
@@ -98,19 +101,33 @@ private fun Key(
     a11yEnabled: Boolean = enabled,
     onClick: () -> Unit,
 ) {
+    // Square keys, 48 dp tall. Ten across leaves each letter key about
+    // 36 dp wide on a 412 dp phone: the height keeps the target usable.
     Box(
         modifier
-            .height(44.dp)
-            .border(1.dp, if (enabled && highlight) Tokens.Yellow else Tokens.Outline, BunkerShapes.Small)
+            .heightIn(min = Dimens.Touch)
+            .background(
+                when {
+                    !enabled -> Tokens.Ink
+                    highlight -> Tokens.Ink
+                    else -> Tokens.Plate
+                },
+                BunkerShapes.Square,
+            )
+            .border(
+                if (enabled && highlight) Dimens.Rule else Dimens.Hairline,
+                if (enabled && highlight) Tokens.Yellow else Tokens.Line,
+                BunkerShapes.Square,
+            )
             .clickable(enabled = a11yEnabled) { if (enabled) onClick() },
         contentAlignment = Alignment.Center,
     ) {
         val text = @Composable {
             Text(
                 label,
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) Tokens.Text else Tokens.TextMuted.copy(alpha = 0.4f),
+                style = if (highlight) MaterialTheme.typography.titleMedium else MonoStyles.Large.copy(fontWeight = FontWeight.Bold),
+                color = if (enabled) Tokens.Text else Tokens.TextDisabled,
+                modifier = Modifier.padding(vertical = Dimens.S2),
             )
         }
         if (secret != null) SecretContent(description = secret, content = text) else text()
@@ -131,13 +148,25 @@ fun WordSlots(labels: List<String>, words: List<String>, selected: Int, onSelect
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .border(1.dp, if (i == selected) Tokens.Yellow else Tokens.Outline, BunkerShapes.Small)
+                            .heightIn(min = 40.dp)
+                            .background(if (i == selected) Tokens.CautionContainer else Tokens.Plate, BunkerShapes.Square)
+                            .border(
+                                if (i == selected) Dimens.Rule else Dimens.Hairline,
+                                if (i == selected) Tokens.Yellow else Tokens.Line,
+                                BunkerShapes.Square,
+                            )
                             .clickable { onSelect(i) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = Dimens.S2, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(labels[i], color = Tokens.TextMuted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(36.dp))
+                        Text(
+                            labels[i],
+                            color = if (i == selected) Tokens.Yellow else Tokens.TextMuted,
+                            style = MonoStyles.Small.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.width(36.dp),
+                        )
                         SecretContent(description = if (words[i].isEmpty()) "empty" else "filled, $SECRET_DESCRIPTION_LC") {
-                            Text(words[i], fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                            Text(words[i], style = MaterialTheme.typography.titleSmall)
                         }
                     }
                 }

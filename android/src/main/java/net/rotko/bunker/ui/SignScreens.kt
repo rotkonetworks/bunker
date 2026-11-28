@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,9 +22,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -152,43 +161,56 @@ internal fun ScanContent(
     onBack: () -> Unit,
     camera: @Composable (Modifier) -> Unit,
 ) {
-    Page("Scan transaction", onBack = onBack) {
+    Page(
+        "Scan",
+        onBack = onBack,
+        header = {
+            PageHeader(
+                kicker = "Scan",
+                title = "Pass the transaction through the slot.",
+                trailing = {
+                    Image(
+                        painterResource(R.drawable.bunker_scan),
+                        contentDescription = "A QR code passing through the bunker door",
+                        modifier = Modifier.width(84.dp).height(56.dp),
+                    )
+                },
+            )
+        },
+    ) {
         if (!granted) {
             Text(
                 if (asked) "Bunker needs the camera to read transaction QR codes. Allow it to scan." else "Waiting for camera permission.",
                 color = Tokens.TextMuted,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Dimens.S4))
             Button(onClick = onAllow, modifier = Modifier.fillMaxWidth()) {
                 Text("Allow camera")
             }
             return@Page
         }
 
-
-        IllustratedLine(
-            R.drawable.bunker_scan,
-            "A QR code passing through the bunker door",
-            "Pass the transaction through the slot.",
+        Text(
             "Point the camera at the QR code in MetaMask or Rabby, or at a signed token list.",
+            color = Tokens.TextMuted,
+            style = MaterialTheme.typography.bodyLarge,
         )
-        Spacer(Modifier.height(12.dp))
-        camera(Modifier.fillMaxWidth().aspectRatio(1f).clip(BunkerShapes.Square))
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Dimens.S4))
+        QrFrame {
+            camera(Modifier.fillMaxWidth().aspectRatio(1f).clip(BunkerShapes.Square))
+        }
+        Spacer(Modifier.height(Dimens.S4))
         when (val s = state) {
-            ScanState.Waiting -> Text("Looking for a code...", color = Tokens.TextMuted)
+            ScanState.Waiting -> FieldLabel("Looking for a code\u2026")
             is ScanState.Progress -> {
                 val total = s.total.coerceAtLeast(1)
-                Text("Received ${s.received.coerceAtMost(total)} of $total parts", color = Tokens.Text)
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { (s.received.toFloat() / total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                FieldLabel("Received ${s.received.coerceAtMost(total)} of $total parts", color = Tokens.Text)
+                Spacer(Modifier.height(Dimens.S2))
+                ProgressBar((s.received.toFloat() / total).coerceIn(0f, 1f))
             }
             is ScanState.Refused -> {
                 AlertBox("Cannot use this code", listOf(s.message))
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Dimens.S4))
                 Button(onClick = onRestart, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
             }
         }
@@ -233,12 +255,28 @@ fun ReviewContent(
     onRetry: () -> Unit,
     onSwitchTestnet: (Boolean) -> Unit,
 ) {
-    Page("Review", onBack = onReject) {
+    val header: (@Composable ColumnScope.() -> Unit)? = when {
+        refusal != null -> {
+            {
+                PageHeader(
+                    kicker = "Review",
+                    title = if (testnetFix == null) "Bunker will not sign this" else "Wrong network setting",
+                )
+            }
+        }
+        review != null -> { { ReviewHeader(review, keySet) } }
+        else -> null
+    }
+    Page("Review", onBack = onReject, header = header) {
         when {
             refusal != null -> {
                 val fix = testnetFix
-                AlertBox(if (fix == null) "Bunker will not sign this" else "Wrong network setting", listOf(refusal))
-                Spacer(Modifier.height(16.dp))
+                Callout(
+                    null,
+                    listOf(refusal),
+                    if (fix == null) CalloutTone.Danger else CalloutTone.Caution,
+                )
+                Spacer(Modifier.height(Dimens.S6))
                 if (fix != null) {
                     // Same scanned bytes, reviewed again under the other setting.
                     Button(
@@ -246,136 +284,187 @@ fun ReviewContent(
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(if (fix) "Turn on Testnet" else "Turn off Testnet") }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Dimens.S4))
                     OutlinedButton(onClick = onReject, modifier = Modifier.fillMaxWidth()) { Text("Back") }
                 } else {
                     Button(onClick = onReject, modifier = Modifier.fillMaxWidth()) { Text("Back") }
                 }
             }
             review == null -> {
-                Text("Checking the request...", color = Tokens.TextMuted)
-                Spacer(Modifier.height(12.dp))
+                FieldLabel("Checking the request\u2026")
+                Spacer(Modifier.height(Dimens.S4))
                 Button(onClick = onRetry, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text("Retry")
                 }
                 ErrorText(error)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Dimens.S4))
                 OutlinedButton(onClick = onReject, modifier = Modifier.fillMaxWidth()) { Text("Reject") }
             }
-            else -> {
-                // Chain 97: the testnet banner above everything else.
-                if (review.isTestnet) {
-                    TestnetReviewBanner()
-                    Spacer(Modifier.height(16.dp))
-                }
-                // Typed data and messages are not transactions: say so first,
-                // above the title, in the strongest colour.
-                review.notice?.let { notice ->
-                    AlertBox(
-                        when (review.kind) {
-                            ReviewKind.MESSAGE -> "Message signature, not a transaction"
-                            else -> "Off-chain signature, not a transaction"
-                        },
-                        listOf(notice),
-                    )
-                    Spacer(Modifier.height(16.dp))
-                }
-                Text(review.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    // "BNB Smart Chain (56)", "BNB Smart Chain Testnet (97)"; a
-                    // message that names no chain has chain id 0 and says so.
-                    if (review.chainId == 0UL) review.chainName else "${review.chainName} (${review.chainId})",
-                    color = Tokens.TextMuted,
-                )
-                Spacer(Modifier.height(12.dp))
-                // Which stored wallet signs: picked by the request's fingerprint.
-                keySet?.let { ks ->
-                    Card {
-                        Text("Signing with", color = Tokens.TextMuted, style = MaterialTheme.typography.labelMedium)
-                        Text(
-                            "${ks.name} (${ks.fingerprint}), account #${review.accountIndex}",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
-
-                if (review.warnings.isNotEmpty()) {
-                    AlertBox("Warning", review.warnings)
-                    Spacer(Modifier.height(16.dp))
-                }
-
-                Card {
-                    FieldBlock("From", "Account ${review.accountIndex}", FieldKind.RAW)
-                    Mono(review.fromAddress)
-                    Spacer(Modifier.height(12.dp))
-                    review.fields.forEach { FieldView(it) }
-                    FieldBlock(if (review.kind == ReviewKind.TRANSACTION) "Transaction type" else "Signature type", review.txType, FieldKind.RAW)
-                }
-                // Every contract call argument (or typed-data member) is on
-                // this screen: what the fields above do not show is listed
-                // here, raw, by name. Always expanded, never behind a tap.
-                if (review.details.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Card {
-                        Text("More details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            when (review.kind) {
-                                ReviewKind.TRANSACTION -> "Other arguments of this call, as raw values."
-                                ReviewKind.TYPED_DATA -> "Other members of the message and its domain, as raw values."
-                                ReviewKind.MESSAGE -> "About the message."
-                            },
-                            color = Tokens.TextMuted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        review.details.forEach { DetailView(it) }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Signing hash", color = Tokens.TextMuted, style = MaterialTheme.typography.labelSmall)
-                Text(review.signingHash, fontFamily = FontFamily.Monospace, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-                review.requestId?.let {
-                    Text("Request $it", fontFamily = FontFamily.Monospace, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-                }
-
-                ErrorText(error)
-                Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f).height(52.dp)) { Text("Reject") }
-                    Button(onClick = onApprove, enabled = !busy, modifier = Modifier.weight(1f).height(52.dp)) {
-                        Text("Approve")
-                    }
-                }
-            }
+            else -> ReviewBody(review, busy, error, onApprove, onReject)
         }
     }
 }
 
+/**
+ * The top of a review, on concrete: the testnet banner and the off-chain
+ * notice first (above the title, in the strongest colour), then the chain,
+ * the action title and which key set signs.
+ */
 @Composable
-private fun FieldView(field: ReviewField) = FieldBlock(field.label, field.value, field.kind)
+private fun ColumnScope.ReviewHeader(review: TxReview, keySet: KeySetRef?) {
+    Column(Modifier.fillMaxWidth().concrete()) {
+        // Chain 97: the testnet banner above everything else.
+        if (review.isTestnet) TestnetReviewBanner()
+        Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.Gutter, vertical = Dimens.S5)) {
+            // Typed data and messages are not transactions: say so first,
+            // above the title, in the strongest colour.
+            review.notice?.let { notice ->
+                Callout(
+                    when (review.kind) {
+                        ReviewKind.MESSAGE -> "Message signature, not a transaction"
+                        else -> "Off-chain signature, not a transaction"
+                    },
+                    listOf(notice),
+                )
+                Spacer(Modifier.height(Dimens.S5))
+            }
+            // "BNB Smart Chain (56)", "BNB Smart Chain Testnet (97)"; a
+            // message that names no chain has chain id 0 and says so.
+            Kicker(if (review.chainId == 0UL) review.chainName else "${review.chainName} (${review.chainId})")
+            Text(
+                review.title,
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+            // Which stored wallet signs: picked by the request's fingerprint.
+            keySet?.let { ks ->
+                Spacer(Modifier.height(Dimens.S5))
+                Plate(padding = Dimens.S4) {
+                    FieldLabel("Signing with")
+                    Spacer(Modifier.height(Dimens.S1))
+                    Text(ks.name, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "${ks.fingerprint} \u00b7 account #${review.accountIndex}",
+                        color = Tokens.Yellow,
+                        style = MonoStyles.Medium,
+                    )
+                }
+            }
+        }
+        Rule()
+    }
+}
+
+@Composable
+private fun ReviewBody(review: TxReview, busy: Boolean, error: String?, onApprove: () -> Unit, onReject: () -> Unit) {
+    if (review.warnings.isNotEmpty()) {
+        Kicker(
+            if (review.warnings.size == 1) "1 warning" else "${review.warnings.size} warnings",
+            color = Tokens.Danger,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.S2)) {
+            review.warnings.forEach { Callout(null, listOf(it)) }
+        }
+        Spacer(Modifier.height(Dimens.S6))
+    }
+
+    Kicker("What it does")
+    Rule()
+    FieldRow("From \u00b7 Account ${review.accountIndex}", review.fromAddress, FieldKind.ADDRESS)
+    review.fields.forEach { FieldRow(it.label, it.value, it.kind) }
+    FieldRow(if (review.kind == ReviewKind.TRANSACTION) "Transaction type" else "Signature type", review.txType, FieldKind.RAW)
+
+    // Every contract call argument (or typed-data member) is on this
+    // screen: what the fields above do not show is listed here, raw, by
+    // name. Open on every new review; a tap folds it away.
+    if (review.details.isNotEmpty()) {
+        var open by remember(review) { mutableStateOf(true) }
+        Spacer(Modifier.height(Dimens.S6))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dimens.Touch)
+                .clickable(onClickLabel = if (open) "Fold the details" else "Show the details") { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Kicker("More details (${review.details.size})", modifier = Modifier.weight(1f).padding(top = Dimens.S2))
+            Icon(
+                if (open) BunkerIcons.ChevronUp else BunkerIcons.ChevronDown,
+                contentDescription = null,
+                tint = Tokens.Yellow,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Rule()
+        if (open) {
+            Text(
+                when (review.kind) {
+                    ReviewKind.TRANSACTION -> "Other arguments of this call, as raw values."
+                    ReviewKind.TYPED_DATA -> "Other members of the message and its domain, as raw values."
+                    ReviewKind.MESSAGE -> "About the message."
+                },
+                color = Tokens.TextMuted,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = Dimens.S3, bottom = Dimens.S1),
+            )
+            review.details.forEach { DetailView(it) }
+        }
+    }
+
+    Spacer(Modifier.height(Dimens.S6))
+    FieldLabel("Signing hash")
+    Spacer(Modifier.height(Dimens.S1))
+    Text(review.signingHash, color = Tokens.TextMuted, style = MonoStyles.Small)
+    review.requestId?.let {
+        Spacer(Modifier.height(Dimens.S2))
+        FieldLabel("Request")
+        Text(it, color = Tokens.TextMuted, style = MonoStyles.Small)
+    }
+
+    ErrorText(error)
+    Spacer(Modifier.height(Dimens.S6))
+    HazardStripe()
+    Spacer(Modifier.height(Dimens.S5))
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S4)) {
+        OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f).heightIn(min = 60.dp)) { Text("Reject") }
+        Button(onClick = onApprove, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 60.dp)) {
+            Text("Approve")
+        }
+    }
+    Spacer(Modifier.height(Dimens.S1))
+}
 
 @Composable
 private fun DetailView(field: ReviewField) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        Text(field.label, color = Tokens.TextMuted, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-        Text(field.value, color = Tokens.Text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+    Column(Modifier.fillMaxWidth().padding(vertical = Dimens.S2)) {
+        Text(field.label, color = Tokens.TextMuted, style = MonoStyles.Small.copy(fontWeight = FontWeight.Bold))
+        Text(field.value, color = Tokens.Text, style = MonoStyles.Small)
     }
+    Hairline()
 }
 
+/**
+ * One reviewed field: the label above the value. Addresses in full, in
+ * groups of four; amounts large and yellow (smaller when long, never cut);
+ * anything else exactly as the core wrote it.
+ */
 @Composable
-private fun FieldBlock(label: String, value: String, kind: FieldKind) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Text(label, color = Tokens.TextMuted, style = MaterialTheme.typography.labelMedium)
+private fun FieldRow(label: String, value: String, kind: FieldKind) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Dimens.S3)) {
+        FieldLabel(label)
+        Spacer(Modifier.height(Dimens.S1))
         when (kind) {
             // Full address, wrapped, never elided.
-            FieldKind.ADDRESS -> Mono(value)
-            FieldKind.AMOUNT, FieldKind.TOKEN_AMOUNT ->
-                Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Tokens.Yellow)
-            else -> Text(value, color = Tokens.Text)
+            FieldKind.ADDRESS -> AddressText(value)
+            FieldKind.AMOUNT, FieldKind.TOKEN_AMOUNT -> Text(
+                value,
+                style = if (value.length <= 22) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                color = Tokens.Yellow,
+            )
+            else -> Text(value, color = Tokens.Text, style = MaterialTheme.typography.bodyLarge)
         }
     }
+    Hairline()
 }
 
 @Composable
@@ -397,20 +486,45 @@ fun SignedScreen(vm: AppViewModel) {
 /** The signature QR ([qr], null when there is none) and Done. */
 @Composable
 fun SignedContent(qr: (@Composable (Modifier) -> Unit)?, onDone: () -> Unit) {
-    Page(null, onBack = null) {
+    Page(
+        null,
+        onBack = null,
+        header = if (qr == null) null else {
+            {
+                Column(Modifier.fillMaxWidth().concrete()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = Dimens.Gutter, vertical = Dimens.S6),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "SIGNED.",
+                                style = MaterialTheme.typography.displayLarge,
+                                color = Tokens.Yellow,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            Spacer(Modifier.height(Dimens.S2))
+                            Text("Hand it back.", style = MaterialTheme.typography.titleLarge)
+                        }
+                        Image(
+                            painterResource(R.drawable.bunker_signed),
+                            contentDescription = "A signed QR code coming out of the bunker",
+                            modifier = Modifier.width(96.dp).height(64.dp),
+                        )
+                    }
+                    Rule()
+                }
+            }
+        },
+    ) {
         if (qr == null) {
             Text("Nothing to show.", color = Tokens.TextMuted)
         } else {
-            IllustratedLine(
-                R.drawable.bunker_signed,
-                "A signed QR code coming out of the bunker",
-                "Signed. Hand it back.",
-                "Scan this with MetaMask or Rabby.",
-            )
-            Spacer(Modifier.height(16.dp))
-            qr(Modifier)
+            Text("Scan this with MetaMask or Rabby.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(Dimens.S4))
+            QrFrame { qr(Modifier) }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(Dimens.S6))
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Done") }
     }
 }

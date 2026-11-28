@@ -1,6 +1,7 @@
 package net.rotko.bunker.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,11 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,71 +59,78 @@ fun SettingsContent(
     appVersion: String,
     core: Result<String>,
 ) {
-    Page("Settings", onBack = null) {
-        SectionHeader("Network")
+    Page(null, onBack = null, header = { PageHeader("Settings", "This phone") }) {
+        SectionHeader("Network", top = 0.dp)
         ListRow(chevron = false) {
             Column(Modifier.weight(1f)) {
                 Text("Testnet", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Sign for BSC testnet (chain 97) instead of BNB Smart Chain (chain 56).",
                     color = Tokens.TextMuted,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Dimens.S3))
             Switch(checked = testnet, onCheckedChange = onTestnet)
         }
 
         SectionHeader("Token lists")
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Dimens.S3))
         tokenLists()
 
-        SectionHeader("This phone")
+        SectionHeader("Danger zone")
         Text(
             "Recovery phrases, backup checks, renaming and deleting are per key set: open one in Key sets.",
             color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(vertical = 10.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(vertical = Dimens.S3),
         )
+        Hairline()
         if (canWipe) {
             ListRow(onClick = onWipe) {
                 Column(Modifier.weight(1f)) {
-                    Text("Wipe everything", color = Tokens.Error, style = MaterialTheme.typography.titleMedium)
+                    Text("Wipe everything", color = Tokens.Danger, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Every key set ($keySetCount), every keystore key and every token list.",
                         color = Tokens.TextMuted,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
         } else {
-            Text("No key set stored.", color = Tokens.TextMuted, modifier = Modifier.padding(vertical = 10.dp))
+            Text("No key set stored.", color = Tokens.TextMuted, modifier = Modifier.padding(vertical = Dimens.S3))
         }
         ErrorText(error)
 
         SectionHeader("About")
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.bunker_mark), contentDescription = "Bunker mark", modifier = Modifier.width(37.dp).height(40.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("Bunker \u00b7 by Rotko Networks", style = MaterialTheme.typography.titleMedium)
-                // Plain text: the app is offline and opens no links.
-                Text("rotko.net", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(Dimens.S4))
+        Plate {
+            Image(
+                painterResource(R.drawable.bunker_lockup),
+                contentDescription = "Bunker",
+                modifier = Modifier.padding(top = Dimens.S2).width(165.dp).height(32.dp),
+            )
+            Spacer(Modifier.height(Dimens.S3))
+            // Plain text: the app is offline and opens no links.
+            Text("by Rotko Networks \u00b7 rotko.net", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(Dimens.S3))
+            Hairline()
+            InfoRow("App", appVersion)
+            InfoRow("Core", core.getOrElse { "failed to load: ${it.message}" }, error = core.isFailure)
+            Hairline()
+            Spacer(Modifier.height(Dimens.S3))
+            Text(
+                "Bunker is an offline signer for BNB Smart Chain. It is an independent " +
+                    "project and is not affiliated with BNB Chain.",
+                color = Tokens.TextMuted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(Dimens.S2))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S2)) {
+                Chip("Apache-2.0", ChipTone.Neutral)
+                Chip("No internet permission", ChipTone.Ok)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        InfoRow("App", appVersion)
-        InfoRow("Core", core.getOrElse { "failed to load: ${it.message}" }, error = core.isFailure)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Bunker is an offline signer for BNB Smart Chain. It is an independent " +
-                "project and is not affiliated with BNB Chain.",
-            color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text("Licensed under Apache-2.0.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -134,9 +138,9 @@ fun SettingsContent(
 fun RevealScreen(vm: AppViewModel) {
     Page("Recovery phrase", onBack = { vm.back() }) {
         AlertBox(null, listOf("Anyone who sees these words can take your funds. Hidden again when you leave this screen or the app."))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Dimens.S4))
         WordGrid(vm.revealedWords)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(Dimens.S6))
         Button(onClick = { vm.back() }, modifier = Modifier.fillMaxWidth()) { Text("Hide") }
     }
 }
@@ -144,7 +148,7 @@ fun RevealScreen(vm: AppViewModel) {
 @Composable
 fun WipeScreen(vm: AppViewModel) {
     var typed by remember { mutableStateOf("") }
-    Page("Wipe", onBack = { vm.back() }) {
+    Page("Wipe", onBack = { vm.back() }, header = { HazardStripe(color = Tokens.Danger) }) {
         Illustration(R.drawable.bunker_wipe, "The bunker door blown open", height = 96.dp)
         Spacer(Modifier.height(16.dp))
         AlertBox(
@@ -159,18 +163,11 @@ fun WipeScreen(vm: AppViewModel) {
         Spacer(Modifier.height(16.dp))
         Text("Type $WIPE_WORD to confirm.", color = Tokens.TextMuted)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = typed,
-            onValueChange = { typed = it },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        NameField(typed, label = null, capitalization = KeyboardCapitalization.Characters) { typed = it }
         Spacer(Modifier.height(16.dp))
-        Button(
+        DangerButton(
             onClick = { vm.wipe() },
             enabled = typed.trim() == WIPE_WORD,
-            colors = ButtonDefaults.buttonColors(containerColor = Tokens.Error, contentColor = Tokens.Text),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Wipe everything") }
     }

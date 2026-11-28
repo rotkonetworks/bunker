@@ -103,7 +103,7 @@ fun PairingScreen(vm: AppViewModel) {
         Spacer(Modifier.height(4.dp))
         Text("Show this code to your hot wallet. It holds only public keys.", color = Tokens.TextMuted)
         Spacer(Modifier.height(16.dp))
-        AnimatedUrParts(account.exportParts)
+        QrFrame { AnimatedUrParts(account.exportParts) }
         Spacer(Modifier.height(8.dp))
         SectionHeader("MetaMask")
         Text(

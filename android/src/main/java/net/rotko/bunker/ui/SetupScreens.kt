@@ -62,16 +62,18 @@ fun CreateWordsContent(
         Spacer(Modifier.height(16.dp))
         if (shown) {
             WordGrid(words)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Dimens.S4))
             OutlinedButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text("Hide the words") }
         } else {
             // Hidden until asked for, and again whenever Bunker leaves the
             // screen (screen timeout, app switch).
-            Card {
-                Text("The words are hidden", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
+            Plate {
+                FieldLabel("${words.size} words")
+                Spacer(Modifier.height(Dimens.S1))
+                Text("The words are hidden", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(Dimens.S2))
                 Text("Make sure no one can see your screen.", color = Tokens.TextMuted)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Dimens.S4))
                 Button(onClick = onShow, modifier = Modifier.fillMaxWidth()) { Text("Show the words") }
             }
         }
@@ -110,7 +112,7 @@ fun CreateConfirmScreen(vm: AppViewModel, auth: Authenticator) {
         Text(
             "Storing asks for your fingerprint or screen lock. The phrase is encrypted with a key held in the phone's secure hardware.",
             color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
         )
         ErrorText(vm.error)
         Spacer(Modifier.height(8.dp))
@@ -151,7 +153,9 @@ fun ImportContent(picker: WordPicker, busy: Boolean, error: String?, onBack: () 
             color = Tokens.TextMuted,
         )
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Words in the phrase")
+        Spacer(Modifier.height(Dimens.S2))
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S2)) {
             WordPicker.PHRASE_LENGTHS.forEach { n ->
                 if (n == length) {
                     Button(onClick = {}, modifier = Modifier.weight(1f)) { Text("$n") }
@@ -160,12 +164,10 @@ fun ImportContent(picker: WordPicker, busy: Boolean, error: String?, onBack: () 
                 }
             }
         }
-        Text("words", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Dimens.S5))
         WordSlots(List(length) { "${it + 1}." }, words, slot) { slot = it }
         Spacer(Modifier.height(12.dp))
-        Text("Word ${slot + 1}", fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
+        Kicker("Word ${slot + 1} of $length")
         WordKeyboard(picker, enabled = !busy) { word ->
             words[slot] = word
             slot = nextEmpty(words, slot)
@@ -179,7 +181,7 @@ fun ImportContent(picker: WordPicker, busy: Boolean, error: String?, onBack: () 
         Text(
             "Storing asks for your fingerprint or screen lock.",
             color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
         )
         ErrorText(error)
     }
@@ -188,13 +190,7 @@ fun ImportContent(picker: WordPicker, busy: Boolean, error: String?, onBack: () 
 @Composable
 fun SetupDoneScreen(vm: AppViewModel) {
     val address = vm.account?.addresses?.firstOrNull()
-    Page("Key set ready", onBack = null) {
-        Image(
-            painterResource(R.drawable.bunker_lockup),
-            contentDescription = "Bunker",
-            modifier = Modifier.width(124.dp).height(24.dp), // 268 x 52 scaled
-        )
-        Spacer(Modifier.height(16.dp))
+    Page(null, onBack = null, header = { PageHeader("Key set ready", vm.selected?.name ?: "Key set") }) {
         IllustratedLine(
             R.drawable.bunker_keys_bunkered,
             "A key inside the bunker",
@@ -203,13 +199,10 @@ fun SetupDoneScreen(vm: AppViewModel) {
         )
         if (address != null) {
             Spacer(Modifier.height(16.dp))
-            Card {
-                Text("Account 0", fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(12.dp))
-                QrCode(address)
-                Spacer(Modifier.height(12.dp))
-                Mono(address)
-            }
+            Kicker("Account 0")
+            QrFrame { QrCode(address) }
+            Spacer(Modifier.height(Dimens.S3))
+            AddressText(address)
         }
         Spacer(Modifier.height(20.dp))
         Button(onClick = { vm.navigate(Screen.KeySets) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }

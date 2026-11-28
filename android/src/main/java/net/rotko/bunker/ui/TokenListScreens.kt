@@ -3,7 +3,6 @@ package net.rotko.bunker.ui
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,7 +71,7 @@ fun TokenListImportScreen(vm: AppViewModel) {
                     is ImportDecision.Accept -> {
                         Text(
                             if (d.replaces != null) "Replaces list #${d.replaces}." else "No list is stored for this chain yet.",
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(20.dp))
                         Button(onClick = { vm.importTokenList() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -143,15 +142,11 @@ fun TokenListSettingsContent(
 private fun StoredList(list: StoredTokenList, onRemove: () -> Unit) {
     Card { TokenListFacts(list.info) }
     Spacer(Modifier.height(8.dp))
-    OutlinedButton(
-        onClick = onRemove,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Tokens.Error),
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text("Remove token list") }
+    DangerOutlinedButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) { Text("Remove token list") }
     Text(
         "Removing keeps the record of list #${list.info.sequence}, so an older list stays refused.",
         color = Tokens.TextMuted,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyMedium,
     )
     Spacer(Modifier.height(12.dp))
 }

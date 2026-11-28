@@ -137,8 +137,10 @@ class ScreenshotTest {
     }
 
     @Test fun importKeyboard() {
+        // Tall: the keyboard sits below the 24 slots, and a tap must land on screen.
+        RuntimeEnvironment.setQualifiers("+h1500dp")
         val picker = WordPicker(Fixtures.fakeWordlist)
-        show("07_import_keyboard", before = {
+        show("07_import_keyboard_full", before = {
             // Type "ba" so the keyboard shows its suggestions.
             rule.onAllNodesWithText("b").onFirst().performClick()
             rule.onAllNodesWithText("a").onFirst().performClick()

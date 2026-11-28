@@ -1,6 +1,9 @@
 package net.rotko.bunker.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -22,8 +25,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
@@ -71,35 +75,44 @@ fun KeySetsContent(
     onAdd: () -> Unit,
     onOpen: (Int) -> Unit,
 ) {
+    val airGap = LocalAirGapStatus.current
     Page(
-        "Key sets",
+        title = null,
         onBack = null,
         actions = { IconButton(BunkerIcons.Add, "Add key set", onAdd, tint = Tokens.Yellow) },
+        header = {
+            if (keySets.isEmpty()) {
+                EmptyHero()
+            } else {
+                PageHeader(
+                    kicker = "Key sets",
+                    title = if (keySets.size == 1) "1 wallet on this phone" else "${keySets.size} wallets on this phone",
+                )
+            }
+        },
     ) {
         storageProblem?.let {
             AlertBox("Storage problem", listOf(it))
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Dimens.S4))
         }
-        val airGap = LocalAirGapStatus.current
         // The top bar says Sealed/Exposed; when exposed, say what is on.
         if (!airGap.isAirGapped) {
             AirGapBanner(airGap, keysStored = keySets.isNotEmpty())
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Dimens.S4))
         }
         if (keySets.isEmpty()) {
             EmptyKeySets(error, onAdd)
             return@Page
         }
-        Hairline()
         keySets.forEach { set -> KeySetRow(set) { onOpen(set.id) } }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Dimens.S6))
         OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add key set") }
         ErrorText(error)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Dimens.S4))
         Text(
             "When you scan a request, Bunker signs with the key set whose fingerprint the request names.",
             color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -114,20 +127,23 @@ private fun KeySetRow(set: KeySet, onClick: () -> Unit) {
                     set.name,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(Dimens.S2))
                 when {
-                    set.state == SeedState.Invalidated -> Chip("Locked out", Tokens.Error)
-                    else -> Chip(kindLabel(account?.wallet), if (account == null) Tokens.Yellow else Tokens.TextMuted)
+                    set.state == SeedState.Invalidated -> Chip("Locked out", ChipTone.Danger)
+                    account == null -> Chip(kindLabel(null), ChipTone.Caution)
+                    else -> Chip(kindLabel(account.wallet), ChipTone.Outline)
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Dimens.S1))
             if (account != null) {
-                Text(account.fingerprint, color = Tokens.TextMuted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                Text(account.addresses.first(), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                Text(account.fingerprint, color = Tokens.Yellow, style = MonoStyles.Small)
+                Spacer(Modifier.height(2.dp))
+                AddressText(account.addresses.first(), style = MonoStyles.Small)
             } else {
-                Text("Addresses not loaded. Open to unlock.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                Text("Addresses not loaded. Open to unlock.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -135,21 +151,39 @@ private fun KeySetRow(set: KeySet, onClick: () -> Unit) {
 
 @Composable
 private fun EmptyKeySets(error: String?, onAdd: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Illustration(R.drawable.bunker_keys_bunkered, "A key inside the bunker", height = 96.dp)
-        Spacer(Modifier.height(16.dp))
-        Text("Your keys stay bunkered.", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "No key set yet. Create a new wallet, or import one from a recovery phrase, SLIP-39 shares or a " +
-                "Banana Split backup.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Tokens.TextMuted,
-        )
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add key set") }
-    }
+    Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add key set") }
     ErrorText(error)
+    Spacer(Modifier.height(Dimens.S10))
+    Illustration(R.drawable.bunker_keys_bunkered, "A key inside the bunker", height = 136.dp)
+}
+
+/** The empty list's header: the site's hero in small, a stencil line on concrete. */
+@Composable
+private fun EmptyHero() {
+    Column(Modifier.fillMaxWidth().concrete()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.Gutter, vertical = Dimens.S8)) {
+            Kicker("Key sets")
+            Text(
+                "YOUR KEYS STAY\nBUNKERED.",
+                style = MaterialTheme.typography.displayMedium,
+                color = Tokens.Yellow,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(Dimens.S5))
+            Text(
+                "The recovery phrase never leaves this phone.",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(Dimens.S2))
+            Text(
+                "No key set yet. Create a new wallet, or import one from a recovery phrase, SLIP-39 shares or a " +
+                    "Banana Split backup.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Tokens.TextMuted,
+            )
+        }
+        Rule()
+    }
 }
 
 // ---- detail --------------------------------------------------------------------------
@@ -195,17 +229,24 @@ fun KeySetDetailContent(
     val account = set.account
     var renaming by rememberSaveable(set.id) { mutableStateOf(false) }
 
-    Page(set.name, onBack = onBack) {
-        // Header: kind and fingerprint.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (set.state == SeedState.Invalidated) Chip("Locked out", Tokens.Error) else Chip(kindLabel(account?.wallet))
-            Spacer(Modifier.width(8.dp))
-            account?.let {
-                Text("Fingerprint ${it.fingerprint}", color = Tokens.TextMuted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
+    Page(
+        "Key set",
+        onBack = onBack,
+        header = {
+            PageHeader(
+                kicker = "Key set",
+                title = set.name,
+                lead = account?.let { "Fingerprint ${it.fingerprint}" },
+                trailing = {
+                    if (set.state == SeedState.Invalidated) {
+                        Chip("Locked out", ChipTone.Danger)
+                    } else {
+                        Chip(kindLabel(account?.wallet), if (account == null) ChipTone.Caution else ChipTone.Outline)
+                    }
+                },
+            )
+        },
+    ) {
         when {
             set.state == SeedState.Invalidated -> {
                 AlertBox(
@@ -217,10 +258,12 @@ fun KeySetDetailContent(
                 )
             }
             account == null -> {
-                Text("Addresses not loaded", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text("Unlock once to derive the addresses and pairing code.", color = Tokens.TextMuted)
-                Spacer(Modifier.height(12.dp))
+                Callout(
+                    "Addresses not loaded",
+                    listOf("Unlock once to derive the addresses and pairing code."),
+                    CalloutTone.Caution,
+                )
+                Spacer(Modifier.height(Dimens.S4))
                 Button(onClick = { onUnlock(set.id) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text("Unlock")
                 }
@@ -228,7 +271,7 @@ fun KeySetDetailContent(
         }
 
         if (account != null) {
-            OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
                 Text("Connect to MetaMask / Rabby")
             }
             Addresses(set.id, account.addresses)
@@ -248,22 +291,24 @@ fun KeySetDetailContent(
             InfoRow("Backup", wallet.backup, mono = false)
         }
         if (keyStorage != null) InfoRow("Key storage", keyStorage, mono = false)
+        if (wallet != null || keyStorage != null) Hairline(Modifier.padding(top = Dimens.S2))
         if (set.state == SeedState.Ready && wallet != null) {
             if (wallet.kind == WalletProfile.Kind.SLIP39) {
                 Text(
                     "The SLIP-39 shares were shown once, when this key set was created. Bunker does not store them " +
                         "and cannot show them again. This wallet has no 24-word phrase.",
                     color = Tokens.TextMuted,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = Dimens.S3),
                 )
+                Hairline()
             } else {
                 ListRow(onClick = onReveal) {
-                    Text("Show recovery phrase", modifier = Modifier.weight(1f))
+                    Text("Show recovery phrase", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 }
             }
             ListRow(onClick = onCheckBackup) {
-                Text("Check my backup", modifier = Modifier.weight(1f))
+                Text("Check my backup", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             }
         }
 
@@ -272,12 +317,12 @@ fun KeySetDetailContent(
             RenameField(set, onRename) { renaming = false }
         } else {
             ListRow(onClick = { renaming = true }) {
-                Text("Rename", modifier = Modifier.weight(1f))
-                Text(set.name, color = Tokens.TextMuted, maxLines = 1)
+                Text("Rename", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(set.name, color = Tokens.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         ListRow(onClick = onDelete) {
-            Text("Delete key set", color = Tokens.Error, modifier = Modifier.weight(1f))
+            Text("Delete key set", color = Tokens.Danger, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         }
         ErrorText(error)
     }
@@ -291,22 +336,31 @@ private fun Addresses(id: Int, addresses: List<String>) {
     addresses.forEachIndexed { i, address ->
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().clickable { open = if (open == i) -1 else i }.padding(vertical = Dimens.RowVertical),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = if (open == i) "Hide QR code" else "Show QR code") { open = if (open == i) -1 else i }
+                    .padding(vertical = Dimens.RowVertical),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Row {
-                        Text("Account #$i", style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.width(8.dp))
-                        Text("m/44'/60'/0'/0/$i", color = Tokens.TextMuted, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Account #$i", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.width(Dimens.S2))
+                        Text("m/44'/60'/0'/0/$i", color = Tokens.TextMuted, style = MonoStyles.Small)
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(address, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(Dimens.S1))
+                    AddressText(address, style = MonoStyles.Medium)
                 }
-                Text(if (open == i) "Hide QR" else "QR", color = Tokens.Yellow, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.width(Dimens.S2))
+                Box(
+                    Modifier.heightIn(min = Dimens.Touch).widthIn(min = Dimens.Touch),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (open == i) "HIDE" else "QR", color = Tokens.Yellow, style = MaterialTheme.typography.labelMedium)
+                }
             }
             if (open == i) {
-                QrCode(address, Modifier.padding(bottom = Dimens.RowVertical))
+                QrFrame(Modifier.padding(bottom = Dimens.RowVertical)) { QrCode(address) }
             }
             Hairline()
         }
@@ -316,17 +370,10 @@ private fun Addresses(id: Int, addresses: List<String>) {
 @Composable
 private fun RenameField(set: KeySet, onRename: (Int, String) -> Boolean, done: () -> Unit) {
     var name by remember(set.id) { mutableStateOf(set.name) }
-    Column(Modifier.padding(vertical = 10.dp)) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = { if (it.length <= KeySetName.MAX_LENGTH) name = it },
-            singleLine = true,
-            label = { Text("Name") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(vertical = Dimens.S3)) {
+        NameField(name) { if (it.length <= KeySetName.MAX_LENGTH) name = it }
+        Spacer(Modifier.height(Dimens.S3))
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S3)) {
             OutlinedButton(onClick = done, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(
                 onClick = { if (onRename(set.id, name)) done() },
@@ -336,6 +383,34 @@ private fun RenameField(set: KeySet, onRename: (Int, String) -> Boolean, done: (
         }
     }
     Hairline()
+}
+
+/** A text field for non-secret text (names, confirmation words): square, yellow when focused. */
+@Composable
+fun NameField(
+    value: String,
+    label: String? = "Name",
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        label = label?.let { { Text(it) } },
+        textStyle = MaterialTheme.typography.bodyLarge,
+        keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = false),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Tokens.Yellow,
+            unfocusedBorderColor = Tokens.TextMuted,
+            focusedLabelColor = Tokens.Yellow,
+            unfocusedLabelColor = Tokens.TextMuted,
+            cursorColor = Tokens.Yellow,
+            focusedContainerColor = Tokens.Ink,
+            unfocusedContainerColor = Tokens.Ink,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 // ---- add ---------------------------------------------------------------------------
@@ -352,25 +427,23 @@ fun AddKeySetScreen(vm: AppViewModel) = AddKeySetContent(
 fun AddKeySetContent(initialName: String, error: String?, onBack: () -> Unit, onChoose: (String, Boolean) -> Unit) {
     // The name is not secret: the system keyboard is fine for it.
     var name by remember { mutableStateOf(initialName) }
-    Page("Add key set", onBack = onBack) {
-        Text(
-            "Each key set is one wallet with its own name, its own encrypted storage and its own keystore key.",
-            color = Tokens.TextMuted,
-        )
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = name,
-            onValueChange = { if (it.length <= KeySetName.MAX_LENGTH) name = it },
-            singleLine = true,
-            label = { Text("Name") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
+    Page(
+        "Add key set",
+        onBack = onBack,
+        header = {
+            PageHeader(
+                "New key set",
+                "Name it, then create or import",
+                "Each key set is one wallet with its own name, its own encrypted storage and its own keystore key.",
+            )
+        },
+    ) {
+        NameField(name) { if (it.length <= KeySetName.MAX_LENGTH) name = it }
         SectionHeader("New wallet")
         ListRow(onClick = { onChoose(name, true) }) {
             Column(Modifier.weight(1f)) {
                 Text("Create", style = MaterialTheme.typography.titleMedium)
-                Text("A 24-word recovery phrase, or SLIP-39 shares.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                Text("A 24-word recovery phrase, or SLIP-39 shares.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
             }
         }
         SectionHeader("Existing wallet")
@@ -380,7 +453,7 @@ fun AddKeySetContent(initialName: String, error: String?, onBack: () -> Unit, on
                 Text(
                     "A recovery phrase, SLIP-39 shares or a Banana Split backup.",
                     color = Tokens.TextMuted,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
@@ -394,9 +467,9 @@ fun AddKeySetContent(initialName: String, error: String?, onBack: () -> Unit, on
 fun DeleteKeySetScreen(vm: AppViewModel, auth: Authenticator) {
     val set = vm.selected ?: return
     var typed by remember(set.id) { mutableStateOf("") }
-    Page("Delete key set", onBack = { vm.back() }) {
+    Page("Delete key set", onBack = { vm.back() }, header = { HazardStripe(color = Tokens.Danger) }) {
         Illustration(R.drawable.bunker_wipe, "The bunker door blown open", height = 96.dp)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Dimens.S4))
         AlertBox(
             "This deletes \"${set.name}\" from this phone",
             listOf(
@@ -413,20 +486,14 @@ fun DeleteKeySetScreen(vm: AppViewModel, auth: Authenticator) {
         Spacer(Modifier.height(16.dp))
         Text("Type $DELETE_WORD to confirm.", color = Tokens.TextMuted)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = typed,
-            onValueChange = { typed = it },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        NameField(typed, label = null, capitalization = KeyboardCapitalization.Characters) { typed = it }
         Spacer(Modifier.height(16.dp))
-        Button(
+        DangerButton(
             onClick = { vm.deleteKeySet(set.id, auth) },
             enabled = !vm.busy && typed.trim() == DELETE_WORD,
-            colors = ButtonDefaults.buttonColors(containerColor = Tokens.Error, contentColor = Tokens.Text),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Delete key set") }
+        Spacer(Modifier.height(Dimens.S3))
         Text(
             if (set.state == SeedState.Ready) {
                 "Deleting asks for your fingerprint or screen lock."
@@ -434,7 +501,7 @@ fun DeleteKeySetScreen(vm: AppViewModel, auth: Authenticator) {
                 "This key set's keystore key no longer works, so the typed confirmation is all Bunker can ask for."
             },
             color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
         )
         ErrorText(vm.error)
     }
