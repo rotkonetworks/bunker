@@ -173,6 +173,15 @@ android {
     // Compose UI tests run on the JVM under Robolectric.
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            // Screenshot tests (ScreenshotTest) render every main screen on
+            // every run, but write PNGs only when asked:
+            //   ./gradlew :android:testDebugUnitTest -Proborazzi.record=true
+            // PNGs land in android/build/outputs/roborazzi, never in git.
+            val record = providers.gradleProperty("roborazzi.record").orNull == "true"
+            test.systemProperty("roborazzi.test.record", record.toString())
+            test.systemProperty("roborazzi.record.filePathStrategy", "relativePathFromRoborazziContextOutputDirectory")
+        }
     }
 }
 
@@ -232,4 +241,7 @@ dependencies {
     // Accessibility-tree tests of the secret screens (SecretContentTest).
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.ui.test.junit4)
+    // Screenshot tests of every main screen on the JVM (Apache-2.0).
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 }

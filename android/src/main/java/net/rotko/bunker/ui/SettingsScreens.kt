@@ -36,7 +36,32 @@ private const val WIPE_WORD = "WIPE"
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val core = remember { Core.version() }
+    SettingsContent(
+        testnet = vm.testnet,
+        onTestnet = { vm.changeTestnet(it) },
+        tokenLists = { TokenListSettings(vm) },
+        keySetCount = vm.keySets.size,
+        canWipe = vm.keySets.isNotEmpty() || vm.tokenLists.isNotEmpty() || vm.tokenListProblems.isNotEmpty(),
+        onWipe = { vm.navigate(Screen.Wipe) },
+        error = vm.error,
+        appVersion = BuildConfig.VERSION_NAME,
+        core = core,
+    )
+}
 
+/** Settings, from state only; [tokenLists] draws the token list section. */
+@Composable
+fun SettingsContent(
+    testnet: Boolean,
+    onTestnet: (Boolean) -> Unit,
+    tokenLists: @Composable () -> Unit,
+    keySetCount: Int,
+    canWipe: Boolean,
+    onWipe: () -> Unit,
+    error: String?,
+    appVersion: String,
+    core: Result<String>,
+) {
     Page("Settings", onBack = null) {
         SectionHeader("Network")
         ListRow(chevron = false) {
@@ -49,12 +74,12 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Switch(checked = vm.testnet, onCheckedChange = { vm.changeTestnet(it) })
+            Switch(checked = testnet, onCheckedChange = onTestnet)
         }
 
         SectionHeader("Token lists")
         Spacer(Modifier.height(10.dp))
-        TokenListSettings(vm)
+        tokenLists()
 
         SectionHeader("This phone")
         Text(
@@ -63,12 +88,12 @@ fun SettingsScreen(vm: AppViewModel) {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(vertical = 10.dp),
         )
-        if (vm.keySets.isNotEmpty() || vm.tokenLists.isNotEmpty() || vm.tokenListProblems.isNotEmpty()) {
-            ListRow(onClick = { vm.navigate(Screen.Wipe) }) {
+        if (canWipe) {
+            ListRow(onClick = onWipe) {
                 Column(Modifier.weight(1f)) {
                     Text("Wipe everything", color = Tokens.Error, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Every key set (${vm.keySets.size}), every keystore key and every token list.",
+                        "Every key set ($keySetCount), every keystore key and every token list.",
                         color = Tokens.TextMuted,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -77,7 +102,7 @@ fun SettingsScreen(vm: AppViewModel) {
         } else {
             Text("No key set stored.", color = Tokens.TextMuted, modifier = Modifier.padding(vertical = 10.dp))
         }
-        ErrorText(vm.error)
+        ErrorText(error)
 
         SectionHeader("About")
         Spacer(Modifier.height(12.dp))
@@ -91,7 +116,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        InfoRow("App", BuildConfig.VERSION_NAME)
+        InfoRow("App", appVersion)
         InfoRow("Core", core.getOrElse { "failed to load: ${it.message}" }, error = core.isFailure)
         Spacer(Modifier.height(8.dp))
         Text(

@@ -32,20 +32,38 @@ import net.rotko.bunker.WordPicker
  */
 
 @Composable
-fun CreateWordsScreen(vm: AppViewModel) {
-    Page("Your recovery phrase", onBack = { vm.back() }) {
+fun CreateWordsScreen(vm: AppViewModel) = CreateWordsContent(
+    words = vm.newWords,
+    shown = vm.newWordsShown,
+    onBack = { vm.back() },
+    onShow = { vm.showNewWords() },
+    onHide = { vm.hideNewWords() },
+    onWritten = { vm.startConfirm() },
+)
+
+/** The new phrase, from state only. [words] are secret: drawn only through [WordGrid]. */
+@Composable
+fun CreateWordsContent(
+    words: List<String>,
+    shown: Boolean,
+    onBack: () -> Unit,
+    onShow: () -> Unit,
+    onHide: () -> Unit,
+    onWritten: () -> Unit,
+) {
+    Page("Your recovery phrase", onBack = onBack) {
         AlertBox(
-            "Write these ${vm.newWords.size} words down",
+            "Write these ${words.size} words down",
             listOf(
                 "On paper, in order. Never type them into a computer or take a photo.",
                 "Anyone with these words can take your funds. If you lose them, nobody can recover them.",
             ),
         )
         Spacer(Modifier.height(16.dp))
-        if (vm.newWordsShown) {
-            WordGrid(vm.newWords)
+        if (shown) {
+            WordGrid(words)
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { vm.hideNewWords() }, modifier = Modifier.fillMaxWidth()) { Text("Hide the words") }
+            OutlinedButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text("Hide the words") }
         } else {
             // Hidden until asked for, and again whenever Bunker leaves the
             // screen (screen timeout, app switch).
@@ -54,11 +72,11 @@ fun CreateWordsScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(8.dp))
                 Text("Make sure no one can see your screen.", color = Tokens.TextMuted)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { vm.showNewWords() }, modifier = Modifier.fillMaxWidth()) { Text("Show the words") }
+                Button(onClick = onShow, modifier = Modifier.fillMaxWidth()) { Text("Show the words") }
             }
         }
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { vm.startConfirm() }, modifier = Modifier.fillMaxWidth()) { Text("I wrote them down") }
+        Button(onClick = onWritten, modifier = Modifier.fillMaxWidth()) { Text("I wrote them down") }
     }
 }
 
@@ -110,13 +128,23 @@ private fun nextEmpty(words: List<String>, from: Int): Int {
 }
 
 @Composable
-fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
+fun ImportScreen(vm: AppViewModel, auth: Authenticator) = ImportContent(
+    picker = vm.wordPicker,
+    busy = vm.busy,
+    error = vm.error,
+    onBack = { vm.back() },
+    onImport = { vm.importPhrase(it, auth) },
+)
+
+/** Phrase entry with Bunker's keyboard, from state only. */
+@Composable
+fun ImportContent(picker: WordPicker, busy: Boolean, error: String?, onBack: () -> Unit, onImport: (String) -> Unit) {
     var length by remember { mutableStateOf(24) }
     // Plain remember: picked words never go into saved instance state.
     val words = remember(length) { mutableStateListOf(*Array(length) { "" }) }
     var slot by remember(length) { mutableStateOf(0) }
 
-    Page("Import account", onBack = { vm.back() }) {
+    Page("Import account", onBack = onBack) {
         Text(
             "Pick each word of your recovery phrase with Bunker's keyboard below. " +
                 "The phone's keyboard and clipboard are not used.",
@@ -128,7 +156,7 @@ fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
                 if (n == length) {
                     Button(onClick = {}, modifier = Modifier.weight(1f)) { Text("$n") }
                 } else {
-                    OutlinedButton(onClick = { length = n }, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text("$n") }
+                    OutlinedButton(onClick = { length = n }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("$n") }
                 }
             }
         }
@@ -138,14 +166,14 @@ fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
         Spacer(Modifier.height(12.dp))
         Text("Word ${slot + 1}", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        WordKeyboard(vm.wordPicker, enabled = !vm.busy) { word ->
+        WordKeyboard(picker, enabled = !busy) { word ->
             words[slot] = word
             slot = nextEmpty(words, slot)
         }
         Spacer(Modifier.height(12.dp))
         Button(
-            onClick = { vm.importPhrase(words.joinToString(" "), auth) },
-            enabled = !vm.busy && words.all { it.isNotEmpty() },
+            onClick = { onImport(words.joinToString(" ")) },
+            enabled = !busy && words.all { it.isNotEmpty() },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Import and store") }
         Text(
@@ -153,7 +181,7 @@ fun ImportScreen(vm: AppViewModel, auth: Authenticator) {
             color = Tokens.TextMuted,
             style = MaterialTheme.typography.bodySmall,
         )
-        ErrorText(vm.error)
+        ErrorText(error)
     }
 }
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
+import net.rotko.bunker.KeySetRef
 import net.rotko.bunker.R
 import net.rotko.bunker.Screen
 import uniffi.bunker_core.BunkerException
@@ -38,10 +39,11 @@ import uniffi.bunker_core.FieldKind
 import uniffi.bunker_core.ReviewField
 import uniffi.bunker_core.ReviewKind
 import uniffi.bunker_core.ScannedUr
+import uniffi.bunker_core.TxReview
 import uniffi.bunker_core.UrDecoder
 
 /** What the scan screen shows. Written only on the main thread. */
-private sealed interface ScanState {
+internal sealed interface ScanState {
     data object Waiting : ScanState
     data class Progress(val received: Int, val total: Int) : ScanState
     data class Refused(val message: String) : ScanState
@@ -125,24 +127,44 @@ fun ScanScreen(vm: AppViewModel) {
     }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
-    Page("Scan transaction", onBack = { vm.back() }) {
+    if (!granted) {
+        ScanContent(false, asked, { launcher.launch(Manifest.permission.CAMERA) }, ScanState.Waiting, {}, { vm.back() }) {}
+        return
+    }
+    val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
+    val session = remember { ScanSession { mainExecutor.execute(it) } }
+    DisposableEffect(session) { onDispose { session.close() } }
+    val scanned = session.result
+    LaunchedEffect(scanned) { if (scanned != null) vm.onScanned(scanned.urType, scanned.cbor) }
+    ScanContent(true, asked, {}, session.state, { session.restart() }, { vm.back() }) { modifier ->
+        QrScanner(onText = session::feed, modifier = modifier)
+    }
+}
+
+/** The scan screen around [camera], from state only. */
+@Composable
+internal fun ScanContent(
+    granted: Boolean,
+    asked: Boolean,
+    onAllow: () -> Unit,
+    state: ScanState,
+    onRestart: () -> Unit,
+    onBack: () -> Unit,
+    camera: @Composable (Modifier) -> Unit,
+) {
+    Page("Scan transaction", onBack = onBack) {
         if (!granted) {
             Text(
                 if (asked) "Bunker needs the camera to read transaction QR codes. Allow it to scan." else "Waiting for camera permission.",
                 color = Tokens.TextMuted,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onAllow, modifier = Modifier.fillMaxWidth()) {
                 Text("Allow camera")
             }
             return@Page
         }
 
-        val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
-        val session = remember { ScanSession { mainExecutor.execute(it) } }
-        DisposableEffect(session) { onDispose { session.close() } }
-        val scanned = session.result
-        LaunchedEffect(scanned) { if (scanned != null) vm.onScanned(scanned.urType, scanned.cbor) }
 
         IllustratedLine(
             R.drawable.bunker_scan,
@@ -151,12 +173,9 @@ fun ScanScreen(vm: AppViewModel) {
             "Point the camera at the QR code in MetaMask or Rabby, or at a signed token list.",
         )
         Spacer(Modifier.height(12.dp))
-        QrScanner(
-            onText = session::feed,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(BunkerShapes.Square),
-        )
+        camera(Modifier.fillMaxWidth().aspectRatio(1f).clip(BunkerShapes.Square))
         Spacer(Modifier.height(12.dp))
-        when (val s = session.state) {
+        when (val s = state) {
             ScanState.Waiting -> Text("Looking for a code...", color = Tokens.TextMuted)
             is ScanState.Progress -> {
                 val total = s.total.coerceAtLeast(1)
@@ -170,7 +189,7 @@ fun ScanScreen(vm: AppViewModel) {
             is ScanState.Refused -> {
                 AlertBox("Cannot use this code", listOf(s.message))
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { session.restart() }, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+                Button(onClick = onRestart, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
             }
         }
     }
@@ -186,35 +205,62 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
     LaunchedEffect(Unit) {
         if (review == null && refusal == null) vm.loadReview()
     }
+    ReviewContent(
+        review = review,
+        refusal = refusal,
+        testnetFix = vm.reviewTestnetFix,
+        keySet = vm.reviewKeySet,
+        busy = vm.busy,
+        error = vm.error,
+        onApprove = { vm.approve(auth) },
+        onReject = { vm.reject() },
+        onRetry = { vm.loadReview() },
+        onSwitchTestnet = { vm.switchTestnetAndReview(it) },
+    )
+}
 
-    Page("Review", onBack = { vm.reject() }) {
+/** The review, from state only: what is drawn here is exactly [review], nothing else. */
+@Composable
+fun ReviewContent(
+    review: TxReview?,
+    refusal: String?,
+    testnetFix: Boolean?,
+    keySet: KeySetRef?,
+    busy: Boolean,
+    error: String?,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+    onRetry: () -> Unit,
+    onSwitchTestnet: (Boolean) -> Unit,
+) {
+    Page("Review", onBack = onReject) {
         when {
             refusal != null -> {
-                val fix = vm.reviewTestnetFix
+                val fix = testnetFix
                 AlertBox(if (fix == null) "Bunker will not sign this" else "Wrong network setting", listOf(refusal))
                 Spacer(Modifier.height(16.dp))
                 if (fix != null) {
                     // Same scanned bytes, reviewed again under the other setting.
                     Button(
-                        onClick = { vm.switchTestnetAndReview(fix) },
-                        enabled = !vm.busy,
+                        onClick = { onSwitchTestnet(fix) },
+                        enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(if (fix) "Turn on Testnet" else "Turn off Testnet") }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+                    OutlinedButton(onClick = onReject, modifier = Modifier.fillMaxWidth()) { Text("Back") }
                 } else {
-                    Button(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+                    Button(onClick = onReject, modifier = Modifier.fillMaxWidth()) { Text("Back") }
                 }
             }
             review == null -> {
                 Text("Checking the request...", color = Tokens.TextMuted)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { vm.loadReview() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onRetry, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text("Retry")
                 }
-                ErrorText(vm.error)
+                ErrorText(error)
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.fillMaxWidth()) { Text("Reject") }
+                OutlinedButton(onClick = onReject, modifier = Modifier.fillMaxWidth()) { Text("Reject") }
             }
             else -> {
                 // Chain 97: the testnet banner above everything else.
@@ -244,7 +290,7 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                 )
                 Spacer(Modifier.height(12.dp))
                 // Which stored wallet signs: picked by the request's fingerprint.
-                vm.reviewKeySet?.let { ks ->
+                keySet?.let { ks ->
                     Card {
                         Text("Signing with", color = Tokens.TextMuted, style = MaterialTheme.typography.labelMedium)
                         Text(
@@ -294,11 +340,11 @@ fun ReviewScreen(vm: AppViewModel, auth: Authenticator) {
                     Text("Request $it", fontFamily = FontFamily.Monospace, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
                 }
 
-                ErrorText(vm.error)
+                ErrorText(error)
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { vm.reject() }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Reject") }
-                    Button(onClick = { vm.approve(auth) }, enabled = !vm.busy, modifier = Modifier.weight(1f).height(52.dp)) {
+                    OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f).height(52.dp)) { Text("Reject") }
+                    Button(onClick = onApprove, enabled = !busy, modifier = Modifier.weight(1f).height(52.dp)) {
                         Text("Approve")
                     }
                 }
@@ -335,8 +381,24 @@ private fun FieldBlock(label: String, value: String, kind: FieldKind) {
 @Composable
 fun SignedScreen(vm: AppViewModel) {
     val encoder = vm.signature
+    SignedContent(
+        qr = encoder?.let { enc ->
+            { modifier: Modifier ->
+                val animated = remember(enc) { enc.partCount() > 1u }
+                // Done closes the encoder before this screen leaves composition;
+                // a frame tick in between must not touch the freed object.
+                AnimatedUrSource(key = enc, animated = animated, nextPart = { runCatching { enc.nextPart() }.getOrNull() }, modifier = modifier)
+            }
+        },
+        onDone = { vm.navigate(Screen.KeySets) },
+    )
+}
+
+/** The signature QR ([qr], null when there is none) and Done. */
+@Composable
+fun SignedContent(qr: (@Composable (Modifier) -> Unit)?, onDone: () -> Unit) {
     Page(null, onBack = null) {
-        if (encoder == null) {
+        if (qr == null) {
             Text("Nothing to show.", color = Tokens.TextMuted)
         } else {
             IllustratedLine(
@@ -346,12 +408,9 @@ fun SignedScreen(vm: AppViewModel) {
                 "Scan this with MetaMask or Rabby.",
             )
             Spacer(Modifier.height(16.dp))
-            val animated = remember(encoder) { encoder.partCount() > 1u }
-            // Done closes the encoder before this screen leaves composition;
-            // a frame tick in between must not touch the freed object.
-            AnimatedUrSource(key = encoder, animated = animated, nextPart = { runCatching { encoder.nextPart() }.getOrNull() })
+            qr(Modifier)
         }
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { vm.navigate(Screen.KeySets) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Done") }
     }
 }

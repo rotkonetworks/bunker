@@ -54,31 +54,47 @@ fun kindLabel(wallet: WalletProfile?): String = when (wallet?.kind) {
 // ---- the list (home) ----------------------------------------------------------------
 
 @Composable
-fun KeySetsScreen(vm: AppViewModel) {
+fun KeySetsScreen(vm: AppViewModel) = KeySetsContent(
+    keySets = vm.keySets,
+    storageProblem = vm.storageProblem,
+    error = vm.error,
+    onAdd = { vm.startAddKeySet() },
+    onOpen = { vm.openKeySet(it) },
+)
+
+/** The key set list, from state only (screenshot tests draw it with fake key sets). */
+@Composable
+fun KeySetsContent(
+    keySets: List<KeySet>,
+    storageProblem: String?,
+    error: String?,
+    onAdd: () -> Unit,
+    onOpen: (Int) -> Unit,
+) {
     Page(
         "Key sets",
         onBack = null,
-        actions = { IconButton(BunkerIcons.Add, "Add key set", { vm.startAddKeySet() }, tint = Tokens.Yellow) },
+        actions = { IconButton(BunkerIcons.Add, "Add key set", onAdd, tint = Tokens.Yellow) },
     ) {
-        vm.storageProblem?.let {
+        storageProblem?.let {
             AlertBox("Storage problem", listOf(it))
             Spacer(Modifier.height(12.dp))
         }
-        val airGap = rememberAirGapStatus()
+        val airGap = LocalAirGapStatus.current
         // The top bar says Sealed/Exposed; when exposed, say what is on.
         if (!airGap.isAirGapped) {
-            AirGapBanner(airGap, keysStored = vm.keySets.isNotEmpty())
+            AirGapBanner(airGap, keysStored = keySets.isNotEmpty())
             Spacer(Modifier.height(12.dp))
         }
-        if (vm.keySets.isEmpty()) {
-            EmptyKeySets(vm)
+        if (keySets.isEmpty()) {
+            EmptyKeySets(error, onAdd)
             return@Page
         }
         Hairline()
-        vm.keySets.forEach { set -> KeySetRow(set) { vm.openKeySet(set.id) } }
+        keySets.forEach { set -> KeySetRow(set) { onOpen(set.id) } }
         Spacer(Modifier.height(16.dp))
-        OutlinedButton(onClick = { vm.startAddKeySet() }, modifier = Modifier.fillMaxWidth()) { Text("Add key set") }
-        ErrorText(vm.error)
+        OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add key set") }
+        ErrorText(error)
         Spacer(Modifier.height(12.dp))
         Text(
             "When you scan a request, Bunker signs with the key set whose fingerprint the request names.",
@@ -118,7 +134,7 @@ private fun KeySetRow(set: KeySet, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EmptyKeySets(vm: AppViewModel) {
+private fun EmptyKeySets(error: String?, onAdd: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Illustration(R.drawable.bunker_keys_bunkered, "A key inside the bunker", height = 96.dp)
         Spacer(Modifier.height(16.dp))
@@ -131,9 +147,9 @@ private fun EmptyKeySets(vm: AppViewModel) {
             color = Tokens.TextMuted,
         )
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { vm.startAddKeySet() }, modifier = Modifier.fillMaxWidth()) { Text("Add key set") }
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add key set") }
     }
-    ErrorText(vm.error)
+    ErrorText(error)
 }
 
 // ---- detail --------------------------------------------------------------------------
@@ -141,15 +157,45 @@ private fun EmptyKeySets(vm: AppViewModel) {
 @Composable
 fun KeySetDetailScreen(vm: AppViewModel, auth: Authenticator) {
     val set = vm.selected
+    val keyStorage = remember(set?.id, set?.state) { set?.let { vm.keyStorage(it.id) } }
+    KeySetDetailContent(
+        set = set,
+        keyStorage = keyStorage,
+        busy = vm.busy,
+        error = vm.error,
+        onBack = { vm.back() },
+        onUnlock = { vm.rebuildAccount(it, auth) },
+        onPair = { vm.navigate(Screen.Pairing) },
+        onReveal = { if (!vm.busy) vm.revealPhrase(auth) },
+        onCheckBackup = { if (!vm.busy) vm.startCheckBackup() },
+        onRename = { id, name -> vm.renameKeySet(id, name) },
+        onDelete = { vm.navigate(Screen.DeleteKeySet) },
+    )
+}
+
+/** One key set, from state only. */
+@Composable
+fun KeySetDetailContent(
+    set: KeySet?,
+    keyStorage: String?,
+    busy: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onUnlock: (Int) -> Unit,
+    onPair: () -> Unit,
+    onReveal: () -> Unit,
+    onCheckBackup: () -> Unit,
+    onRename: (Int, String) -> Boolean,
+    onDelete: () -> Unit,
+) {
     if (set == null) {
-        Page("Key set", onBack = { vm.back() }) { Text("This key set is gone.", color = Tokens.TextMuted) }
+        Page("Key set", onBack = onBack) { Text("This key set is gone.", color = Tokens.TextMuted) }
         return
     }
     val account = set.account
-    val keyStorage = remember(set.id, set.state) { vm.keyStorage(set.id) }
     var renaming by rememberSaveable(set.id) { mutableStateOf(false) }
 
-    Page(set.name, onBack = { vm.back() }) {
+    Page(set.name, onBack = onBack) {
         // Header: kind and fingerprint.
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (set.state == SeedState.Invalidated) Chip("Locked out", Tokens.Error) else Chip(kindLabel(account?.wallet))
@@ -175,14 +221,14 @@ fun KeySetDetailScreen(vm: AppViewModel, auth: Authenticator) {
                 Spacer(Modifier.height(4.dp))
                 Text("Unlock once to derive the addresses and pairing code.", color = Tokens.TextMuted)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { vm.rebuildAccount(set.id, auth) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { onUnlock(set.id) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text("Unlock")
                 }
             }
         }
 
         if (account != null) {
-            OutlinedButton(onClick = { vm.navigate(Screen.Pairing) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
                 Text("Connect to MetaMask / Rabby")
             }
             Addresses(set.id, account.addresses)
@@ -212,28 +258,28 @@ fun KeySetDetailScreen(vm: AppViewModel, auth: Authenticator) {
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             } else {
-                ListRow(onClick = { if (!vm.busy) vm.revealPhrase(auth) }) {
+                ListRow(onClick = onReveal) {
                     Text("Show recovery phrase", modifier = Modifier.weight(1f))
                 }
             }
-            ListRow(onClick = { if (!vm.busy) vm.startCheckBackup() }) {
+            ListRow(onClick = onCheckBackup) {
                 Text("Check my backup", modifier = Modifier.weight(1f))
             }
         }
 
         SectionHeader("Manage")
         if (renaming) {
-            RenameField(vm, set) { renaming = false }
+            RenameField(set, onRename) { renaming = false }
         } else {
             ListRow(onClick = { renaming = true }) {
                 Text("Rename", modifier = Modifier.weight(1f))
                 Text(set.name, color = Tokens.TextMuted, maxLines = 1)
             }
         }
-        ListRow(onClick = { vm.navigate(Screen.DeleteKeySet) }) {
+        ListRow(onClick = onDelete) {
             Text("Delete key set", color = Tokens.Error, modifier = Modifier.weight(1f))
         }
-        ErrorText(vm.error)
+        ErrorText(error)
     }
 }
 
@@ -268,7 +314,7 @@ private fun Addresses(id: Int, addresses: List<String>) {
 }
 
 @Composable
-private fun RenameField(vm: AppViewModel, set: KeySet, done: () -> Unit) {
+private fun RenameField(set: KeySet, onRename: (Int, String) -> Boolean, done: () -> Unit) {
     var name by remember(set.id) { mutableStateOf(set.name) }
     Column(Modifier.padding(vertical = 10.dp)) {
         OutlinedTextField(
@@ -283,7 +329,7 @@ private fun RenameField(vm: AppViewModel, set: KeySet, done: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = done, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(
-                onClick = { if (vm.renameKeySet(set.id, name)) done() },
+                onClick = { if (onRename(set.id, name)) done() },
                 enabled = KeySetName.clean(name) != null,
                 modifier = Modifier.weight(1f),
             ) { Text("Save") }
@@ -295,10 +341,18 @@ private fun RenameField(vm: AppViewModel, set: KeySet, done: () -> Unit) {
 // ---- add ---------------------------------------------------------------------------
 
 @Composable
-fun AddKeySetScreen(vm: AppViewModel) {
+fun AddKeySetScreen(vm: AppViewModel) = AddKeySetContent(
+    initialName = vm.pendingName,
+    error = vm.error,
+    onBack = { vm.back() },
+    onChoose = { name, create -> vm.chooseName(name, create) },
+)
+
+@Composable
+fun AddKeySetContent(initialName: String, error: String?, onBack: () -> Unit, onChoose: (String, Boolean) -> Unit) {
     // The name is not secret: the system keyboard is fine for it.
-    var name by remember { mutableStateOf(vm.pendingName) }
-    Page("Add key set", onBack = { vm.back() }) {
+    var name by remember { mutableStateOf(initialName) }
+    Page("Add key set", onBack = onBack) {
         Text(
             "Each key set is one wallet with its own name, its own encrypted storage and its own keystore key.",
             color = Tokens.TextMuted,
@@ -313,14 +367,14 @@ fun AddKeySetScreen(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         SectionHeader("New wallet")
-        ListRow(onClick = { vm.chooseName(name, create = true) }) {
+        ListRow(onClick = { onChoose(name, true) }) {
             Column(Modifier.weight(1f)) {
                 Text("Create", style = MaterialTheme.typography.titleMedium)
                 Text("A 24-word recovery phrase, or SLIP-39 shares.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
             }
         }
         SectionHeader("Existing wallet")
-        ListRow(onClick = { vm.chooseName(name, create = false) }) {
+        ListRow(onClick = { onChoose(name, false) }) {
             Column(Modifier.weight(1f)) {
                 Text("Import", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -330,7 +384,7 @@ fun AddKeySetScreen(vm: AppViewModel) {
                 )
             }
         }
-        ErrorText(vm.error)
+        ErrorText(error)
     }
 }
 

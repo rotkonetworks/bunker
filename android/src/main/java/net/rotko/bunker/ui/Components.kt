@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,7 +99,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
             )
             actions()
             Spacer(Modifier.width(4.dp))
-            AirGapChip(rememberAirGapStatus())
+            AirGapChip(LocalAirGapStatus.current)
         }
         Hairline()
     }
@@ -341,6 +342,12 @@ fun TestnetReviewBanner() {
         )
     }
 }
+
+/**
+ * The air-gap state every screen shows, read once at the root by
+ * [rememberAirGapStatus]. The default (every radio unknown) reads as Exposed.
+ */
+val LocalAirGapStatus = compositionLocalOf { AirGapStatus(null, null, null, null) }
 
 /** Re-reads the radios every second while visible; no broadcasts, no permissions. */
 @Composable

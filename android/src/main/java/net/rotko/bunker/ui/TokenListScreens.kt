@@ -102,34 +102,49 @@ fun TokenListImportScreen(vm: AppViewModel) {
 
 /** The token list part of Settings. */
 @Composable
-fun TokenListSettings(vm: AppViewModel) {
-    if (!vm.tokenListsEnabled) {
+fun TokenListSettings(vm: AppViewModel) = TokenListSettingsContent(
+    enabled = vm.tokenListsEnabled,
+    lists = vm.tokenLists,
+    problems = vm.tokenListProblems,
+    onScan = { vm.navigate(Screen.Scan) },
+    onRemove = { vm.removeTokenList(it) },
+)
+
+@Composable
+fun TokenListSettingsContent(
+    enabled: Boolean,
+    lists: Map<Long, StoredTokenList>,
+    problems: List<String>,
+    onScan: () -> Unit,
+    onRemove: (Long) -> Unit,
+) {
+    if (!enabled) {
         Text(
             "This build has no token list key, so it cannot import token lists. It shows only its built-in tokens.",
             color = Tokens.TextMuted,
         )
     } else {
-        if (vm.tokenLists.isEmpty()) {
+        if (lists.isEmpty()) {
             Text("No token list. Bunker shows only its built-in tokens.", color = Tokens.TextMuted)
             Spacer(Modifier.height(8.dp))
         }
-        vm.tokenLists.toSortedMap().forEach { (chain, list) -> StoredList(vm, chain, list) }
-        OutlinedButton(onClick = { vm.navigate(Screen.Scan) }, modifier = Modifier.fillMaxWidth()) {
+        lists.toSortedMap().forEach { (chain, list) -> StoredList(list) { onRemove(chain) } }
+        OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
             Text("Scan a token list")
         }
     }
-    if (vm.tokenListProblems.isNotEmpty()) {
+    if (problems.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
-        AlertBox(null, vm.tokenListProblems)
+        AlertBox(null, problems)
     }
 }
 
 @Composable
-private fun StoredList(vm: AppViewModel, chain: Long, list: StoredTokenList) {
+private fun StoredList(list: StoredTokenList, onRemove: () -> Unit) {
     Card { TokenListFacts(list.info) }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(
-        onClick = { vm.removeTokenList(chain) },
+        onClick = onRemove,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Tokens.Error),
         modifier = Modifier.fillMaxWidth(),
     ) { Text("Remove token list") }

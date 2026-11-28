@@ -72,7 +72,16 @@ fun CreateChoiceScreen(vm: AppViewModel) {
 }
 
 @Composable
-fun Slip39SetupScreen(vm: AppViewModel) {
+fun Slip39SetupScreen(vm: AppViewModel) = Slip39SetupContent(
+    busy = vm.busy,
+    error = vm.error,
+    onBack = { vm.back() },
+    onStart = { t, n, passphrase -> vm.startSlip39(t, n, passphrase) },
+)
+
+/** SLIP-39 options, from state only. The passphrase stays in plain `remember`. */
+@Composable
+fun Slip39SetupContent(busy: Boolean, error: String?, onBack: () -> Unit, onStart: (Int, Int, String) -> Unit) {
     var threshold by remember { mutableStateOf(2) }
     var count by remember { mutableStateOf(3) }
     var usePassphrase by remember { mutableStateOf(false) }
@@ -83,7 +92,7 @@ fun Slip39SetupScreen(vm: AppViewModel) {
     val passphrase = if (usePassphrase) first else ""
     val passphraseOk = !usePassphrase || (first.isNotEmpty() && first == second)
 
-    Page("Split into shares", onBack = { vm.back() }) {
+    Page("Split into shares", onBack = onBack) {
         AlertBox(
             "Before you choose SLIP-39",
             listOf(
@@ -148,13 +157,13 @@ fun Slip39SetupScreen(vm: AppViewModel) {
             Text(if (typingSecond) "Type it again" else "Passphrase", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             if (!typingSecond) {
-                PassphraseKeyboard(first, enabled = !vm.busy) { first = it }
+                PassphraseKeyboard(first, enabled = !busy) { first = it }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { typingSecond = true }, enabled = first.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                     Text("Next: type it again")
                 }
             } else {
-                PassphraseKeyboard(second, enabled = !vm.busy) { second = it }
+                PassphraseKeyboard(second, enabled = !busy) { second = it }
                 if (second.isNotEmpty() && second.length >= first.length && second != first) {
                     ErrorText("The two passphrases differ.")
                 }
@@ -167,15 +176,15 @@ fun Slip39SetupScreen(vm: AppViewModel) {
 
         Spacer(Modifier.height(20.dp))
         Button(
-            onClick = { vm.startSlip39(threshold, count, passphrase) },
-            enabled = !vm.busy && passphraseOk,
+            onClick = { onStart(threshold, count, passphrase) },
+            enabled = !busy && passphraseOk,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Create $count shares") }
-        if (vm.busy) {
+        if (busy) {
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
-        ErrorText(vm.error)
+        ErrorText(error)
     }
 }
 

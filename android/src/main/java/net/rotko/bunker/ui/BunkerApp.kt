@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,50 +32,61 @@ private fun tabOf(screen: Screen): Tab? = when (screen) {
 fun BunkerApp(vm: AppViewModel, auth: Authenticator) {
     BackHandler(enabled = vm.screen != Screen.KeySets) { vm.back() }
 
+    CompositionLocalProvider(LocalAirGapStatus provides rememberAirGapStatus()) {
+        BunkerFrame(testnet = vm.testnet, tab = tabOf(vm.screen), onTab = { tab ->
+            vm.navigate(
+                when (tab) {
+                    Tab.KeySets -> Screen.KeySets
+                    Tab.Scan -> Screen.Scan
+                    Tab.Settings -> Screen.Settings
+                },
+            )
+        }) {
+            Screens(vm, auth)
+        }
+    }
+}
+
+/** Everything around a screen: the testnet strip, the screen, and the bottom bar when [tab] is set. */
+@Composable
+fun BunkerFrame(testnet: Boolean, tab: Tab?, onTab: (Tab) -> Unit, content: @Composable () -> Unit) {
     Surface(color = Tokens.Background, contentColor = Tokens.Text, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (vm.testnet) TestnetBadge()
-            Box(Modifier.weight(1f)) {
-                when (vm.screen) {
-                    Screen.KeySets -> KeySetsScreen(vm)
-                    Screen.KeySetDetail -> KeySetDetailScreen(vm, auth)
-                    Screen.AddKeySet -> AddKeySetScreen(vm)
-                    Screen.DeleteKeySet -> DeleteKeySetScreen(vm, auth)
-                    Screen.CreateChoice -> CreateChoiceScreen(vm)
-                    Screen.CreateWords -> CreateWordsScreen(vm)
-                    Screen.CreateConfirm -> CreateConfirmScreen(vm, auth)
-                    Screen.Slip39Setup -> Slip39SetupScreen(vm)
-                    Screen.Slip39Shares -> Slip39SharesScreen(vm)
-                    Screen.Slip39Confirm -> Slip39ConfirmScreen(vm, auth)
-                    Screen.ImportChoice -> ImportChoiceScreen(vm)
-                    Screen.Import -> ImportScreen(vm, auth)
-                    Screen.Slip39Restore -> Slip39RestoreScreen(vm)
-                    Screen.BananaRestore -> BananaRestoreScreen(vm)
-                    Screen.RestoreConfirm -> RestoreConfirmScreen(vm, auth)
-                    Screen.CheckBackup -> CheckBackupScreen(vm, auth)
-                    Screen.SetupDone -> SetupDoneScreen(vm)
-                    Screen.Pairing -> PairingScreen(vm)
-                    Screen.Scan -> ScanScreen(vm)
-                    Screen.Review -> ReviewScreen(vm, auth)
-                    Screen.Signed -> SignedScreen(vm)
-                    Screen.Settings -> SettingsScreen(vm)
-                    Screen.Reveal -> RevealScreen(vm)
-                    Screen.Wipe -> WipeScreen(vm)
-                    Screen.TokenListImport -> TokenListImportScreen(vm)
-                }
-            }
-            tabOf(vm.screen)?.let { current ->
-                BottomBar(current) { tab ->
-                    vm.navigate(
-                        when (tab) {
-                            Tab.KeySets -> Screen.KeySets
-                            Tab.Scan -> Screen.Scan
-                            Tab.Settings -> Screen.Settings
-                        },
-                    )
-                }
-            }
+            if (testnet) TestnetBadge()
+            Box(Modifier.weight(1f)) { content() }
+            tab?.let { current -> BottomBar(current, onTab) }
         }
+    }
+}
+
+@Composable
+private fun Screens(vm: AppViewModel, auth: Authenticator) {
+    when (vm.screen) {
+        Screen.KeySets -> KeySetsScreen(vm)
+        Screen.KeySetDetail -> KeySetDetailScreen(vm, auth)
+        Screen.AddKeySet -> AddKeySetScreen(vm)
+        Screen.DeleteKeySet -> DeleteKeySetScreen(vm, auth)
+        Screen.CreateChoice -> CreateChoiceScreen(vm)
+        Screen.CreateWords -> CreateWordsScreen(vm)
+        Screen.CreateConfirm -> CreateConfirmScreen(vm, auth)
+        Screen.Slip39Setup -> Slip39SetupScreen(vm)
+        Screen.Slip39Shares -> Slip39SharesScreen(vm)
+        Screen.Slip39Confirm -> Slip39ConfirmScreen(vm, auth)
+        Screen.ImportChoice -> ImportChoiceScreen(vm)
+        Screen.Import -> ImportScreen(vm, auth)
+        Screen.Slip39Restore -> Slip39RestoreScreen(vm)
+        Screen.BananaRestore -> BananaRestoreScreen(vm)
+        Screen.RestoreConfirm -> RestoreConfirmScreen(vm, auth)
+        Screen.CheckBackup -> CheckBackupScreen(vm, auth)
+        Screen.SetupDone -> SetupDoneScreen(vm)
+        Screen.Pairing -> PairingScreen(vm)
+        Screen.Scan -> ScanScreen(vm)
+        Screen.Review -> ReviewScreen(vm, auth)
+        Screen.Signed -> SignedScreen(vm)
+        Screen.Settings -> SettingsScreen(vm)
+        Screen.Reveal -> RevealScreen(vm)
+        Screen.Wipe -> WipeScreen(vm)
+        Screen.TokenListImport -> TokenListImportScreen(vm)
     }
 }
 
