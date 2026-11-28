@@ -4,11 +4,14 @@ import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.rotko.bunker.AirGapStatus
 import net.rotko.bunker.WordPicker
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -137,17 +141,71 @@ class ScreenshotTest {
         CreateWordsContent(Fixtures.fakePhrase, shown = false, {}, {}, {}, {})
     }
 
+    /** Fails unless [node] lies entirely inside the 412 x 915 dp window. */
+    private fun assertOnScreen(node: SemanticsNodeInteraction, what: String) {
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val b = node.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "$what is off screen: $b, window $root",
+            b.top >= root.top && b.left >= root.left && b.bottom <= root.bottom + 0.5f && b.right <= root.right + 0.5f,
+        )
+    }
+
+    private fun text(t: String) = rule.onAllNodesWithText(t).onFirst()
+
+    /** 24 words at 412 x 915: slots, typed letters, suggestions, every key row and the action, with no scrolling. */
     @Test fun importKeyboard() {
-        // Tall: the keyboard sits below the 24 slots, and a tap must land on screen.
-        RuntimeEnvironment.setQualifiers("+h1500dp")
         val picker = WordPicker(Fixtures.fakeWordlist)
-        show("07_import_keyboard_full", before = {
+        show("07_import_keyboard", before = {
             // Type "ba" so the keyboard shows its suggestions.
-            rule.onAllNodesWithText("b").onFirst().performClick()
-            rule.onAllNodesWithText("a").onFirst().performClick()
+            text("b").performClick()
+            text("a").performClick()
         }) {
             ImportContent(picker, busy = false, error = null, onBack = {}, onImport = {})
         }
+        listOf("1", "8", "17", "24").forEach { assertOnScreen(text(it), "slot $it") }
+        assertOnScreen(text("WORDS"), "word count")
+        assertOnScreen(rule.onAllNodesWithContentDescription("Typed letters", substring = true).onFirst(), "typed letters")
+        (1..4).forEach {
+            assertOnScreen(rule.onAllNodesWithContentDescription("Suggested word $it,", substring = true).onFirst(), "suggestion $it")
+        }
+        listOf("q", "p", "a", "l", "z", "m", "⌫").forEach { assertOnScreen(text(it), "key $it") }
+        assertOnScreen(text("Import and store"), "Import and store")
+    }
+
+    /** 33-word SLIP-39 share: only the slot grid scrolls, and it follows the active slot. */
+    @Test fun shareEntry() {
+        val picker = WordPicker(Fixtures.fakeWordlist.take(WordPicker.SLIP39_WORD_COUNT), WordPicker.SLIP39_WORD_COUNT)
+        show("07b_slip39_share_entry") {
+            ShareEntryContent(
+                "Restore from SLIP-39",
+                "One share at a time with Bunker's keyboard; each is checked as you add it.",
+                null, picker, false, null, {}, { true }, {},
+            )
+        }
+        assertOnScreen(text("1"), "slot 1")
+        listOf("q", "m", "⌫").forEach { assertOnScreen(text(it), "key $it") }
+        assertOnScreen(text("Add share"), "Add share")
+    }
+
+    @Test fun wordGridFollowsTheActiveSlot() {
+        val picker = WordPicker(Fixtures.fakeWordlist)
+        show("07c_word_grid_scrolled") {
+            WordEntryPage(
+                "Restore from SLIP-39", {}, "33 words, the last one selected.",
+                List(33) { "${it + 1}" }, List(33) { "" }, 32, {}, picker, true, {},
+            ) { Button(onClick = {}, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Add share") } }
+        }
+        assertOnScreen(text("33"), "selected slot 33")
+        assertOnScreen(text("Add share"), "Add share")
+    }
+
+    @Test fun createConfirm() {
+        val picker = WordPicker(Fixtures.fakeWordlist)
+        show("07d_create_confirm") {
+            CreateConfirmContent(listOf(2, 8, 16), picker, false, null, {}, { emptyList() })
+        }
+        listOf("#3", "q", "m", "Check and store").forEach { assertOnScreen(text(it), it) }
     }
 
     @Test fun slip39Setup() = show("08_slip39_setup") { Slip39SetupContent(false, null, {}, { _, _, _ -> }) }

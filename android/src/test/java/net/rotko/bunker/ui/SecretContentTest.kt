@@ -259,8 +259,9 @@ class SecretContentTest {
         rule.onNodeWithText("d").performClick()
         val afterZqd = snapshot()
         assertEquals(afterZqa, afterZqd)
-        // 26 letters, backspace, 8 suggestions: all enabled to accessibility.
-        assertEquals(35, clickableKeys().size)
+        // 26 letters, backspace and the suggestions in view (one row, four
+        // wide; the other four scroll sideways): all enabled to accessibility.
+        assertEquals(26 + 1 + 4, clickableKeys().size)
         assertTrue(clickableKeys().all { it.isEnabled })
 
         // A dimmed key still does nothing: after "zqd" only "a" continues.

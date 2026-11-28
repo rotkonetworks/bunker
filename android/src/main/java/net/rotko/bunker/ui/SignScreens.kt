@@ -444,28 +444,59 @@ private fun DetailView(field: ReviewField) {
 }
 
 /**
- * One reviewed field: the label above the value. Addresses in full, in
- * groups of four; amounts large and yellow (smaller when long, never cut);
- * anything else exactly as the core wrote it.
+ * One reviewed field: the label above the value. Every address is shown in
+ * full, in groups of four (see [chunkedAddress]); a value that is a name
+ * and an address ("PancakeSwap Smart Router 0x...") keeps the name on its
+ * own line, and a note after the address ("(this account)") on the next.
+ * Amounts are large and yellow (smaller when long, never cut).
  */
 @Composable
 private fun FieldRow(label: String, value: String, kind: FieldKind) {
+    val parts = splitAddress(value)
+    val amount = kind == FieldKind.AMOUNT || kind == FieldKind.TOKEN_AMOUNT
     Column(Modifier.fillMaxWidth().padding(vertical = Dimens.S3)) {
         // The core's label as written (it may be an ABI or EIP-712 name).
         FieldLabel(label, caps = false)
         Spacer(Modifier.height(Dimens.S1))
-        when (kind) {
-            // Full address, wrapped, never elided.
-            FieldKind.ADDRESS -> AddressText(value)
-            FieldKind.AMOUNT, FieldKind.TOKEN_AMOUNT -> Text(
-                value,
-                style = if (value.length <= 22) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                color = Tokens.Yellow,
-            )
-            else -> Text(value, color = Tokens.Text, style = MaterialTheme.typography.bodyLarge)
+        if (parts == null) {
+            FieldValue(value, amount)
+        } else {
+            parts.name?.let { FieldValue(it, amount) }
+            AddressText(parts.address)
+            parts.note?.let { Text(it, color = Tokens.TextMuted, style = MaterialTheme.typography.bodyLarge) }
         }
     }
     Hairline()
+}
+
+@Composable
+private fun FieldValue(text: String, amount: Boolean) {
+    if (amount) {
+        Text(
+            text,
+            style = if (text.length <= 22) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+            color = Tokens.Yellow,
+        )
+    } else {
+        Text(text, color = Tokens.Text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** A value split around its one address: "[name] 0x... [(note)]". */
+internal class AddressParts(val name: String?, val address: String, val note: String?)
+
+private val ADDRESS_IN_VALUE = Regex("0x[0-9a-fA-F]{40}(?![0-9a-fA-F])")
+private val NAME_ADDRESS_NOTE = Regex("^(?:(.*\\S)\\s+)?(0x[0-9a-fA-F]{40})(?:\\s+(\\(.*\\)))?$")
+
+/**
+ * Splits [value] when it holds exactly one address, at the end or followed
+ * only by a bracketed note. Anything else (two addresses, an address inside
+ * a sentence) returns null and is shown as written.
+ */
+internal fun splitAddress(value: String): AddressParts? {
+    if (ADDRESS_IN_VALUE.findAll(value).count() != 1) return null
+    val m = NAME_ADDRESS_NOTE.matchEntire(value) ?: return null
+    return AddressParts(m.groupValues[1].ifEmpty { null }, m.groupValues[2], m.groupValues[3].ifEmpty { null })
 }
 
 @Composable

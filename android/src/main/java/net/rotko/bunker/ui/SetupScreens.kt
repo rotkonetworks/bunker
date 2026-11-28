@@ -2,10 +2,12 @@ package net.rotko.bunker.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -83,41 +86,68 @@ fun CreateWordsContent(
 }
 
 @Composable
-fun CreateConfirmScreen(vm: AppViewModel, auth: Authenticator) {
-    val positions = vm.confirmPositions
+fun CreateConfirmScreen(vm: AppViewModel, auth: Authenticator) = CreateConfirmContent(
+    positions = vm.confirmPositions,
+    picker = vm.wordPicker,
+    busy = vm.busy,
+    error = vm.error,
+    onBack = { vm.back() },
+    onStore = { vm.confirmAndStore(it, auth) },
+)
+
+/** The create-flow word check, from state only. [onStore] returns the positions that did not match. */
+@Composable
+fun CreateConfirmContent(
+    positions: List<Int>,
+    picker: WordPicker,
+    busy: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onStore: (List<String>) -> List<Int>,
+) {
     // Plain remember: picked words never go into saved instance state.
     val answers = remember(positions) { mutableStateListOf(*Array(positions.size) { "" }) }
     var slot by remember(positions) { mutableStateOf(0) }
     var wrong by remember(positions) { mutableStateOf<List<Int>>(emptyList()) }
 
-    Page("Check your backup", onBack = { vm.back() }) {
-        Text("Pick these words from your paper backup.", color = Tokens.TextMuted)
-        Spacer(Modifier.height(16.dp))
-        WordSlots(positions.map { "#${it + 1}" }, answers, slot) { slot = it }
-        if (wrong.isNotEmpty()) {
-            ErrorText("Does not match: " + wrong.joinToString(", ") { "word #${it + 1}" })
-        }
-        Spacer(Modifier.height(12.dp))
-        WordKeyboard(vm.wordPicker, enabled = !vm.busy) { word ->
+    WordEntryPage(
+        title = "Check your backup",
+        onBack = onBack,
+        intro = "Pick these words from your paper backup.",
+        labels = positions.map { "#${it + 1}" },
+        words = answers,
+        selected = slot,
+        onSelect = { slot = it },
+        picker = picker,
+        enabled = !busy,
+        onWord = { word ->
             answers[slot] = word
             wrong = wrong - positions[slot]
             slot = nextEmpty(answers, slot)
+        },
+        header = {
+            if (wrong.isNotEmpty()) {
+                ErrorText("Does not match: " + wrong.joinToString(", ") { "word #${it + 1}" })
+            }
+            ErrorText(error)
+        },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S3)) {
+            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Show words") }
+            Button(
+                onClick = { wrong = onStore(answers.toList()) },
+                enabled = !busy && answers.all { it.isNotEmpty() },
+                modifier = Modifier.weight(1.4f),
+            ) { Text("Check and store") }
         }
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { wrong = vm.confirmAndStore(answers.toList(), auth) },
-            enabled = !vm.busy && answers.all { it.isNotEmpty() },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Check and store") }
-        Text(
-            "Storing asks for your fingerprint or screen lock. The phrase is encrypted with a key held in the phone's secure hardware.",
-            color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        ErrorText(vm.error)
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { vm.back() }, modifier = Modifier.fillMaxWidth()) { Text("Show the words again") }
+        StoreNote()
     }
+}
+
+/** One line under a store button. */
+@Composable
+internal fun StoreNote(text: String = "Storing asks for your fingerprint or screen lock.") {
+    Text(text, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = Dimens.S2))
 }
 
 /** The next empty slot after [from], wrapping; [from] itself when all are filled. */
@@ -146,44 +176,42 @@ fun ImportContent(picker: WordPicker, busy: Boolean, error: String?, onBack: () 
     val words = remember(length) { mutableStateListOf(*Array(length) { "" }) }
     var slot by remember(length) { mutableStateOf(0) }
 
-    Page("Import account", onBack = onBack) {
-        Text(
-            "Pick each word of your recovery phrase with Bunker's keyboard below. " +
-                "The phone's keyboard and clipboard are not used.",
-            color = Tokens.TextMuted,
-        )
-        Spacer(Modifier.height(12.dp))
-        FieldLabel("Words in the phrase")
-        Spacer(Modifier.height(Dimens.S2))
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S2)) {
-            WordPicker.PHRASE_LENGTHS.forEach { n ->
-                if (n == length) {
-                    Button(onClick = {}, modifier = Modifier.weight(1f)) { Text("$n") }
-                } else {
-                    OutlinedButton(onClick = { length = n }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("$n") }
-                }
-            }
-        }
-        Spacer(Modifier.height(Dimens.S5))
-        WordSlots(List(length) { "${it + 1}." }, words, slot) { slot = it }
-        Spacer(Modifier.height(12.dp))
-        Kicker("Word ${slot + 1} of $length")
-        WordKeyboard(picker, enabled = !busy) { word ->
+    WordEntryPage(
+        title = "Import account",
+        onBack = onBack,
+        intro = "Bunker's keyboard only: the phone's keyboard and clipboard are not used.",
+        labels = List(length) { "${it + 1}" },
+        words = words,
+        selected = slot,
+        onSelect = { slot = it },
+        picker = picker,
+        enabled = !busy,
+        onWord = { word ->
             words[slot] = word
             slot = nextEmpty(words, slot)
-        }
-        Spacer(Modifier.height(12.dp))
+        },
+        header = {
+            Spacer(Modifier.height(Dimens.S2))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FieldLabel("Words")
+                Spacer(Modifier.width(Dimens.S3))
+                Box(Modifier.weight(1f)) {
+                    Segmented(
+                        WordPicker.PHRASE_LENGTHS.map { "$it" },
+                        WordPicker.PHRASE_LENGTHS.indexOf(length),
+                        enabled = !busy,
+                    ) { length = WordPicker.PHRASE_LENGTHS[it] }
+                }
+            }
+            ErrorText(error)
+        },
+    ) {
         Button(
             onClick = { onImport(words.joinToString(" ")) },
             enabled = !busy && words.all { it.isNotEmpty() },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Import and store") }
-        Text(
-            "Storing asks for your fingerprint or screen lock.",
-            color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        ErrorText(error)
+        StoreNote()
     }
 }
 

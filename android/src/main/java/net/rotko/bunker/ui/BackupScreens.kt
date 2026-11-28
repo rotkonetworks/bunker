@@ -6,6 +6,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import uniffi.bunker_core.Slip39Progress
+import net.rotko.bunker.WordPicker
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -245,38 +249,37 @@ fun Slip39ConfirmScreen(vm: AppViewModel, auth: Authenticator) {
     var wrong by remember(checks) { mutableStateOf<List<WordCheck.ShareWord>>(emptyList()) }
     val shareNumbers = checks.map { it.share + 1 }.distinct()
 
-    Page("Check your shares", onBack = { vm.back() }) {
-        Text(
-            "Pick these words from your written shares (${shareNumbers.joinToString(", ") { "share $it" }}). " +
-                "Each box is share:word, so 2:7 is word 7 of share 2.",
-            color = Tokens.TextMuted,
-        )
-        Spacer(Modifier.height(16.dp))
-        WordSlots(checks.map { "${it.share + 1}:${it.position + 1}" }, answers, slot) { slot = it }
-        if (wrong.isNotEmpty()) {
-            ErrorText("Does not match: " + wrong.joinToString(", ") { "word ${it.position + 1} of share ${it.share + 1}" })
-        }
-        Spacer(Modifier.height(12.dp))
-        WordKeyboard(vm.slip39Picker, enabled = !vm.busy) { word ->
+    WordEntryPage(
+        title = "Check your shares",
+        onBack = { vm.back() },
+        intro = "Pick these words from ${shareNumbers.joinToString(", ") { "share $it" }}. 2:7 is word 7 of share 2.",
+        labels = checks.map { "${it.share + 1}:${it.position + 1}" },
+        words = answers,
+        selected = slot,
+        onSelect = { slot = it },
+        picker = vm.slip39Picker,
+        enabled = !vm.busy,
+        onWord = { word ->
             answers[slot] = word
             wrong = wrong - checks[slot]
             slot = nextEmptySlot(answers, slot)
+        },
+        header = {
+            if (wrong.isNotEmpty()) {
+                ErrorText("Does not match: " + wrong.joinToString(", ") { "word ${it.position + 1} of share ${it.share + 1}" })
+            }
+            ErrorText(vm.error)
+        },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S3)) {
+            OutlinedButton(onClick = { vm.back() }, modifier = Modifier.weight(1f)) { Text("Show shares") }
+            Button(
+                onClick = { wrong = vm.confirmSharesAndStore(answers.toList(), auth) },
+                enabled = !vm.busy && answers.all { it.isNotEmpty() },
+                modifier = Modifier.weight(1.4f),
+            ) { Text("Check and store") }
         }
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { wrong = vm.confirmSharesAndStore(answers.toList(), auth) },
-            enabled = !vm.busy && answers.all { it.isNotEmpty() },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Check and store") }
-        Text(
-            "Storing asks for your fingerprint or screen lock. The wallet is encrypted with a key held in the " +
-                "phone's secure hardware; the shares are not stored.",
-            color = Tokens.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        ErrorText(vm.error)
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { vm.back() }, modifier = Modifier.fillMaxWidth()) { Text("Show the shares again") }
+        StoreNote("Storing asks for your fingerprint or screen lock. The shares are not stored.")
     }
 }
 
@@ -324,14 +327,9 @@ private fun ChoiceRow(title: String, body: String, onClick: () -> Unit) {
  * list, checksum, fit with the others) when added, and progress is shown
  * per backup.
  */
+/** The share sets entered so far, one line each. The prefix (first words of every share) is secret. */
 @Composable
-private fun ColumnScope.ShareEntry(vm: AppViewModel) {
-    var length by remember { mutableStateOf(33) }
-    // Plain remember: share words never go into saved instance state.
-    val words = remember(length) { mutableStateListOf(*Array(length) { "" }) }
-    var slot by remember(length) { mutableStateOf(0) }
-    val progress = vm.slip39Progress
-
+private fun ShareSets(progress: Slip39Progress?) {
     progress?.sets?.forEach { set ->
         Card {
             // The prefix is the first words of every share in the set.
@@ -340,66 +338,103 @@ private fun ColumnScope.ShareEntry(vm: AppViewModel) {
             }
             Text(set.summary, color = if (set.complete) Tokens.Ok else Tokens.TextMuted)
         }
-        Spacer(Modifier.height(8.dp))
     }
-    if (progress?.complete == true) return
+}
 
+/**
+ * One SLIP-39 share, word by word, on the fixed word-entry layout, from
+ * state only. [onAdd] returns whether the share was taken.
+ */
+@Composable
+fun ShareEntryContent(
+    title: String,
+    intro: String,
+    progress: Slip39Progress?,
+    picker: WordPicker,
+    busy: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onAdd: (List<String>) -> Boolean,
+    /** Null where starting over is not offered (the backup check). */
+    onStartOver: (() -> Unit)?,
+) {
+    var length by remember { mutableStateOf(33) }
+    // Plain remember: share words never go into saved instance state.
+    val words = remember(length) { mutableStateListOf(*Array(length) { "" }) }
+    var slot by remember(length) { mutableStateOf(0) }
     val entered = progress?.sharesEntered?.toInt() ?: 0
-    Text("Share ${entered + 1}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        SHARE_LENGTHS.forEach { n ->
-            if (n == length) {
-                Button(onClick = {}, modifier = Modifier.weight(1f)) { Text("$n words") }
-            } else {
-                OutlinedButton(onClick = { length = n }, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text("$n words") }
-            }
-        }
-    }
-    Spacer(Modifier.height(12.dp))
-    WordSlots(List(length) { "${it + 1}." }, words, slot) { slot = it }
-    Spacer(Modifier.height(12.dp))
-    Text("Word ${slot + 1}", fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(6.dp))
-    WordKeyboard(vm.slip39Picker, enabled = !vm.busy) { word ->
-        words[slot] = word
-        slot = nextEmptySlot(words, slot)
-    }
-    Spacer(Modifier.height(12.dp))
-    Button(
-        onClick = {
-            if (vm.addSlip39Share(words.toList())) {
-                for (k in words.indices) words[k] = ""
-                slot = 0
-            }
+
+    WordEntryPage(
+        title = title,
+        onBack = onBack,
+        intro = intro,
+        labels = List(length) { "${it + 1}" },
+        words = words,
+        selected = slot,
+        onSelect = { slot = it },
+        picker = picker,
+        enabled = !busy,
+        onWord = { word ->
+            words[slot] = word
+            slot = nextEmptySlot(words, slot)
         },
-        enabled = !vm.busy && words.all { it.isNotEmpty() },
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text("Add share") }
-    ErrorText(vm.error)
+        actions = {
+            if (entered > 0 && onStartOver != null) TextButton(onClick = onStartOver) { Text("Start over") }
+        },
+        header = {
+            ShareSets(progress)
+            Spacer(Modifier.height(Dimens.S2))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Kicker("Share ${entered + 1}", modifier = Modifier.padding(top = Dimens.S2))
+                Spacer(Modifier.width(Dimens.S3))
+                Box(Modifier.weight(1f)) {
+                    Segmented(SHARE_LENGTHS.map { "$it words" }, SHARE_LENGTHS.indexOf(length), enabled = !busy) {
+                        length = SHARE_LENGTHS[it]
+                    }
+                }
+            }
+            ErrorText(error)
+        },
+    ) {
+        Button(
+            onClick = {
+                if (onAdd(words.toList())) {
+                    for (k in words.indices) words[k] = ""
+                    slot = 0
+                }
+            },
+            enabled = !busy && words.all { it.isNotEmpty() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Add share") }
+    }
 }
 
 @Composable
 fun Slip39RestoreScreen(vm: AppViewModel) {
     var passphrase by remember { mutableStateOf("") }
-    Page("Restore from SLIP-39 shares", onBack = { vm.back() }) {
-        Text(
-            "Enter one share at a time with Bunker's keyboard. Each share is checked as you add it.",
-            color = Tokens.TextMuted,
+    val progress = vm.slip39Progress
+    val startOver = { passphrase = ""; vm.resetSlip39Restore() }
+    if (progress?.complete != true) {
+        ShareEntryContent(
+            title = "Restore from SLIP-39",
+            intro = "One share at a time with Bunker's keyboard; each is checked as you add it.",
+            progress = progress,
+            picker = vm.slip39Picker,
+            busy = vm.busy,
+            error = vm.error,
+            onBack = { vm.back() },
+            onAdd = { vm.addSlip39Share(it) },
+            onStartOver = startOver,
         )
-        Spacer(Modifier.height(12.dp))
-        ShareEntry(vm)
-        if (vm.slip39Progress?.complete == true) {
-            Spacer(Modifier.height(8.dp))
-            PassphraseStep(vm, passphrase, { passphrase = it }, "Recover") { vm.recoverSlip39(passphrase) }
-            ErrorText(vm.error)
-        }
-        if ((vm.slip39Progress?.sharesEntered ?: 0u) > 0u) {
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = { passphrase = ""; vm.resetSlip39Restore() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Start over")
-            }
-        }
+        return
+    }
+    Page("Restore from SLIP-39", onBack = { vm.back() }) {
+        ShareSets(progress)
+        Spacer(Modifier.height(Dimens.S3))
+        PassphraseStep(vm, passphrase, { passphrase = it }, "Recover") { vm.recoverSlip39(passphrase) }
+        ErrorText(vm.error)
+        Spacer(Modifier.height(Dimens.S4))
+        OutlinedButton(onClick = startOver, modifier = Modifier.fillMaxWidth()) { Text("Start over") }
     }
 }
 
@@ -550,58 +585,82 @@ fun RestoreConfirmScreen(vm: AppViewModel, auth: Authenticator) {
 @Composable
 fun CheckBackupScreen(vm: AppViewModel, auth: Authenticator) {
     val wallet = vm.account?.wallet ?: return
-    Page("Check my backup", onBack = { vm.back() }) {
-        when (wallet.kind) {
-            WalletProfile.Kind.BIP39 -> CheckWords(vm, auth)
-            WalletProfile.Kind.SLIP39 -> CheckShares(vm, auth)
+    when (wallet.kind) {
+        WalletProfile.Kind.BIP39 -> CheckWords(vm, auth)
+        WalletProfile.Kind.SLIP39 -> CheckShares(vm, auth)
+    }
+}
+
+/** The outcome of a backup check, for the screen's header. */
+@Composable
+private fun CheckResultView(vm: AppViewModel) {
+    vm.checkResult?.let { r ->
+        Spacer(Modifier.height(Dimens.S3))
+        if (r.ok) {
+            Callout(null, listOf(r.message), CalloutTone.Info)
+        } else {
+            AlertBox("Backup does not match", listOf(r.message))
         }
-        vm.checkResult?.let { r ->
-            Spacer(Modifier.height(12.dp))
-            if (r.ok) {
-                Card { Text(r.message, color = Tokens.Ok, fontWeight = FontWeight.Bold) }
-            } else {
-                AlertBox("Backup does not match", listOf(r.message))
-            }
-        }
-        // While shares are typed, ShareEntry shows the errors itself.
-        if (wallet.kind == WalletProfile.Kind.BIP39 || vm.slip39Progress?.complete == true) ErrorText(vm.error)
     }
 }
 
 @Composable
-private fun ColumnScope.CheckWords(vm: AppViewModel, auth: Authenticator) {
+private fun CheckWords(vm: AppViewModel, auth: Authenticator) {
     val positions = vm.checkPositions
     val answers = remember(positions) { mutableStateListOf(*Array(positions.size) { "" }) }
     var slot by remember(positions) { mutableStateOf(0) }
-    Text("Pick these words from your written recovery phrase.", color = Tokens.TextMuted)
-    Spacer(Modifier.height(16.dp))
-    WordSlots(positions.map { "#${it + 1}" }, answers, slot) { slot = it }
-    Spacer(Modifier.height(12.dp))
-    WordKeyboard(vm.wordPicker, enabled = !vm.busy) { word ->
-        answers[slot] = word
-        slot = nextEmptySlot(answers, slot)
+    WordEntryPage(
+        title = "Check my backup",
+        onBack = { vm.back() },
+        intro = "Pick these words from your written recovery phrase.",
+        labels = positions.map { "#${it + 1}" },
+        words = answers,
+        selected = slot,
+        onSelect = { slot = it },
+        picker = vm.wordPicker,
+        enabled = !vm.busy,
+        onWord = { word ->
+            answers[slot] = word
+            slot = nextEmptySlot(answers, slot)
+        },
+        header = {
+            CheckResultView(vm)
+            ErrorText(vm.error)
+        },
+    ) {
+        Button(
+            onClick = { vm.checkWords(answers.toList(), auth) },
+            enabled = !vm.busy && answers.all { it.isNotEmpty() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Check") }
+        StoreNote("Checking asks for your fingerprint or screen lock.")
     }
-    Spacer(Modifier.height(12.dp))
-    Button(
-        onClick = { vm.checkWords(answers.toList(), auth) },
-        enabled = !vm.busy && answers.all { it.isNotEmpty() },
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text("Check") }
-    Text("Checking asks for your fingerprint or screen lock.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-private fun ColumnScope.CheckShares(vm: AppViewModel, auth: Authenticator) {
+private fun CheckShares(vm: AppViewModel, auth: Authenticator) {
     var passphrase by remember { mutableStateOf("") }
-    Text(
-        "Enter as many of your shares as a restore needs, then the passphrase (empty if none). Bunker combines " +
-            "them and compares the result with the stored wallet.",
-        color = Tokens.TextMuted,
-    )
-    Spacer(Modifier.height(12.dp))
-    ShareEntry(vm)
-    if (vm.slip39Progress?.complete == true) {
-        Spacer(Modifier.height(8.dp))
+    val progress = vm.slip39Progress
+    if (progress?.complete != true) {
+        // While shares are typed, the entry screen shows the errors itself.
+        ShareEntryContent(
+            title = "Check my backup",
+            intro = "Enter as many shares as a restore needs; Bunker compares the result with the stored wallet.",
+            progress = progress,
+            picker = vm.slip39Picker,
+            busy = vm.busy,
+            error = vm.error,
+            onBack = { vm.back() },
+            onAdd = { vm.addSlip39Share(it) },
+            onStartOver = null,
+        )
+        return
+    }
+    Page("Check my backup", onBack = { vm.back() }) {
+        ShareSets(progress)
+        Spacer(Modifier.height(Dimens.S3))
         PassphraseStep(vm, passphrase, { passphrase = it }, "Check") { vm.checkShares(passphrase, auth) }
+        CheckResultView(vm)
+        ErrorText(vm.error)
     }
 }

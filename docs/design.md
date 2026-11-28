@@ -139,7 +139,10 @@ From top to bottom:
    chunked as `0x 9F3c 2A71 e0B5 4d8C 6a1E / 7b2D ...`: five groups of four per
    line, alternating paper and muted. Every character is shown. Amounts are
    28 sp bold yellow, dropping to 20 sp past 22 characters, and are never cut.
-   Any other value is shown exactly as the core wrote it.
+   A value holding exactly one address ("PancakeSwap Smart Router 0x...",
+   "0x... (this account)") shows the name on its own line, the address
+   grouped the same way, and the note below it. Any other value is shown
+   exactly as the core wrote it.
 6. "More details (n)": every remaining argument, raw. The section is open on
    every new review; a tap folds it. The old screen had it always open with no
    fold, so the default is unchanged.
@@ -147,6 +150,27 @@ From top to bottom:
 8. A hazard stripe, then Reject (ghost) and Approve (primary), both 60 dp. They
    sit at the end of the scrolling content, not pinned, so the warnings and
    details are passed before Approve.
+
+## Word entry
+
+Import, the create-flow word check, SLIP-39 share entry (20 or 33 words), the
+share check and "Check my backup" share one layout, `WordEntryPage`. It fits
+412 × 915 dp with no page scrolling:
+
+- At the top: the top bar, one line of intro, and the header. The header
+  holds a 40 dp segmented word-count control, the share progress and any
+  errors.
+- In the middle: the slot grid, 3 columns and 36 dp rows, numbered down each
+  column (1-8, 9-16, 17-24), with the number and word in mono and the active
+  slot in yellow. Tapping a slot selects it. Only the grid scrolls, and only
+  when it must (33 words); it brings the active slot into view.
+- At the bottom, pinned above the system insets: the typed letters with
+  backspace, one row of suggestions, three rows of 48 dp letter keys, and the
+  action. Four suggestions show at once and the rest scroll sideways.
+
+`ScreenshotTest` asserts that, with 24 words, slots 1 to 24, the typed letters,
+four suggestions, every key row and the action all lie inside the 915 dp
+window.
 
 ## Illustrations
 
