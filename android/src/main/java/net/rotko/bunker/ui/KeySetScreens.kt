@@ -466,8 +466,14 @@ fun AddKeySetContent(initialName: String, error: String?, onBack: () -> Unit, on
 @Composable
 fun DeleteKeySetScreen(vm: AppViewModel, auth: Authenticator) {
     val set = vm.selected ?: return
+    DeleteKeySetContent(set, vm.busy, vm.error, onBack = { vm.back() }, onDelete = { vm.deleteKeySet(set.id, auth) })
+}
+
+/** Delete one key set, from state only. */
+@Composable
+fun DeleteKeySetContent(set: KeySet, busy: Boolean, error: String?, onBack: () -> Unit, onDelete: () -> Unit) {
     var typed by remember(set.id) { mutableStateOf("") }
-    Page("Delete key set", onBack = { vm.back() }, header = { HazardStripe(color = Tokens.Danger) }) {
+    Page("Delete key set", onBack = onBack, header = { HazardStripe(color = Tokens.Danger) }) {
         Illustration(R.drawable.bunker_wipe, "The bunker door blown open", height = 96.dp)
         Spacer(Modifier.height(Dimens.S4))
         AlertBox(
@@ -489,8 +495,8 @@ fun DeleteKeySetScreen(vm: AppViewModel, auth: Authenticator) {
         NameField(typed, label = null, capitalization = KeyboardCapitalization.Characters) { typed = it }
         Spacer(Modifier.height(16.dp))
         DangerButton(
-            onClick = { vm.deleteKeySet(set.id, auth) },
-            enabled = !vm.busy && typed.trim() == DELETE_WORD,
+            onClick = onDelete,
+            enabled = !busy && typed.trim() == DELETE_WORD,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Delete key set") }
         Spacer(Modifier.height(Dimens.S3))
@@ -503,6 +509,6 @@ fun DeleteKeySetScreen(vm: AppViewModel, auth: Authenticator) {
             color = Tokens.TextMuted,
             style = MaterialTheme.typography.bodyMedium,
         )
-        ErrorText(vm.error)
+        ErrorText(error)
     }
 }

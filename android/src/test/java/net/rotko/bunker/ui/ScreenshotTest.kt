@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -150,6 +151,27 @@ class ScreenshotTest {
     }
 
     @Test fun slip39Setup() = show("08_slip39_setup") { Slip39SetupContent(false, null, {}, { _, _, _ -> }) }
+
+    @Test fun slip39Passphrase() {
+        RuntimeEnvironment.setQualifiers("+h1700dp")
+        show("08c_slip39_passphrase_full", before = {
+            rule.onNode(isToggleable()).performClick()
+            rule.onAllNodesWithText("q").onFirst().performClick()
+            rule.onAllNodesWithText("w").onFirst().performClick()
+        }) { Slip39SetupContent(false, null, {}, { _, _, _ -> }) }
+    }
+
+    @Test fun deleteKeySet() {
+        tall()
+        show("19_delete_keyset_full") { DeleteKeySetContent(Fixtures.main, false, null, {}, {}) }
+    }
+
+    @Test fun wipe() = show("20_wipe") { WipeContent({}, {}) }
+
+    @Test fun pairing() {
+        tall()
+        show("21_pairing_full", Tab.KeySets) { PairingContent(Fixtures.main) {} }
+    }
 
     @Test fun slip39SetupFull() {
         tall()

@@ -117,13 +117,17 @@ fun TopBar(title: String?, onBack: (() -> Unit)?, actions: @Composable RowScope.
                 )
                 Spacer(Modifier.width(Dimens.S3))
             }
-            Text(
-                title ?: "",
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
+            if (title != null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             actions()
             Spacer(Modifier.width(Dimens.S1))
             AirGapChip(LocalAirGapStatus.current)
@@ -363,8 +367,8 @@ fun SectionHeader(text: String, title: String? = null, top: Dp = Dimens.S8) {
 
 /** Field label: mono capitals, muted. */
 @Composable
-fun FieldLabel(text: String, modifier: Modifier = Modifier, color: Color = Tokens.TextMuted) {
-    Text(text.uppercase(), color = color, style = MaterialTheme.typography.labelSmall, modifier = modifier)
+fun FieldLabel(text: String, modifier: Modifier = Modifier, color: Color = Tokens.TextMuted, caps: Boolean = true) {
+    Text(if (caps) text.uppercase() else text, color = color, style = MaterialTheme.typography.labelSmall, modifier = modifier)
 }
 
 @Composable
@@ -714,27 +718,3 @@ fun QrFrame(modifier: Modifier = Modifier, color: Color = Tokens.Yellow, content
     ) { content() }
 }
 
-/**
- * Empty state: a brand illustration, a kicker, a headline, a line of text
- * and the actions, centred in the page width.
- */
-@Composable
-fun EmptyState(
-    illustration: Int,
-    description: String,
-    kicker: String,
-    title: String,
-    body: String,
-    actions: @Composable ColumnScope.() -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(top = Dimens.S6)) {
-        Illustration(illustration, description, height = 120.dp)
-        Spacer(Modifier.height(Dimens.S6))
-        Kicker(kicker)
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(Dimens.S2))
-        Text(body, style = MaterialTheme.typography.bodyLarge, color = Tokens.TextMuted)
-        Spacer(Modifier.height(Dimens.S6))
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.S4), content = actions)
-    }
-}

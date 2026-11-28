@@ -451,7 +451,8 @@ private fun DetailView(field: ReviewField) {
 @Composable
 private fun FieldRow(label: String, value: String, kind: FieldKind) {
     Column(Modifier.fillMaxWidth().padding(vertical = Dimens.S3)) {
-        FieldLabel(label)
+        // The core's label as written (it may be an ABI or EIP-712 name).
+        FieldLabel(label, caps = false)
         Spacer(Modifier.height(Dimens.S1))
         when (kind) {
             // Full address, wrapped, never elided.

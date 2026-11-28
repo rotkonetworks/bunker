@@ -86,15 +86,4 @@ object BunkerIcons {
         moveTo(12f, 10f); lineTo(12f, 17f)
         moveTo(12f, 7f); lineTo(12f, 7.5f)
     }
-
-    val Check: ImageVector = icon("check") {
-        moveTo(4f, 12f); lineTo(9f, 17f); lineTo(20f, 6f)
-    }
-
-    /** Backspace: a key cap pointing left with an x. */
-    val Backspace: ImageVector = icon("backspace") {
-        moveTo(8f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(8f, 19f); lineTo(2f, 12f); close()
-        moveTo(11f, 9f); lineTo(17f, 15f)
-        moveTo(17f, 9f); lineTo(11f, 15f)
-    }
 }

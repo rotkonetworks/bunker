@@ -148,7 +148,7 @@ fun WordSlots(labels: List<String>, words: List<String>, selected: Int, onSelect
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = Dimens.Touch)
                             .background(if (i == selected) Tokens.CautionContainer else Tokens.Plate, BunkerShapes.Square)
                             .border(
                                 if (i == selected) Dimens.Rule else Dimens.Hairline,

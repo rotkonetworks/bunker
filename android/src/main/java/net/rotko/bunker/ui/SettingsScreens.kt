@@ -78,7 +78,7 @@ fun SettingsContent(
         Spacer(Modifier.height(Dimens.S3))
         tokenLists()
 
-        SectionHeader("Danger zone")
+        SectionHeader("This phone")
         Text(
             "Recovery phrases, backup checks, renaming and deleting are per key set: open one in Key sets.",
             color = Tokens.TextMuted,
@@ -125,11 +125,8 @@ fun SettingsContent(
                 color = Tokens.TextMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Spacer(Modifier.height(Dimens.S2))
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S2)) {
-                Chip("Apache-2.0", ChipTone.Neutral)
-                Chip("No internet permission", ChipTone.Ok)
-            }
+            Spacer(Modifier.height(Dimens.S3))
+            Chip("Apache-2.0", ChipTone.Neutral)
         }
     }
 }
@@ -146,9 +143,13 @@ fun RevealScreen(vm: AppViewModel) {
 }
 
 @Composable
-fun WipeScreen(vm: AppViewModel) {
+fun WipeScreen(vm: AppViewModel) = WipeContent(onBack = { vm.back() }, onWipe = { vm.wipe() })
+
+/** Wipe everything, from state only. */
+@Composable
+fun WipeContent(onBack: () -> Unit, onWipe: () -> Unit) {
     var typed by remember { mutableStateOf("") }
-    Page("Wipe", onBack = { vm.back() }, header = { HazardStripe(color = Tokens.Danger) }) {
+    Page("Wipe", onBack = onBack, header = { HazardStripe(color = Tokens.Danger) }) {
         Illustration(R.drawable.bunker_wipe, "The bunker door blown open", height = 96.dp)
         Spacer(Modifier.height(16.dp))
         AlertBox(
@@ -166,7 +167,7 @@ fun WipeScreen(vm: AppViewModel) {
         NameField(typed, label = null, capitalization = KeyboardCapitalization.Characters) { typed = it }
         Spacer(Modifier.height(16.dp))
         DangerButton(
-            onClick = { vm.wipe() },
+            onClick = onWipe,
             enabled = typed.trim() == WIPE_WORD,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Wipe everything") }

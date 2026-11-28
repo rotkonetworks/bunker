@@ -98,7 +98,8 @@ The scale is in sp, so it follows the system font size:
   chips, keys, fields, the switch, the progress bar and dialogs. Material's
   pill-shaped buttons and switch are replaced.
 - Touch targets are at least 48 dp. Buttons are 52 dp (the site's 3.25 rem),
-  and Approve and Reject are 60 dp. Keyboard keys are 48 dp tall. Ten keys
+  and Approve and Reject are 60 dp. Keyboard keys and word slots are 48 dp
+  tall. Ten keys
   across leave a letter key about 36 dp wide on a 412 dp phone, which the
   height partly makes up for.
 
@@ -133,7 +134,8 @@ From top to bottom:
    account.
 4. The warnings: a red kicker with the count, then one callout per warning.
 5. "What it does": one `FieldRow` per field, in the core's order. The label
-   sits above the value. `FieldKind.ADDRESS` values and the From address are
+   sits above the value, in mono bold and exactly as the core wrote it. It is
+   not uppercased, because a label can be an ABI or EIP-712 name. `FieldKind.ADDRESS` values and the From address are
    chunked as `0x 9F3c 2A71 e0B5 4d8C 6a1E / 7b2D ...`: five groups of four per
    line, alternating paper and muted. Every character is shown. Amounts are
    28 sp bold yellow, dropping to 20 sp past 22 characters, and are never cut.

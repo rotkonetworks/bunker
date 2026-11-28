@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
+import net.rotko.bunker.KeySet
 import net.rotko.bunker.Screen
 
 /** The tab a screen belongs to, or null for flow and secret screens, which get no bottom bar. */
@@ -91,10 +92,13 @@ private fun Screens(vm: AppViewModel, auth: Authenticator) {
 }
 
 @Composable
-fun PairingScreen(vm: AppViewModel) {
-    val set = vm.selected
+fun PairingScreen(vm: AppViewModel) = PairingContent(vm.selected, onBack = { vm.back() })
+
+/** The pairing code of [set], from state only. */
+@Composable
+fun PairingContent(set: KeySet?, onBack: () -> Unit) {
     val account = set?.account
-    Page("Connect wallet", onBack = { vm.back() }) {
+    Page("Connect wallet", onBack = onBack) {
         if (set == null || account == null) {
             Text("Unlock the key set in Key sets first.", color = Tokens.TextMuted)
             return@Page
