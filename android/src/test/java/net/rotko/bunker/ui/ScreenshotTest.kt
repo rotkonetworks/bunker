@@ -363,8 +363,8 @@ class ScreenshotTest {
         canWipe = true,
         onWipe = {},
         error = null,
-        appVersion = "0.2.1",
-        core = Result.success("bunker_core 0.2.1"),
+        appVersion = "0.2.2",
+        core = Result.success("bunker_core 0.2.2"),
         logSummary = "14 entries · 2 not acknowledged",
     )
 
