@@ -61,6 +61,82 @@ fn phone(
     bunker_core::sign_request_cbor(MN, &xpub, &scanned.cbor, testnet)
 }
 
+/// A minimal RLP reader for the test: the items of one list, as byte strings.
+fn rlp_items(raw: &[u8]) -> Vec<Vec<u8>> {
+    let (mut at, end) = match raw[0] {
+        b @ 0xc0..=0xf7 => (1, 1 + (b - 0xc0) as usize),
+        b => {
+            let n = (b - 0xf7) as usize;
+            let len = raw[1..1 + n]
+                .iter()
+                .fold(0usize, |a, x| (a << 8) | *x as usize);
+            (1 + n, 1 + n + len)
+        }
+    };
+    assert_eq!(end, raw.len());
+    let mut out = Vec::new();
+    while at < end {
+        let b = raw[at];
+        let (start, len) = match b {
+            0..=0x7f => (at, 1),
+            0x80..=0xb7 => (at + 1, (b - 0x80) as usize),
+            _ => {
+                let n = (b - 0xb7) as usize;
+                (
+                    at + 1 + n,
+                    raw[at + 1..at + 1 + n]
+                        .iter()
+                        .fold(0usize, |a, x| (a << 8) | *x as usize),
+                )
+            }
+        };
+        out.push(raw[start..start + len].to_vec());
+        at = start + len;
+    }
+    out
+}
+
+fn minimal(be: &[u8]) -> Vec<u8> {
+    be.iter().skip_while(|b| **b == 0).copied().collect()
+}
+
+fn legacy_fields(tx: &Tx) -> Vec<Vec<u8>> {
+    vec![
+        minimal(&tx.nonce.to_be_bytes()),
+        minimal(&tx.gas_price.to_be_bytes()),
+        minimal(&tx.gas_limit.to_be_bytes()),
+        tx.to.to_vec(),
+        minimal(&tx.value.to_be_bytes()),
+        tx.data.clone(),
+    ]
+}
+
+/// The six fields of a signed legacy transaction, then v, r, s.
+fn signed_fields(raw: &[u8]) -> (Vec<Vec<u8>>, u64, Vec<u8>, Vec<u8>) {
+    let items = rlp_items(raw);
+    assert_eq!(items.len(), 9);
+    let v = items[6].iter().fold(0u64, |a, x| (a << 8) | *x as u64);
+    (items[..6].to_vec(), v, items[7].clone(), items[8].clone())
+}
+
+/// Who signed: recover over the EIP-155 signing hash, as a node would.
+fn sender(tx: &Tx, parity: u8, r: &[u8], s: &[u8]) -> [u8; 20] {
+    use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
+    let mut rs = [0u8; 64];
+    rs[32 - r.len()..32].copy_from_slice(r);
+    rs[64 - s.len()..].copy_from_slice(s);
+    let key = VerifyingKey::recover_from_prehash(
+        &bunker_companion::keccak256(&tx.unsigned()),
+        &Signature::from_slice(&rs).unwrap(),
+        RecoveryId::from_byte(parity).unwrap(),
+    )
+    .unwrap();
+    let point = key.to_sec1_point(false);
+    bunker_companion::keccak256(&point.as_bytes()[1..])[12..]
+        .try_into()
+        .unwrap()
+}
+
 fn transfer(chain_id: u64) -> Tx {
     Tx {
         chain_id,
@@ -148,8 +224,13 @@ fn a_transfer_is_reviewed_signed_and_assembled() {
                 dec.receive(f).unwrap().complete
             });
             let signed = req.finish(dec.message().unwrap()).unwrap();
-            // the signed transaction is the unsigned one plus v, r, s
-            assert_eq!(signed.raw[0] & 0xf0, 0xf0);
+            // the signed transaction decodes to the six fields asked for, then v, r, s,
+            // and its sender, recovered the way a node does, is the paired address
+            let (fields, v, r, s) = signed_fields(&signed.raw);
+            assert_eq!(fields, legacy_fields(&req.tx));
+            let parity = v - (35 + 2 * chain);
+            assert!(parity <= 1);
+            assert_eq!(sender(&req.tx, parity as u8, &r, &s), req.from);
             assert_eq!(signed.hash, bunker_companion::keccak256(&signed.raw));
         }
     }
@@ -241,6 +322,25 @@ fn wrong_signatures_are_refused() {
     let mut flipped = good.clone();
     flipped[v_at] = 1 - parity;
     assert!(matches!(req.finish(&flipped), Err(Error::BadSignature(_))));
+
+    // the same signature in its other form (s replaced by n - s, parity flipped)
+    // verifies mathematically; it is refused because only the low-s form is canonical
+    {
+        use k256::ecdsa::Signature;
+        let sig_at = v_at - 64;
+        let low = Signature::from_slice(&good[sig_at..v_at]).unwrap();
+        let (r, s) = (low.r(), low.s());
+        let high = Signature::from_scalars(r.to_bytes(), (-*s).to_bytes()).unwrap();
+        let mut malleated = good.clone();
+        malleated[sig_at..v_at].copy_from_slice(&high.to_bytes());
+        malleated[v_at] = 229 + (1 - parity);
+        assert_eq!(
+            req.finish(&malleated),
+            Err(Error::BadSignature(
+                "the signature is not in its canonical (low-s) form"
+            ))
+        );
+    }
 
     assert!(matches!(req.finish(&[0xa0]), Err(Error::BadSignature(_))));
     assert!(req.finish(&[]).is_err());

@@ -1,6 +1,6 @@
 {
   "name": "bunker-companion",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Use a Bunker phone as a website's wallet over QR codes. No browser extension.",
   "license": "Apache-2.0",
   "type": "module",

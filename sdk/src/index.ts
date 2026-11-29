@@ -9,8 +9,9 @@
  * wallet code can treat Bunker like any other wallet.
  *
  * The page never holds a secret. It holds the paired account's public key,
- * from which it derives addresses, and it checks every signature against the
- * request it made before sending anything.
+ * from which it derives addresses. The provider checks every signature
+ * against the request it made, itself, before sending anything: the page's
+ * dialog code only carries bytes and cannot skip the check.
  */
 import init, { Pairing, Request, Scanner, qr_modules } from '../wasm/bunker_companion.js'
 
@@ -126,16 +127,20 @@ export type SignSession = {
   gasPrice: bigint
   /** the QR codes to show (see `play`) */
   request: Request
-  /** check the scanned signature and return the signed transaction; throws if it is not the right one */
-  finish(signature: Uint8Array): string
+  /**
+   * Whether these scanned bytes are the right signature: throws with the
+   * reason if not, so the dialog can say so and keep scanning. The provider
+   * runs the same check again on whatever the dialog returns.
+   */
+  check(signature: Uint8Array): void
 }
 
 /** the page's part: two dialogs. reject with `cancelled()` when the person closes one */
 export type Ui = {
   /** scan the phone's pairing code and resolve with its bytes (use `scan(video, 'pairing')`) */
   pair(): Promise<Uint8Array>
-  /** show `session.request`, scan the answer, and resolve with `session.finish(answer)` */
-  sign(session: SignSession): Promise<string>
+  /** show `session.request`, scan the phone's answer, and resolve with the scanned bytes */
+  sign(session: SignSession): Promise<Uint8Array>
 }
 
 export type Options = {
@@ -152,7 +157,12 @@ export type Options = {
 
 type Stored = { hdkey: string; index: number }
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, '0')).join('')
-const unhex = (s: string) => new Uint8Array((s.replace(/^0x/, '').match(/../g) ?? []).map(x => parseInt(x, 16)))
+/** strict: whole bytes of hex digits or nothing. a lenient parse would sign different bytes from the ones shown */
+function unhex(s: string): Uint8Array {
+  const h = s.replace(/^0x/i, '')
+  if (!/^([0-9a-fA-F]{2})*$/.test(h)) throw Object.assign(new Error('not valid hex data'), { code: -32602 })
+  return new Uint8Array((h.match(/../g) ?? []).map(x => parseInt(x, 16)))
+}
 const big = (v: unknown, fallback = 0n) => (v === undefined || v === null || v === '0x' ? fallback : BigInt(v as string))
 const unsupported = (m: string) => Object.assign(new Error(m), { code: 4200 })
 
@@ -253,7 +263,9 @@ export class BunkerProvider {
     }
   }
 
-  private async send(t: { from?: string; to?: string; value?: string; data?: string; gas?: string; gasPrice?: string; nonce?: string }): Promise<string> {
+  private async send(t: { from?: string; to?: string; value?: string; data?: string; gas?: string; gasPrice?: string; nonce?: string; chainId?: string | number }): Promise<string> {
+    // a transaction that names another chain is refused, not quietly signed for this one
+    if (t.chainId !== undefined && Number(t.chainId) !== this.o.chainId) throw Object.assign(new Error(`the transaction is for chain ${Number(t.chainId)}, not ${this.o.chainId}`), { code: 4901 })
     const p = await this.restore()
     if (!p) throw Object.assign(new Error('no Bunker wallet is paired'), { code: 4100 })
     if (t.from && t.from.toLowerCase() !== p.address.toLowerCase()) throw Object.assign(new Error('the transaction is from another address'), { code: 4100 })
@@ -269,8 +281,9 @@ export class BunkerProvider {
     const tx = { nonce: Number(big(nonce)), gasPrice: big(gasPrice), gasLimit: big(gas), value: big(call.value) }
     const request = p.pairing.request(p.index, this.o.chainId, tx.nonce, tx.gasPrice.toString(), Number(tx.gasLimit), call.to, tx.value.toString(), unhex(call.data), id, this.o.origin ?? location.host, 300)
     try {
-      const raw = await this.o.ui.sign({ from: p.address, to: call.to, data: call.data, chainId: this.o.chainId, ...tx, request, finish: s => request.finish(s) })
-      return await rpc('eth_sendRawTransaction', [raw])
+      const signature = await this.o.ui.sign({ from: p.address, to: call.to, data: call.data, chainId: this.o.chainId, ...tx, request, check: s => void request.finish(s) })
+      // checked here, whatever the dialog did: nothing is sent unless this is the paired address's signature of this request
+      return await rpc('eth_sendRawTransaction', [request.finish(signature)])
     } finally {
       request.free()
     }

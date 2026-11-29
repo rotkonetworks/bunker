@@ -45,9 +45,10 @@ const bunker = new BunkerProvider({
     // open a dialog with a <video>, resolve with the scanned bytes
     pair: () => scan(video, 'pairing', { signal }),
     // show session.request with play(canvas, session.request), then scan the
-    // phone's answer and hand it to session.finish, which throws if it is
-    // not the right signature
-    sign: async session => session.finish(await scan(video, 'signature', { signal })),
+    // phone's answer and return the bytes. session.check(bytes) throws with
+    // the reason if they are not the right signature, so the dialog can say
+    // so and keep scanning; the provider checks again before sending.
+    sign: session => scan(video, 'signature', { signal }),
   },
 })
 
@@ -57,7 +58,10 @@ const hash = await bunker.request({ method: 'eth_sendTransaction', params: [{ to
 
 Close a dialog by rejecting with `cancelled()` (EIP-1193 code 4001).
 Transactions are legacy EIP-155 with the node's gas price; nonce, gas limit
-and gas price are read through `rpc` unless given. The camera needs https or
+and gas price are read through `rpc` unless given. EIP-1559 fee fields
+(`maxFeePerGas`, `maxPriorityFeePerGas`) are ignored. A transaction that
+names another chain, or carries data that is not whole bytes of hex, is
+refused. The camera needs https or
 localhost.
 
 Supported requests: `eth_requestAccounts`, `eth_accounts`, `eth_chainId`,
