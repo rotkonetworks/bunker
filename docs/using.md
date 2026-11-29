@@ -40,9 +40,9 @@ The app shows the same text under Settings -> Setup and use
 
 ## 5. The badge and the event log
 
-- Green SEALED: every radio is off now, and Bunker has never found it otherwise.
+- Green SEALED: every radio and USB debugging are off now, and Bunker has never found it otherwise.
 - Yellow WAS EXPOSED: sealed now, but the event log holds an exposure. Acknowledging it or clearing the log does not turn the badge green again.
-- Red EXPOSED: a radio is on now.
+- Red EXPOSED: a radio or USB debugging is on now.
 - Tap the badge to open the log. Bunker can only see the radios while it is open, so open it before and after anything unusual happens to the phone.
 - If the phone was exposed and you cannot say why, treat its keys as known to someone else: set up a clean phone, make a new key set there, and move the funds to it.
 

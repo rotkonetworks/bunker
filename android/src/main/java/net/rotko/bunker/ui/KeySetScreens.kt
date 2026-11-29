@@ -67,6 +67,7 @@ fun KeySetsScreen(vm: AppViewModel) = KeySetsContent(
     onOpen = { vm.openKeySet(it) },
     log = vm.log,
     onLog = { vm.navigate(Screen.Log) },
+    logError = vm.logError,
 )
 
 /** The key set list, from state only (screenshot tests draw it with fake key sets). */
@@ -79,6 +80,7 @@ fun KeySetsContent(
     onOpen: (Int) -> Unit,
     log: LogView = LogView.EMPTY,
     onLog: () -> Unit = {},
+    logError: String? = null,
 ) {
     val airGap = LocalAirGapStatus.current
     Page(
@@ -101,7 +103,7 @@ fun KeySetsContent(
             Spacer(Modifier.height(Dimens.S4))
         }
         // What happened before now: exposures the log holds that nobody has acknowledged.
-        ExposureNotice(log, onLog)
+        ExposureNotice(log, onLog, logError)
         // The top bar says Sealed/Exposed; when exposed, say what is on.
         if (!airGap.isAirGapped) {
             AirGapBanner(airGap, keysStored = keySets.isNotEmpty())

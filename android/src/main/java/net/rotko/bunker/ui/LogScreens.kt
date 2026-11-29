@@ -37,13 +37,18 @@ fun LogScreen(vm: AppViewModel) = LogContent(
     onBack = { vm.back() },
     onAcknowledge = { vm.acknowledgeExposure() },
     onClear = { vm.clearLog() },
+    logError = vm.logError,
 )
 
 /** The event log, newest first, from state only. */
 @Composable
-fun LogContent(log: LogView, error: String?, onBack: () -> Unit, onAcknowledge: () -> Unit, onClear: () -> Unit) {
+fun LogContent(log: LogView, error: String?, onBack: () -> Unit, onAcknowledge: () -> Unit, onClear: () -> Unit, logError: String? = null) {
     val open = log.unacknowledged
     Page("Event log", onBack = onBack) {
+        if (logError != null) {
+            Callout("The log is not being written", listOf(logError, "Free some storage and open Bunker again. Until an entry is written, what happens on this phone leaves no record."))
+            Spacer(Modifier.height(Dimens.S4))
+        }
         if (open.isNotEmpty()) {
             Callout(
                 if (open.size == 1) "1 exposure not yet acknowledged" else "${open.size} exposures not yet acknowledged",
@@ -137,8 +142,12 @@ private fun EventRow(e: Event, flagged: Boolean) {
 
 /** For the home screen: exposures nobody has acknowledged, with the way to the log. */
 @Composable
-fun ExposureNotice(log: LogView, onOpen: () -> Unit) {
+fun ExposureNotice(log: LogView, onOpen: () -> Unit, logError: String? = null) {
     val open = log.unacknowledged
+    if (logError != null) {
+        Callout("The event log is not being written", listOf(logError))
+        Spacer(Modifier.height(Dimens.S3))
+    }
     if (open.isEmpty() && !log.damaged) return
     val last = open.lastOrNull()
     Callout(

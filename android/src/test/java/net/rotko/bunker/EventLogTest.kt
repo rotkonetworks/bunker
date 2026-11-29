@@ -21,8 +21,14 @@ class EventLogTest {
     }
 
     private var clock = 1_800_000_000L
+    /** Keys that exist, as the Keystore would hold them: one is made by the first write, never by a read. */
+    private val keys = mutableSetOf<String>()
     private fun log(file: File = File(tmp.root, "events.log"), key: String? = "k") =
-        EventLog(file, { macOf(key ?: "fresh") }, { key?.let(::macOf) }) { clock++ }
+        EventLog(
+            file,
+            { (key ?: "fresh").let { keys += it; macOf(it) } },
+            { key?.takeIf { it in keys }?.let(::macOf) },
+        ) { clock++ }
 
     @Test fun emptyWhenThereIsNoFile() {
         val v = log().read()
@@ -75,15 +81,63 @@ class EventLogTest {
         assertEquals(1, v.events.size)
     }
 
-    @Test fun aTornLastLineIsDamageButKeepsTheRest() {
+    @Test fun anEntryCutShortIsNotTreatedAsAnExposure() {
+        val file = File(tmp.root, "events.log")
+        val l = log(file)
+        l.append(EventKind.KEY_SET_STORED, "Main")
+        l.append(EventKind.SIGNED, "Send BNB")
+        // the app was killed part-way through writing the second line
+        file.writeText(file.readText().dropLast(20))
+        val v = log(file).read()
+        assertFalse(v.damaged)
+        assertTrue(v.interrupted)
+        assertEquals(1, v.events.size)
+        // the next entry says a line was lost, and nothing is flagged
+        val after = log(file).append(EventKind.OFFLINE, "")
+        assertEquals(listOf(EventKind.KEY_SET_STORED, EventKind.LOG_INTERRUPTED, EventKind.OFFLINE), after.events.map { it.kind })
+        assertTrue(after.unacknowledged.isEmpty())
+        assertFalse(after.everExposed)
+        val again = log(file).read()
+        assertFalse(again.damaged)
+        assertFalse(again.interrupted)
+        assertEquals(after.events, again.events)
+    }
+
+    @Test fun aCutThatAlsoBreaksAWholeLineIsStillDamage() {
         val file = File(tmp.root, "events.log")
         val l = log(file)
         l.append(EventKind.KEY_SET_STORED, "Main")
         l.append(EventKind.ONLINE, "Wi-Fi is on")
-        file.writeText(file.readText().dropLast(20))
+        l.append(EventKind.SIGNED, "Send BNB")
+        file.writeText(file.readText().replace("Wi-Fi is on", "nothing").dropLast(20))
         val v = log(file).read()
         assertTrue(v.damaged)
         assertEquals(1, v.events.size)
+    }
+
+    @Test fun aLogThatVanishesWhileItsKeyRemainsIsDamage() {
+        val file = File(tmp.root, "events.log")
+        log(file).append(EventKind.ONLINE, "Wi-Fi is on")
+        file.delete()
+        assertTrue(log(file).read().damaged)
+        assertTrue(log(file).read().everExposed)
+        file.writeText("")
+        assertTrue(log(file).read().damaged)
+        // the next entry puts it on record
+        val v = log(file).append(EventKind.SIGNED, "Send BNB")
+        assertEquals(listOf(EventKind.LOG_DAMAGED, EventKind.SIGNED), v.events.map { it.kind })
+        // with no key there was never a log: that is the clean first run
+        assertFalse(log(File(tmp.root, "other.log"), null).read().damaged)
+    }
+
+    @Test fun invisibleCharactersCannotReorderOrSplitALine() {
+        val v = log().append(EventKind.KEY_SET_RENAMED, "a\u202Eb\u2028c\u2029d\u200Fe\uD83D")
+        assertEquals("a b c d e", v.events.single().detail)
+        // a character outside the basic plane is kept whole, and the cut never lands inside one
+        val long = "\uD83D\uDD12".repeat(EventLog.MAX_DETAIL + 50)
+        val kept = log().append(EventKind.REFUSED, long).events.last().detail
+        assertEquals(EventLog.MAX_DETAIL, kept.codePointCount(0, kept.length))
+        assertFalse(Character.isHighSurrogate(kept.last()))
     }
 
     @Test fun aLogMadeUnderAnotherKeyDoesNotVerify() {

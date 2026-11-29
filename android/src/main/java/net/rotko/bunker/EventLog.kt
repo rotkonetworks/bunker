@@ -28,6 +28,7 @@ enum class EventKind(val tag: String, val title: String, val danger: Boolean = f
     WIPED("wiped", "Everything wiped"),
     LOG_CLEARED("log-clear", "Log cleared"),
     LOG_DAMAGED("log-damaged", "The log did not verify", danger = true),
+    LOG_INTERRUPTED("log-cut", "An entry was cut short"),
     EXPOSURE_KEPT("exposure-kept", "Exposures from the cleared log", danger = true),
     EXPOSURE_PAST("exposure-past", "The cleared log held exposures"),
     ;
@@ -42,10 +43,13 @@ data class Event(val seq: Long, val time: Long, val kind: EventKind, val detail:
 
 /**
  * What a read found. [damaged] is set when the file does not verify from
- * some line on (edited, a line removed, or the MAC key gone): [events] then
- * holds only the lines before it.
+ * some line on (edited, a line removed, the MAC key gone, or the file gone
+ * while its key remains): [events] then holds only the lines before it.
+ * [interrupted] is the milder case: every whole line verifies and the file
+ * ends in part of a line, which is what a write cut off by a crash or a
+ * dead battery leaves. That is not treated as an exposure.
  */
-class LogView(val events: List<Event>, val damaged: Boolean) {
+class LogView(val events: List<Event>, val damaged: Boolean, val interrupted: Boolean = false) {
     /** Danger events nobody has acknowledged yet, oldest first. */
     val unacknowledged: List<Event>
         get() = events.drop(events.indexOfLast { it.kind == EventKind.ACKNOWLEDGED } + 1).filter { it.kind.danger }
@@ -86,12 +90,12 @@ class EventLog(
 ) {
     fun read(): LogView {
         val text = try {
-            if (!file.exists()) return LogView.EMPTY
-            file.readText(Charsets.UTF_8)
+            if (file.exists()) file.readText(Charsets.UTF_8) else ""
         } catch (_: java.io.IOException) {
             return LogView(emptyList(), true)
         }
-        if (text.isEmpty()) return LogView.EMPTY
+        // No file and no key: nothing was ever logged. No file but a key: there was a log, and it is gone.
+        if (text.isEmpty()) return if (macForRead() == null) LogView.EMPTY else LogView(emptyList(), true)
         val mac = macForRead() ?: return LogView(emptyList(), true)
         val events = mutableListOf<Event>()
         var previous = GENESIS
@@ -108,7 +112,8 @@ class EventLog(
             events += event
             previous = f[4]
         }
-        return LogView(events, !complete)
+        // every whole line verified; only the unfinished last one is missing
+        return LogView(events, damaged = false, interrupted = !complete)
     }
 
     /**
@@ -122,15 +127,17 @@ class EventLog(
         val view = read()
         val mac = macForWrite()
         file.parentFile?.mkdirs()
-        if (!view.damaged && file.exists()) {
+        if (!view.damaged && !view.interrupted && file.exists()) {
             val event = Event(view.events.size + 1L, now(), kind, clean(detail))
-            file.appendText(line(mac, lastMac(mac, view.events), event), Charsets.UTF_8)
+            write(line(mac, lastMac(mac, view.events), event), append = true)
             return LogView(view.events + event, false)
         }
-        if (file.exists()) runCatching { file.copyTo(File(file.path + ".damaged"), overwrite = true) }
+        if (view.damaged && file.exists()) runCatching { file.copyTo(File(file.path + ".damaged"), overwrite = true) }
         val events = view.events.toMutableList()
         if (view.damaged) {
             events += Event(events.size + 1L, now(), EventKind.LOG_DAMAGED, "${view.events.size} entries before the bad line kept; the rest is lost")
+        } else if (view.interrupted) {
+            events += Event(events.size + 1L, now(), EventKind.LOG_INTERRUPTED, "The last entry was not finished being written (the app was stopped or the phone lost power) and is lost")
         }
         events += Event(events.size + 1L, now(), kind, clean(detail))
         rewrite(mac, events)
@@ -179,10 +186,19 @@ class EventLog(
             previous = l.substringAfterLast('\t').trimEnd('\n')
         }
         val tmp = File(file.path + ".new")
-        tmp.writeText(text.toString(), Charsets.UTF_8)
+        write(text.toString(), append = false, to = tmp)
         if (!tmp.renameTo(file)) {
             file.delete()
             if (!tmp.renameTo(file)) throw java.io.IOException("could not write the event log")
+        }
+    }
+
+    /** Write and force it to storage before returning: an entry that only reached a cache is not an entry. */
+    private fun write(text: String, append: Boolean, to: File = file) {
+        java.io.FileOutputStream(to, append).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.flush()
+            out.fd.sync()
         }
     }
 
@@ -205,10 +221,27 @@ class EventLog(
         private const val GENESIS = "bunker-log-v1"
         private val MAC = Regex("^[0-9a-f]{64}$")
 
-        /** One line of plain text: no tabs or line breaks, which are the file's separators. */
-        fun clean(detail: String): String =
-            detail.map { if (it == '\t' || it == '\n' || it == '\r' || it.isISOControl()) ' ' else it }
-                .joinToString("").trim().take(MAX_DETAIL)
+        /**
+         * One line of plain text: no tabs or line breaks (the file's
+         * separators), no other control or separator characters, and none
+         * of the invisible formatting characters that can reorder what a
+         * line appears to say. Cut at a whole character, never inside one.
+         */
+        fun clean(detail: String): String {
+            val out = StringBuilder()
+            var i = 0
+            var count = 0
+            while (i < detail.length && count < MAX_DETAIL) {
+                val cp = detail.codePointAt(i)
+                i += Character.charCount(cp)
+                val type = Character.getType(cp).toByte()
+                val drop = Character.isISOControl(cp) || type == Character.FORMAT || type == Character.LINE_SEPARATOR ||
+                    type == Character.PARAGRAPH_SEPARATOR || type == Character.SURROGATE || type == Character.UNASSIGNED
+                if (drop) out.append(' ') else out.appendCodePoint(cp)
+                count++
+            }
+            return out.toString().trim()
+        }
 
         private fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }

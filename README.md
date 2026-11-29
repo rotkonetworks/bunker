@@ -211,8 +211,8 @@ when. It never leaves the phone: Bunker has no network permission.
 - **The badge.** The badge at the top of every screen is green SEALED only
   if every radio is off now and the log has never recorded otherwise; yellow
   WAS EXPOSED if it is sealed now but the log holds an exposure (acknowledged
-  or not, and a cleared log keeps a mark of it); red EXPOSED while a radio is
-  on. Tapping it opens the log.
+  or not, and a cleared log keeps a mark of it); red EXPOSED while a radio or
+  USB debugging is on. Tapping it opens the log.
 - **Radio silence.** Every time Bunker finds airplane mode off, or Wi-Fi,
   Bluetooth or NFC on, it writes "Radio silence broken" with what was on and
   how many key sets were stored; when all are off again, "Radio silence
@@ -241,7 +241,11 @@ What it cannot do:
   the line before, under a Keystore key of its own. An edited or removed line
   makes every later line fail. Bunker then keeps the part that verifies,
   saves the file as found beside it, and writes "The log did not verify",
-  which stays flagged like an exposure until acknowledged.
+  which stays flagged like an exposure until acknowledged. A log file that is
+  gone while its key remains is treated the same way. A last line cut short
+  by a crash or a dead battery is not: it becomes a plain "An entry was cut
+  short" note. If an entry cannot be written at all, the home screen and the
+  log say so until one can.
   Lines cut off the end do not show, and someone who can use this app's
   Keystore key (a rooted phone) can write a log that verifies.
 

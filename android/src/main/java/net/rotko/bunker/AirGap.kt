@@ -19,14 +19,19 @@ data class AirGapStatus(
     val bluetooth: Boolean?,
     val nfc: Boolean?,
     /**
-     * USB debugging (adb). Not a radio, so it is not one of [problems] and
-     * does not change Sealed/Exposed, but a computer on the cable can then
-     * reach the phone: the event log records it.
+     * USB debugging (adb). Not a radio, but a computer on the cable can then
+     * reach the phone, so while it is on the phone is not sealed: it is one
+     * of [problems]. Null (not read) is not counted, unlike a radio: the
+     * setting is absent on some builds.
      */
     val usbDebugging: Boolean? = null,
 ) {
-    /** Radios that are on or unreadable, for the banner. */
+    /** Everything that makes the phone reachable now: radios on or unreadable, and USB debugging. */
     val problems: List<String>
+        get() = if (usbDebugging == true) radioProblems + "USB debugging is on" else radioProblems
+
+    /** Radios that are on or unreadable. */
+    val radioProblems: List<String>
         get() = buildList {
             when (airplaneMode) {
                 false -> add("Airplane mode is off")

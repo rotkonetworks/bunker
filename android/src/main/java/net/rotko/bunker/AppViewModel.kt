@@ -95,12 +95,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var log by mutableStateOf(runCatching { eventLog.read() }.getOrDefault(LogView(emptyList(), true)))
         private set
 
-    /** Logging never stops the action it records: a log that cannot be written shows as an error instead. */
+    /**
+     * Set when an entry could not be written, and kept until one is: the
+     * home screen and the log screen show it. Not [error], which every
+     * navigation clears.
+     */
+    var logError by mutableStateOf<String?>(null)
+        private set
+
+    /** Logging never stops the action it records: a log that cannot be written is reported in [logError]. */
     private fun record(kind: EventKind, detail: String = "") {
         try {
             log = eventLog.append(kind, detail)
+            logError = null
         } catch (e: Exception) {
-            error = "The event log could not be written (${e.javaClass.simpleName})."
+            logError = "The event log could not be written (${e.javaClass.simpleName}). \"${kind.title}\" and anything after it is not recorded."
         }
     }
 
@@ -113,8 +122,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearLog() {
         try {
             log = eventLog.clear()
+            logError = null
         } catch (e: Exception) {
-            error = "The event log could not be cleared (${e.javaClass.simpleName})."
+            logError = "The event log could not be cleared (${e.javaClass.simpleName})."
         }
     }
 
@@ -128,7 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * and ended in between is not seen.
      */
     fun onAirGap(status: AirGapStatus) {
-        val problems = status.problems
+        val problems = status.radioProblems
         val stored = "key sets stored: ${keySets.size}"
         if (problems != lastRadios) {
             val first = lastRadios == null
@@ -301,6 +311,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (screen) {
             Screen.KeySets -> {}
             Screen.KeySetDetail, Screen.AddKeySet -> navigate(Screen.KeySets)
+            // the system Back gesture must leave the same trace as the Reject button
+            Screen.Review -> reject()
             Screen.Pairing, Screen.Reveal, Screen.CheckBackup, Screen.DeleteKeySet ->
                 navigate(if (selected != null) Screen.KeySetDetail else Screen.KeySets)
             Screen.CreateConfirm -> navigate(Screen.CreateWords)
@@ -645,11 +657,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
             vault.store(authed, secret)
             stored = true
+            // logged the moment the wallet exists, whatever happens to its cache below
+            record(EventKind.KEY_SET_STORED, "\"$name\" ${public.fingerprint}")
             saveCache(id, public)
             runCatching { saveName(id, name) }
             keySets = loadKeySets()
             selectedId = id
-            record(EventKind.KEY_SET_STORED, "\"$name\" ${public.fingerprint}")
         } finally {
             secret.fill(0)
             // Cancelled or failed before the wallet was written: drop the new
@@ -891,7 +904,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             signature = encoder
             review?.let { r ->
-                record(EventKind.SIGNED, "${r.title} · \"${reviewKeySet?.name}\" account #${r.accountIndex} · ${r.chainName} · hash ${r.signingHash}")
+                record(EventKind.SIGNED, "hash ${r.signingHash} · ${r.title} · \"${reviewKeySet?.name}\" account #${r.accountIndex} · ${r.chainName}")
             }
             navigate(Screen.Signed)
         }
@@ -902,7 +915,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun reject() {
         // Back from a refusal comes through here too; only a request that could have been signed is a rejection.
         val r = review
-        if (r != null && signature == null) record(EventKind.REJECTED, "${r.title} · hash ${r.signingHash}")
+        if (r != null && signature == null) record(EventKind.REJECTED, "hash ${r.signingHash} · ${r.title}")
         clearSigning()
         navigate(Screen.KeySets)
     }
@@ -1147,6 +1160,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 error = "Keystore error: ${e.javaClass.simpleName}"
             } catch (e: java.io.IOException) {
                 error = "Storage error: ${e.javaClass.simpleName}"
+            } catch (e: IllegalStateException) {
+                // KeySetFiles.allocate when the directory cannot be made
+                error = "Storage error: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 busy = false
             }

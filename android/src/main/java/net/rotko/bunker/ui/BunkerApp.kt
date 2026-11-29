@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
 import net.rotko.bunker.KeySet
+import net.rotko.bunker.Qr
 import net.rotko.bunker.Screen
 
 /** The tab a screen belongs to, or null for flow and secret screens, which get no bottom bar. */
@@ -157,11 +159,11 @@ fun PairingContent(
                 color = Tokens.TextMuted,
             )
             Spacer(Modifier.height(16.dp))
-            val code = addressCode(account.accountXpub, index)
+            val code = remember(account.accountXpub, index) { addressCode(account.accountXpub, index) }
             if (code == null) {
                 Text("This address's code could not be built.", color = Tokens.Danger)
             } else {
-                QrFrame { QrCode(code) }
+                QrFrame { QrCode(Qr.urForQr(code)) }
             }
             SectionHeader("Address")
             account.addresses.forEachIndexed { i, address ->
