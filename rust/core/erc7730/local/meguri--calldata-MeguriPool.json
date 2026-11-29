@@ -1,0 +1,176 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "MeguriPool",
+    "contract": {
+      "deployments": []
+    }
+  },
+  "metadata": {
+    "owner": "Meguri",
+    "contractName": "Meguri Pool (mBNB)"
+  },
+  "display": {
+    "formats": {
+      "submit()": {
+        "intent": "Stake BNB and receive mBNB",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "BNB staked",
+            "format": "amount"
+          }
+        ]
+      },
+      "requestUnlock(uint256 shareAmount)": {
+        "intent": "Start unstaking: BNB can be collected after the cooldown",
+        "fields": [
+          {
+            "path": "shareAmount",
+            "label": "mBNB given up now",
+            "format": "tokenAmount",
+            "params": {
+              "tokenPath": "@.to"
+            }
+          }
+        ]
+      },
+      "cancelUnlockRequest(uint256 index)": {
+        "intent": "Cancel an unstake request and take mBNB back",
+        "fields": [
+          {
+            "path": "index",
+            "label": "Request (position in your list)",
+            "format": "raw"
+          }
+        ]
+      },
+      "redeem(uint256 index)": {
+        "intent": "Collect the BNB of a finished unstake request",
+        "fields": [
+          {
+            "path": "index",
+            "label": "Request (position in your list)",
+            "format": "raw"
+          }
+        ]
+      },
+      "instantRedeem(uint256 shareAmount, uint256 minBnbOut)": {
+        "intent": "Unstake now for BNB, less the instant fee",
+        "fields": [
+          {
+            "path": "shareAmount",
+            "label": "mBNB given up",
+            "format": "tokenAmount",
+            "params": {
+              "tokenPath": "@.to"
+            }
+          },
+          {
+            "path": "minBnbOut",
+            "label": "Least BNB received, after the fee",
+            "format": "amount"
+          }
+        ]
+      },
+      "unstakeForExits()": {
+        "intent": "Undelegate pool stake to cover unstake requests",
+        "fields": [
+          {
+            "path": "@.from",
+            "label": "Called by (anyone may call)",
+            "format": "addressName"
+          }
+        ]
+      },
+      "claimUnbonded(address operator)": {
+        "intent": "Collect unbonded BNB from a validator into the pool",
+        "fields": [
+          {
+            "path": "operator",
+            "label": "Validator",
+            "format": "addressName"
+          }
+        ]
+      },
+      "addRewards()": {
+        "intent": "Give BNB to the pool's stakers",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "BNB given away (no mBNB in return)",
+            "format": "amount"
+          }
+        ]
+      },
+      "setAllocator(address allocator_)": {
+        "intent": "Owner: change who moves stake between validators",
+        "fields": [
+          {
+            "path": "allocator_",
+            "label": "New allocator",
+            "format": "addressName"
+          }
+        ]
+      },
+      "setMintingPaused(bool paused)": {
+        "intent": "Owner: pause or resume new staking",
+        "fields": [
+          {
+            "path": "paused",
+            "label": "New staking paused",
+            "format": "raw"
+          }
+        ]
+      },
+      "setInstantRedeemFee(uint256 fee)": {
+        "intent": "Owner: set the instant unstake fee",
+        "fields": [
+          {
+            "path": "fee",
+            "label": "New fee",
+            "format": "unit",
+            "params": {
+              "base": "%",
+              "decimals": 16
+            }
+          }
+        ]
+      },
+      "setBufferBps(uint256 bps)": {
+        "intent": "Owner: set the BNB kept undelegated",
+        "fields": [
+          {
+            "path": "bps",
+            "label": "Share of the pool kept for instant unstakes",
+            "format": "unit",
+            "params": {
+              "base": "%",
+              "decimals": 2
+            }
+          }
+        ]
+      },
+      "transferOwnership(address to)": {
+        "intent": "Owner: offer the pool's ownership to an account",
+        "fields": [
+          {
+            "path": "to",
+            "label": "Proposed owner (must accept)",
+            "format": "addressName"
+          }
+        ]
+      },
+      "acceptOwnership()": {
+        "intent": "Become the owner of the pool",
+        "fields": [
+          {
+            "path": "@.from",
+            "label": "New owner",
+            "format": "addressName"
+          }
+        ]
+      }
+    }
+  }
+}

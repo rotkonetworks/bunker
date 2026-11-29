@@ -1,0 +1,108 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "MeguriValidatorLock",
+    "contract": {
+      "deployments": []
+    }
+  },
+  "metadata": {
+    "owner": "Meguri",
+    "contractName": "Meguri Validator Lock"
+  },
+  "display": {
+    "formats": {
+      "lock(address operator, uint256 amount)": {
+        "intent": "Lock MEGU behind a validator (it shrinks over time; unlocking takes days)",
+        "fields": [
+          {
+            "path": "operator",
+            "label": "Validator",
+            "format": "addressName"
+          },
+          {
+            "path": "amount",
+            "label": "MEGU locked",
+            "format": "tokenAmount",
+            "params": {
+              "token": "$.metadata.constants.megu"
+            }
+          }
+        ]
+      },
+      "lockFor(address account, address operator, uint256 amount)": {
+        "intent": "Lock your MEGU as another account's lock",
+        "fields": [
+          {
+            "path": "account",
+            "label": "Lock owner (only they can take it back)",
+            "format": "addressName"
+          },
+          {
+            "path": "operator",
+            "label": "Validator",
+            "format": "addressName"
+          },
+          {
+            "path": "amount",
+            "label": "MEGU taken from this account",
+            "format": "tokenAmount",
+            "params": {
+              "token": "$.metadata.constants.megu"
+            }
+          }
+        ]
+      },
+      "requestUnlock(address operator, uint256 amount)": {
+        "intent": "Start unlocking MEGU: withdraw after the delay",
+        "fields": [
+          {
+            "path": "operator",
+            "label": "Validator",
+            "format": "addressName"
+          },
+          {
+            "path": "amount",
+            "label": "MEGU to unlock",
+            "format": "tokenAmount",
+            "params": {
+              "token": "$.metadata.constants.megu",
+              "threshold": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "message": "All locked"
+            }
+          }
+        ]
+      },
+      "withdraw(uint256 index)": {
+        "intent": "Withdraw MEGU from a finished unlock",
+        "fields": [
+          {
+            "path": "index",
+            "label": "Unlock (position in your list)",
+            "format": "raw"
+          }
+        ]
+      },
+      "sync(address operator)": {
+        "intent": "Update a validator's lock total (moves no tokens)",
+        "fields": [
+          {
+            "path": "operator",
+            "label": "Validator",
+            "format": "addressName"
+          }
+        ]
+      },
+      "recycle()": {
+        "intent": "Send the lock's shed MEGU back to the auction",
+        "fields": [
+          {
+            "path": "@.from",
+            "label": "Called by (anyone may call)",
+            "format": "addressName"
+          }
+        ]
+      }
+    }
+  }
+}

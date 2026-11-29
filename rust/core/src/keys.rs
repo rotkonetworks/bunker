@@ -184,6 +184,17 @@ impl AccountPub {
         Ok(parsed)
     }
 
+    /// Compressed public key of m/44'/60'/0'/0/index, from public data only.
+    pub fn public_key(&self, index: u32) -> Result<[u8; 33]> {
+        if index > MAX_INDEX {
+            return Err(BunkerError::wrong_account("Address index is out of range."));
+        }
+        let fail = |_| BunkerError::internal("Key derivation failed.");
+        let child = self.xpub.derive_child(ChildNumber(0)).map_err(fail)?;
+        let child = child.derive_child(ChildNumber(index)).map_err(fail)?;
+        Ok(child.to_bytes())
+    }
+
     /// Address of m/44'/60'/0'/0/index, derived from public data only.
     pub fn address(&self, index: u32) -> Result<[u8; 20]> {
         if index > MAX_INDEX {

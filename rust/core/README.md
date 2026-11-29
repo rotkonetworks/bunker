@@ -203,6 +203,7 @@ fun bip39EnglishWords(): List<String>                            // the 2048 BIP
 fun deriveAddress(mnemonic: String, index: UInt): String         // EIP-55, m/44'/60'/0'/0/index
 fun masterFingerprint(mnemonic: String): String                  // 8 hex chars
 fun exportAccount(mnemonic: String, maxFragmentLen: UInt): UrEncoder          // ur:crypto-hdkey
+fun exportAddress(accountXpub: String, index: UInt): String                  // ur:crypto-hdkey for one address: public key, full path, fingerprint; no chain code
 fun accountXpub(mnemonic: String): String                        // "[fp/44'/60'/0']xpub...", public
 fun reviewSignRequest(mnemonic: String, requestCbor: ByteArray, testnet: Boolean): TxReview
 fun reviewSignRequestPublic(accountXpub: String, requestCbor: ByteArray, testnet: Boolean): TxReview
@@ -433,6 +434,41 @@ Router descriptor's `nativeCurrencyAddress` names both WBNBs; `erc7730.rs`
 (unknown) token on the other. The v3 SwapRouter and PancakeSwap's
 Permit2 have the same address on both chains, so for them only the chain id
 and the Testnet setting tell the chains apart.
+
+Written but not registered: Meguri (liquid staking; `MeguriPool`, which is
+also the mBNB token, `ValidatorLock` and `MeguAuction`).
+`erc7730/local/meguri--calldata-MeguriPool.json`, `...-ValidatorLock.json`
+and `...-MeguAuction.json` have an empty `deployments` list and are not in
+`FILES`, so nothing of them is compiled into the library and Bunker refuses
+every Meguri call (an mBNB or MEGU `transfer`/`approve` is the ERC-20
+handler's, as for any token). The contracts are not on chain 56 or 97 yet.
+They exist only on a local fork, deployed from a well-known test key: on the
+real chains anyone could put another contract at those addresses, and Bunker
+would label it Meguri. Once Meguri is deployed, `erc7730/meguri-deploy.sh
+<chain id> <pool> <lock> <auction> <megu>` writes the addresses into the
+three files (and the MEGU address into the lock's `metadata.constants`, which
+its `tokenAmount` fields name with `token`) and prints the remaining steps:
+the `eth_getCode` and cross-reference checks, the `FILES`, `LOCAL_FILES` and
+`SUPPORTED` entries, mBNB and MEGU for the built-in token table, and this
+table's rows.
+
+| Descriptor (not registered) | Functions it will show |
+|---|---|
+| Meguri Pool (mBNB) | submit, requestUnlock, cancelUnlockRequest, redeem, instantRedeem, unstakeForExits, claimUnbonded, addRewards, setAllocator, setMintingPaused, setInstantRedeemFee, setBufferBps, transferOwnership, acceptOwnership |
+| Meguri Validator Lock | lock, lockFor, requestUnlock (the uint256 maximum reads "All locked MEGU"), withdraw, sync, recycle |
+| Meguri MEGU Auction | bid, claim, claimAndLock, recycle, sweep |
+
+Their function signatures and parameter names are those of `forge inspect
+<Contract> abi` in the Meguri repository; `erc7730::tests::meguri_*` bind the
+files to made-up addresses (on chain 31337, which Bunker never signs for)
+and check the selectors against forge's,
+the whole review of every function (calldata from `cast calldata` and from
+the Meguri site's viem encoder, `tests/meguri_vectors.txt`), and the
+refusals. Left out on purpose: the pool's ERC-20 functions (the ERC-20
+handler shows them) and `executeRound` (signed by the allocator's threshold
+key, and its `moves[]` would need iteration). A function without arguments
+or BNB (`unstakeForExits`, `sweep`, `acceptOwnership`) shows the caller,
+`@.from`, because a descriptor function must show at least one field.
 
 - **Routes:** a V2 `address[] path` shows its first and last token as the
   amounts' tokens, and every element (`path[0]`, `path[1]`, ...) in the

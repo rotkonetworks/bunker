@@ -1799,9 +1799,19 @@ fn find(
     to: &[u8; 20],
     selector: [u8; 4],
 ) -> Option<(&'static Descriptor, &'static Function)> {
-    let reg = registry().ok()?;
-    let d = reg
-        .descriptors
+    find_in(&registry().ok()?.descriptors, chain_id, to, selector)
+}
+
+/// The descriptor bound to `(chain_id, to)` and its function with `selector`.
+/// Apart from [`find`], only tests call it, with descriptors that are not in
+/// the registry yet.
+fn find_in<'a>(
+    descriptors: &'a [Descriptor],
+    chain_id: u64,
+    to: &[u8; 20],
+    selector: [u8; 4],
+) -> Option<(&'a Descriptor, &'a Function)> {
+    let d = descriptors
         .iter()
         .find(|d| d.deployments.contains(&(chain_id, *to)))?;
     let f = d.functions.iter().find(|f| f.selector == selector)?;
@@ -2299,6 +2309,7 @@ mod tests {
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .filter(|n| n != "LICENSE" && !n.contains("eip712"))
+            .filter(|n| MEGURI_PENDING.iter().all(|(p, _)| p != n))
             .collect();
         on_disk.sort();
         let mut local: Vec<String> = LOCAL_FILES.iter().map(|n| n.to_string()).collect();
@@ -3101,5 +3112,753 @@ mod tests {
             }}
         });
         assert!(build_descriptor("dup", root).is_err());
+    }
+
+    // ---- Meguri: written, not registered ---------------------------------------
+
+    /// Meguri's descriptors (`erc7730/local/`). The contracts are not on chain
+    /// 56 or 97 yet, so the files have no deployment and are not in [`FILES`]:
+    /// they are read here, in the tests, and nowhere in the library.
+    /// `erc7730/meguri-deploy.sh` writes the addresses and prints how to
+    /// register the files. Until then the tests bind them to made-up addresses
+    /// and run calls through the code registered descriptors go through
+    /// ([`build_descriptor`], [`find_in`], [`render_with`]).
+    const MEGURI_PENDING: &[(&str, &str)] = &[
+        (
+            MEGURI_POOL,
+            include_str!("../erc7730/local/meguri--calldata-MeguriPool.json"),
+        ),
+        (
+            MEGURI_LOCK,
+            include_str!("../erc7730/local/meguri--calldata-ValidatorLock.json"),
+        ),
+        (
+            MEGURI_AUCTION,
+            include_str!("../erc7730/local/meguri--calldata-MeguAuction.json"),
+        ),
+    ];
+    const MEGURI_POOL: &str = "meguri--calldata-MeguriPool.json";
+    const MEGURI_LOCK: &str = "meguri--calldata-ValidatorLock.json";
+    const MEGURI_AUCTION: &str = "meguri--calldata-MeguAuction.json";
+
+    /// Calldata from Foundry's `cast calldata` and from the Meguri site's own
+    /// encoder (viem); see the file's header.
+    const MEGURI_VECTORS: &str = include_str!("../tests/meguri_vectors.txt");
+
+    /// Made-up addresses of the vectors: "Meguri" in ASCII, then a number.
+    const M_POOL: [u8; 20] = crate::display::hex20("4d65677572690000000000000000000000000001");
+    const M_LOCK: [u8; 20] = crate::display::hex20("4d65677572690000000000000000000000000002");
+    const M_AUCTION: [u8; 20] = crate::display::hex20("4d65677572690000000000000000000000000003");
+    const M_MEGU: [u8; 20] = crate::display::hex20("4d65677572690000000000000000000000000004");
+    /// The chain the tests bind them on: anvil's default chain id, which
+    /// Bunker never signs for. Not 56 or 97, so the made-up mBNB and MEGU
+    /// cannot clash with the built-in token tables once the real ones are in.
+    const M_CHAIN: u64 = 31337;
+    const M_FROM: [u8; 20] = [0xaa; 20];
+    const M_FROM_TEXT: &str = "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa (this account)";
+    const M_VALIDATOR: &str = "0x2222222222222222222222222222222222222222";
+    const M_OTHER: &str = "0x3333333333333333333333333333333333333333";
+    const M_POOL_TEXT: &str = "Meguri Pool (mBNB) 0x4d65677572690000000000000000000000000001";
+    const M_LOCK_TEXT: &str = "Meguri Validator Lock 0x4D65677572690000000000000000000000000002";
+    const M_AUCTION_TEXT: &str = "Meguri MEGU Auction 0x4d65677572690000000000000000000000000003";
+
+    type ForgeFunction = (&'static str, u32, bool);
+
+    /// Every state-changing external function of the three contracts:
+    /// (signature with the parameter names of `forge inspect <Contract> abi`,
+    /// selector from `forge inspect <Contract> methodIdentifiers`, whether the
+    /// descriptor has it). forge 1.9.0, contracts/ of the Meguri repository,
+    /// 2026-11-29. Left out of the pool's descriptor: the ERC-20 functions
+    /// (the ERC-20 handler runs first and shows them) and `executeRound`
+    /// (signed by the allocator's threshold key, never by Bunker).
+    const MEGURI_FORGE: &[(&str, &[ForgeFunction])] = &[
+        (
+            MEGURI_POOL,
+            &[
+                ("acceptOwnership()", 0x79ba5097, true),
+                ("addRewards()", 0x14d6aed0, true),
+                ("approve(address spender, uint256 value)", 0x095ea7b3, false),
+                ("cancelUnlockRequest(uint256 index)", 0x1610247b, true),
+                ("claimUnbonded(address operator)", 0x1ddea745, true),
+                (
+                    "executeRound(uint256 roundBlock, bytes32 allocationHash, (address from, address to, uint256 amount)[] moves)",
+                    0xc9998e3f,
+                    false,
+                ),
+                (
+                    "instantRedeem(uint256 shareAmount, uint256 minBnbOut)",
+                    0x1cdca994,
+                    true,
+                ),
+                ("redeem(uint256 index)", 0xdb006a75, true),
+                ("requestUnlock(uint256 shareAmount)", 0xc9d2ff9d, true),
+                ("setAllocator(address allocator_)", 0xbf83f2a2, true),
+                ("setBufferBps(uint256 bps)", 0xa794dc77, true),
+                ("setInstantRedeemFee(uint256 fee)", 0xf28623e5, true),
+                ("setMintingPaused(bool paused)", 0xad13419d, true),
+                ("submit()", 0x5bcb2fc6, true),
+                ("transfer(address to, uint256 value)", 0xa9059cbb, false),
+                (
+                    "transferFrom(address from, address to, uint256 value)",
+                    0x23b872dd,
+                    false,
+                ),
+                ("transferOwnership(address to)", 0xf2fde38b, true),
+                ("unstakeForExits()", 0x57e4235d, true),
+            ],
+        ),
+        (
+            MEGURI_LOCK,
+            &[
+                ("lock(address operator, uint256 amount)", 0x282d3fdf, true),
+                (
+                    "lockFor(address account, address operator, uint256 amount)",
+                    0xf9d78c77,
+                    true,
+                ),
+                (
+                    "requestUnlock(address operator, uint256 amount)",
+                    0xde207035,
+                    true,
+                ),
+                ("recycle()", 0x0f23cbaa, true),
+                ("sync(address operator)", 0xa5841194, true),
+                ("withdraw(uint256 index)", 0x2e1a7d4d, true),
+            ],
+        ),
+        (
+            MEGURI_AUCTION,
+            &[
+                ("bid()", 0x1998aeef, true),
+                ("claim(uint256 day)", 0x379607f5, true),
+                (
+                    "claimAndLock(uint256 day, address operator)",
+                    0x398c0ba2,
+                    true,
+                ),
+                ("recycle(uint256 amount)", 0xdd1c35bc, true),
+                ("sweep()", 0x35faa416, true),
+            ],
+        ),
+    ];
+
+    /// The three descriptors as they would load once registered: bound to the
+    /// made-up addresses on [`M_CHAIN`], with the MEGU token constant filled in.
+    fn meguri() -> Vec<Descriptor> {
+        MEGURI_PENDING
+            .iter()
+            .zip([M_POOL, M_LOCK, M_AUCTION])
+            .map(|((name, text), addr)| {
+                let mut root: Value = serde_json::from_str(text).unwrap();
+                root["context"]["contract"]["deployments"] =
+                    json!([{"chainId": M_CHAIN, "address": hex(&addr)}]);
+                if *name == MEGURI_LOCK || *name == MEGURI_AUCTION {
+                    root["metadata"]["constants"] = json!({"megu": hex(&M_MEGU)});
+                }
+                build_descriptor(name, root).unwrap()
+            })
+            .collect()
+    }
+
+    struct MeguriVector {
+        to: [u8; 20],
+        value: U256,
+        data: Vec<u8>,
+    }
+
+    fn meguri_vector(name: &str) -> MeguriVector {
+        let line = MEGURI_VECTORS
+            .lines()
+            .find(|l| l.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("no vector {name}"));
+        let p: Vec<&str> = line.split_whitespace().collect();
+        MeguriVector {
+            to: parse_address(p[1]).unwrap(),
+            value: parse_u256(p[2]).unwrap(),
+            data: ::hex::decode(p[3].strip_prefix("0x").unwrap()).unwrap(),
+        }
+    }
+
+    fn meguri_vector_names() -> Vec<&'static str> {
+        MEGURI_VECTORS
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+            .map(|l| l.split_whitespace().next().unwrap())
+            .collect()
+    }
+
+    /// What `display::describe_call` does with a registered descriptor: the
+    /// earlier handlers pass on the call, then the function bound to
+    /// `(chain, to, selector)` is rendered. None when nothing is bound, which
+    /// `describe_call` turns into its "cannot show (function 0x...)" refusal.
+    fn meguri_describe(
+        ds: &[Descriptor],
+        chain_id: u64,
+        to: [u8; 20],
+        v: &MeguriVector,
+        data: &[u8],
+        tokens: &Tokens,
+    ) -> Option<Result<CallDisplay>> {
+        use crate::display::{CallHandler, Erc20Handler};
+        use crate::universal_router::UniversalRouterHandler;
+        let call = Call {
+            chain_id,
+            from: M_FROM,
+            to,
+            value: v.value,
+            data,
+            tokens,
+        };
+        let earlier: [&dyn CallHandler; 3] =
+            [&Erc20Handler, &UniversalRouterHandler, &MulticallHandler];
+        assert!(earlier
+            .iter()
+            .all(|h| !h.matches(chain_id, &to, call.selector())));
+        let (d, f) = find_in(ds, chain_id, &to, call.selector())?;
+        Some(render_with(d, f, &call))
+    }
+
+    /// A token list naming the made-up mBNB and MEGU, as Bunker will know them
+    /// once they are deployed (built in, or from the signed list).
+    fn meguri_tokens() -> crate::tokenlist::TokenList {
+        use crate::tokenlist::tests::{entry, list};
+        let mut mbnb = entry(0, "mBNB", 18);
+        mbnb.address = M_POOL;
+        let mut megu = entry(0, "MEGU", 18);
+        megu.address = M_MEGU;
+        list(M_CHAIN, 7, vec![mbnb, megu])
+    }
+
+    fn meguri_show_with(name: &str, tokens: &Tokens) -> CallDisplay {
+        let v = meguri_vector(name);
+        meguri_describe(&meguri(), M_CHAIN, v.to, &v, &v.data, tokens)
+            .unwrap_or_else(|| panic!("{name}: no descriptor function"))
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    fn meguri_show(name: &str) -> CallDisplay {
+        let l = meguri_tokens();
+        meguri_show_with(name, &Tokens::with_list(Some(&l), M_CHAIN))
+    }
+
+    /// The whole review of one call: title, Protocol, Contract, the fields in
+    /// order, nothing in the details and no warning.
+    fn assert_meguri(name: &str, title: &str, contract: &str, want: &[(&str, &str)]) {
+        let d = meguri_show(name);
+        assert_eq!(d.title, title, "{name}");
+        let got: Vec<(&str, &str)> = d
+            .fields
+            .iter()
+            .map(|f| (f.label.as_str(), f.value.as_str()))
+            .collect();
+        let mut all = vec![("Protocol", "Meguri"), ("Contract", contract)];
+        all.extend_from_slice(want);
+        assert_eq!(got, all, "{name}");
+        assert!(d.details.is_empty(), "{name}: {:?}", d.details);
+        assert!(d.warnings.is_empty(), "{name}: {:?}", d.warnings);
+    }
+
+    #[test]
+    fn meguri_files_are_not_registered() {
+        for (name, text) in MEGURI_PENDING {
+            assert!(FILES.iter().all(|(n, _)| n != name), "{name}");
+            let root: Value = serde_json::from_str(text).unwrap();
+            assert!(root["$schema"]
+                .as_str()
+                .unwrap()
+                .ends_with("erc7730-v2.schema.json"));
+            assert_eq!(root["context"]["contract"]["deployments"], json!([]));
+            // No token address is written before the token exists.
+            assert!(root.pointer("/metadata/constants").is_none(), "{name}");
+            let d = build_descriptor(name, root).unwrap();
+            assert!(d.deployments.is_empty());
+            assert_eq!(d.owner, "Meguri");
+            // Without the MEGU address the lock's amounts are refused, not
+            // shown against a placeholder.
+            for f in &d.functions {
+                let uses_megu = (*name == MEGURI_LOCK
+                    && ["lock", "lockFor", "requestUnlock"].contains(&fn_name(f)))
+                    || (*name == MEGURI_AUCTION && f.key.starts_with("recycle("));
+                match compile(&d, f) {
+                    Ok(_) => assert!(!uses_megu, "{name} {}", f.key),
+                    Err(e) => assert!(
+                        uses_megu && e.contains("constant megu is not defined"),
+                        "{name} {}: {e}",
+                        f.key
+                    ),
+                }
+            }
+        }
+        assert!(descriptors().unwrap().iter().all(|d| d.owner != "Meguri"));
+        // So every vector is refused today, on either chain, except the mBNB
+        // transfer, which is the ERC-20 handler's.
+        for name in meguri_vector_names() {
+            let v = meguri_vector(name);
+            for chain_id in [56, 97] {
+                let r = crate::display::describe_call(&Call {
+                    chain_id,
+                    from: M_FROM,
+                    to: v.to,
+                    value: v.value,
+                    data: &v.data,
+                    tokens: &Tokens::builtin(),
+                });
+                if name == "cast_pool_erc20_transfer" {
+                    assert_eq!(r.unwrap().title, "Send token", "{name}");
+                } else {
+                    assert!(
+                        r.unwrap_err().message().contains("cannot show (function"),
+                        "{name}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Bunker's selectors, computed from the descriptor keys, are forge's, and
+    /// each descriptor has exactly the state-changing functions of its
+    /// contract apart from the ones left out on purpose.
+    #[test]
+    fn meguri_selectors_match_forge() {
+        let ds = meguri();
+        assert_eq!(ds.len(), MEGURI_FORGE.len());
+        for (d, (file, functions)) in ds.iter().zip(MEGURI_FORGE) {
+            assert_eq!(d.file, *file);
+            for (sig, selector, _) in *functions {
+                let (name, ps) = parse_signature(sig).unwrap();
+                let canonical = format!(
+                    "{name}({})",
+                    ps.iter()
+                        .map(|p| p.ty.canonical())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                );
+                assert_eq!(
+                    keccak256(canonical.as_bytes())[..4],
+                    selector.to_be_bytes(),
+                    "{sig}"
+                );
+            }
+            let mut got: Vec<(&str, [u8; 4])> = d
+                .functions
+                .iter()
+                .map(|f| (f.key.as_str(), f.selector))
+                .collect();
+            got.sort();
+            let mut want: Vec<(&str, [u8; 4])> = functions
+                .iter()
+                .filter(|(_, _, described)| *described)
+                .map(|(sig, selector, _)| (*sig, selector.to_be_bytes()))
+                .collect();
+            want.sort();
+            assert_eq!(got, want, "{file}");
+            // Every function is one Bunker fully supports.
+            for (key, r) in support_report(d) {
+                assert!(r.is_ok(), "{file} {key}: {r:?}");
+            }
+        }
+    }
+
+    /// The pool is an ERC-20 and the ERC-20 handler runs first: no function of
+    /// the three descriptors may sit behind it or another earlier handler.
+    #[test]
+    fn meguri_functions_are_not_shadowed() {
+        use crate::display::{CallHandler, Erc20Handler};
+        use crate::universal_router::{deployments, UniversalRouterHandler};
+        for d in &meguri() {
+            for chain in [56, 97] {
+                let to = d.deployments[0].1;
+                assert!(deployments(chain).iter().all(|(a, _, _)| *a != to));
+                for f in &d.functions {
+                    assert!(
+                        !Erc20Handler.matches(chain, &to, f.selector)
+                            && !UniversalRouterHandler.matches(chain, &to, f.selector)
+                            && !MulticallHandler.matches(chain, &to, f.selector),
+                        "{} {}",
+                        d.file,
+                        f.canonical
+                    );
+                }
+            }
+        }
+        // The five ERC-20 selectors, by name.
+        for sig in [
+            "transfer(address,uint256)",
+            "approve(address,uint256)",
+            "transferFrom(address,address,uint256)",
+            "increaseAllowance(address,uint256)",
+            "decreaseAllowance(address,uint256)",
+        ] {
+            let h = keccak256(sig.as_bytes());
+            assert!(Erc20Handler.matches(M_CHAIN, &M_POOL, [h[0], h[1], h[2], h[3]]));
+            for d in &meguri() {
+                assert!(
+                    d.functions.iter().all(|f| f.selector[..] != h[..4]),
+                    "{sig}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn meguri_pool_staking_calls() {
+        // Each of the site's five calls, from cast and from the site's encoder.
+        for enc in ["cast", "viem"] {
+            let name = |n: &str| format!("{enc}_pool_{n}");
+            assert_meguri(
+                &name("submit"),
+                "Stake BNB and receive mBNB",
+                M_POOL_TEXT,
+                &[("BNB staked", "1.5 BNB")],
+            );
+            assert_meguri(
+                &name("request_unlock"),
+                "Start unstaking: BNB can be collected after the cooldown",
+                M_POOL_TEXT,
+                &[("mBNB given up now", "2.5 mBNB (token list #7)")],
+            );
+            assert_meguri(
+                &name("cancel_unlock_request"),
+                "Cancel an unstake request and take mBNB back",
+                M_POOL_TEXT,
+                &[("Request (position in your list)", "3")],
+            );
+            assert_meguri(
+                &name("redeem"),
+                "Collect the BNB of a finished unstake request",
+                M_POOL_TEXT,
+                &[("Request (position in your list)", "0")],
+            );
+            assert_meguri(
+                &name("instant_redeem"),
+                "Unstake now for BNB, less the instant fee",
+                M_POOL_TEXT,
+                &[
+                    ("mBNB given up", "1 mBNB (token list #7)"),
+                    ("Least BNB received, after the fee", "0.99 BNB"),
+                ],
+            );
+        }
+        for n in [
+            "submit",
+            "request_unlock",
+            "cancel_unlock_request",
+            "redeem",
+            "instant_redeem",
+        ] {
+            assert_eq!(
+                meguri_vector(&format!("cast_pool_{n}")).data,
+                meguri_vector(&format!("viem_pool_{n}")).data,
+                "{n}"
+            );
+        }
+        // The attached BNB and the amounts have their kinds.
+        let d = meguri_show("viem_pool_submit");
+        assert_eq!(d.fields[2].kind, FieldKind::Amount);
+        let d = meguri_show("viem_pool_instant_redeem");
+        assert_eq!(d.fields[2].kind, FieldKind::TokenAmount);
+        assert_eq!(d.fields[3].kind, FieldKind::Amount);
+
+        // Until mBNB is in Bunker's token table or the signed list, its
+        // amounts are raw integers with the pool's address and a warning.
+        for (name, raw) in [
+            ("viem_pool_request_unlock", "2500000000000000000"),
+            ("viem_pool_instant_redeem", "1000000000000000000"),
+        ] {
+            let d = meguri_show_with(name, &Tokens::builtin());
+            assert_eq!(
+                d.fields[2].value,
+                format!(
+                    "{raw} raw units of unknown token 0x4d65677572690000000000000000000000000001"
+                )
+            );
+            assert_eq!(d.warnings.len(), 1);
+            assert!(d.warnings[0].contains("not in Bunker's token list"));
+        }
+    }
+
+    #[test]
+    fn meguri_pool_keeper_and_owner_calls() {
+        assert_meguri(
+            "cast_pool_unstake_for_exits",
+            "Undelegate pool stake to cover unstake requests",
+            M_POOL_TEXT,
+            &[("Called by (anyone may call)", M_FROM_TEXT)],
+        );
+        assert_meguri(
+            "cast_pool_claim_unbonded",
+            "Collect unbonded BNB from a validator into the pool",
+            M_POOL_TEXT,
+            &[("Validator", M_VALIDATOR)],
+        );
+        assert_meguri(
+            "cast_pool_add_rewards",
+            "Give BNB to the pool's stakers",
+            M_POOL_TEXT,
+            &[("BNB given away (no mBNB in return)", "0.25 BNB")],
+        );
+        assert_meguri(
+            "cast_pool_set_allocator",
+            "Owner: change who moves stake between validators",
+            M_POOL_TEXT,
+            &[("New allocator", M_OTHER)],
+        );
+        assert_meguri(
+            "cast_pool_set_minting_paused",
+            "Owner: pause or resume new staking",
+            M_POOL_TEXT,
+            &[("New staking paused", "true")],
+        );
+        assert_meguri(
+            "cast_pool_set_minting_unpaused",
+            "Owner: pause or resume new staking",
+            M_POOL_TEXT,
+            &[("New staking paused", "false")],
+        );
+        assert_meguri(
+            "cast_pool_set_instant_redeem_fee",
+            "Owner: set the instant unstake fee",
+            M_POOL_TEXT,
+            &[("New fee", "0.5 %")],
+        );
+        assert_meguri(
+            "cast_pool_set_buffer_bps",
+            "Owner: set the BNB kept undelegated",
+            M_POOL_TEXT,
+            &[("Share of the pool kept for instant unstakes", "5 %")],
+        );
+        assert_meguri(
+            "cast_pool_transfer_ownership",
+            "Owner: offer the pool's ownership to an account",
+            M_POOL_TEXT,
+            &[("Proposed owner (must accept)", M_OTHER)],
+        );
+        assert_meguri(
+            "cast_pool_accept_ownership",
+            "Become the owner of the pool",
+            M_POOL_TEXT,
+            &[("New owner", M_FROM_TEXT)],
+        );
+    }
+
+    #[test]
+    fn meguri_lock_calls() {
+        assert_meguri(
+            "cast_lock_lock",
+            "Lock MEGU behind a validator (it shrinks over time; unlocking takes days)",
+            M_LOCK_TEXT,
+            &[
+                ("Validator", M_VALIDATOR),
+                ("MEGU locked", "1000 MEGU (token list #7)"),
+            ],
+        );
+        assert_meguri(
+            "cast_lock_lock_for",
+            "Lock your MEGU as another account's lock",
+            M_LOCK_TEXT,
+            &[
+                ("Lock owner (only they can take it back)", M_OTHER),
+                ("Validator", M_VALIDATOR),
+                ("MEGU taken from this account", "250 MEGU (token list #7)"),
+            ],
+        );
+        let d = meguri_show("cast_lock_lock_for_self");
+        assert_eq!(d.fields[2].value, M_FROM_TEXT);
+        assert_meguri(
+            "cast_lock_request_unlock",
+            "Start unlocking MEGU: withdraw after the delay",
+            M_LOCK_TEXT,
+            &[
+                ("Validator", M_VALIDATOR),
+                ("MEGU to unlock", "400 MEGU (token list #7)"),
+            ],
+        );
+        // the uint256 maximum means "all of it": upkeep changes the figure daily
+        let d = meguri_show("cast_lock_request_unlock_all");
+        assert_eq!(d.title, "Start unlocking MEGU: withdraw after the delay");
+        assert_eq!(
+            d.fields[3].value,
+            "All locked MEGU (0x4D65677572690000000000000000000000000004) (token list #7)"
+        );
+        // Bunker says it is showing words in place of the number
+        assert_eq!(d.warnings.len(), 1);
+        assert!(d.warnings[0].contains("MEGU to unlock is shown as \"All locked\""));
+        assert_meguri(
+            "cast_lock_recycle",
+            "Send the lock's shed MEGU back to the auction",
+            M_LOCK_TEXT,
+            &[("Called by (anyone may call)", M_FROM_TEXT)],
+        );
+        assert_meguri(
+            "cast_lock_withdraw",
+            "Withdraw MEGU from a finished unlock",
+            M_LOCK_TEXT,
+            &[("Unlock (position in your list)", "2")],
+        );
+        assert_meguri(
+            "cast_lock_sync",
+            "Update a validator's lock total (moves no tokens)",
+            M_LOCK_TEXT,
+            &[("Validator", M_VALIDATOR)],
+        );
+        // MEGU is the descriptor's constant, not `@.to`: unknown to Bunker, it
+        // is a raw integer with the MEGU address (not the lock's) and a warning.
+        let d = meguri_show_with("cast_lock_lock", &Tokens::builtin());
+        assert_eq!(
+            d.fields[3].value,
+            "1000000000000000000000 raw units of unknown token 0x4D65677572690000000000000000000000000004"
+        );
+        assert_eq!(d.fields[3].kind, FieldKind::TokenAmount);
+        assert!(d.warnings[0].contains("not in Bunker's token list"));
+    }
+
+    #[test]
+    fn meguri_auction_calls() {
+        assert_meguri(
+            "cast_auction_bid",
+            "Bid BNB for a share of today's MEGU",
+            M_AUCTION_TEXT,
+            &[("BNB bid (cannot be taken back)", "0.75 BNB")],
+        );
+        assert_eq!(
+            meguri_show("cast_auction_bid").fields[2].kind,
+            FieldKind::Amount
+        );
+        assert_meguri(
+            "cast_auction_claim",
+            "Take the MEGU won on a finished auction day",
+            M_AUCTION_TEXT,
+            &[("Auction day (days since 1970-01-01)", "20786")],
+        );
+        assert_meguri(
+            "cast_auction_claim_and_lock",
+            "Take MEGU won and lock it behind a validator",
+            M_AUCTION_TEXT,
+            &[
+                ("Auction day (days since 1970-01-01)", "20786"),
+                ("Validator (unlocking takes days)", M_VALIDATOR),
+            ],
+        );
+        assert_meguri(
+            "cast_auction_recycle",
+            "Give MEGU back to the auction to be sold again",
+            M_AUCTION_TEXT,
+            &[(
+                "MEGU given up (nothing in return)",
+                "12.5 MEGU (token list #7)",
+            )],
+        );
+        assert_meguri(
+            "cast_auction_sweep",
+            "Send the auction's BNB to the pool and treasury",
+            M_AUCTION_TEXT,
+            &[("Called by (anyone may call)", M_FROM_TEXT)],
+        );
+    }
+
+    /// Every vector has a test above, apart from the two that are refused.
+    #[test]
+    fn meguri_refusals() {
+        let ds = meguri();
+        let tokens = Tokens::builtin();
+        let shown: Vec<&str> = meguri_vector_names()
+            .into_iter()
+            .filter(|n| !["cast_pool_execute_round", "cast_pool_erc20_transfer"].contains(n))
+            .collect();
+        assert_eq!(shown.len(), 33);
+        for name in &shown {
+            let v = meguri_vector(name);
+            let at =
+                |chain_id, to, data: &[u8]| meguri_describe(&ds, chain_id, to, &v, data, &tokens);
+            assert!(at(M_CHAIN, v.to, &v.data).unwrap().is_ok(), "{name}");
+            // Wrong chain: the deployment is bound on one chain only.
+            for chain_id in [56, 97, 1] {
+                assert!(at(chain_id, v.to, &v.data).is_none(), "{name}");
+            }
+            // Wrong address: another Meguri contract, the token, a stranger.
+            for to in [M_POOL, M_LOCK, M_AUCTION, M_MEGU, [0x11; 20]] {
+                if to != v.to {
+                    assert!(at(M_CHAIN, to, &v.data).is_none(), "{name}");
+                }
+            }
+            // Unknown selector on the right contract.
+            let mut data = v.data.clone();
+            data[..4].copy_from_slice(&[0xde, 0xad, 0xbe, 0xef]);
+            assert!(at(M_CHAIN, v.to, &data).is_none(), "{name}");
+            // Trailing bytes, with or without arguments in front.
+            for extra in [&[0u8][..], &[0u8; 4][..], &[0u8; 32][..]] {
+                let mut data = v.data.clone();
+                data.extend_from_slice(extra);
+                let e = at(M_CHAIN, v.to, &data).unwrap().unwrap_err();
+                assert!(e.message().contains("canonical"), "{name}: {e}");
+            }
+            // Cut short.
+            if v.data.len() > 4 {
+                let cut = &v.data[..v.data.len() - 1];
+                assert!(at(M_CHAIN, v.to, cut).unwrap().is_err(), "{name}");
+            }
+        }
+        // executeRound is not in the descriptor.
+        let v = meguri_vector("cast_pool_execute_round");
+        assert!(meguri_describe(&ds, M_CHAIN, v.to, &v, &v.data, &tokens).is_none());
+        // A dirty address word and a bool that is not 0 or 1 are refused.
+        let v = meguri_vector("cast_pool_claim_unbonded");
+        let mut data = v.data.clone();
+        data[4] = 1;
+        assert!(meguri_describe(&ds, M_CHAIN, v.to, &v, &data, &tokens)
+            .unwrap()
+            .is_err());
+        let v = meguri_vector("cast_pool_set_minting_paused");
+        let mut data = v.data.clone();
+        data[35] = 2;
+        assert!(meguri_describe(&ds, M_CHAIN, v.to, &v, &data, &tokens)
+            .unwrap()
+            .is_err());
+    }
+
+    /// As [`every_argument_is_on_the_review`], for the three descriptors:
+    /// every argument is a shown field, so nothing is left to the details.
+    #[test]
+    fn meguri_every_argument_is_shown() {
+        let l = meguri_tokens();
+        let mut checked = 0;
+        for d in &meguri() {
+            for f in &d.functions {
+                let (_, plans) = compile(d, f).unwrap();
+                let mut n = 0;
+                let values: Vec<AbiValue> =
+                    f.params.iter().map(|p| sample(&p.ty, &mut n)).collect();
+                let mut data = f.selector.to_vec();
+                data.extend(abi::encode(&values));
+                let call = Call {
+                    chain_id: M_CHAIN,
+                    from: M_FROM,
+                    to: d.deployments[0].1,
+                    value: U256::from_u64(1),
+                    data: &data,
+                    tokens: &Tokens::with_list(Some(&l), M_CHAIN),
+                };
+                let r = render_covered(d, f, &call)
+                    .unwrap_or_else(|e| panic!("{} {}: {e}", d.file, f.key));
+                let mut want = Vec::new();
+                for (i, (p, v)) in f.params.iter().zip(&values).enumerate() {
+                    leaf_paths("", p.name.as_deref(), i, &p.ty, v, &mut want);
+                }
+                assert_eq!(r.covered, want, "{} {}", d.file, f.key);
+                assert!(r.display.details.is_empty(), "{} {}", d.file, f.key);
+                assert_eq!(plans.len(), r.display.fields.len() - 2);
+                // A payable function shows the BNB sent with it.
+                let payable = ["submit", "addRewards", "bid"].contains(&fn_name(f));
+                assert_eq!(
+                    plans.iter().any(|p| p.path == Path::Value),
+                    payable,
+                    "{} {}",
+                    d.file,
+                    f.key
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 25);
     }
 }

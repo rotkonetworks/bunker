@@ -216,7 +216,7 @@ impl UrDecoder {
         }
         let Some(limits) = limits_of(&ty) else {
             return Err(qr(&format!(
-                "This QR code is a {ty}; Bunker reads only eth-sign-request codes from MetaMask or Rabby, \
+                "This QR code is a {ty}; Bunker reads only eth-sign-request codes from a wallet or website, \
                  and signed bunker-token-list codes."
             )));
         };

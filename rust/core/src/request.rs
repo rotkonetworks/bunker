@@ -85,6 +85,38 @@ pub fn account_hdkey_cbor<S: AsRef<[u8]> + ?Sized>(seed: &S) -> Result<Vec<u8>> 
     Ok(w.0)
 }
 
+/// CBOR of a `crypto-hdkey` for the single key m/44'/60'/0'/0/`index`: the
+/// public key with its full path and the wallet's fingerprint, and no chain
+/// code, so nothing else can be derived from it. A website paired with this
+/// learns one address; one paired with [`account_hdkey_cbor`] can derive every
+/// address of the key set. Sign requests name the same path either way.
+/// MetaMask's QR keyring needs the derivable form and does not take this one.
+pub fn address_hdkey_cbor(account: &AccountPub, index: u32) -> Result<Vec<u8>> {
+    let key = account.public_key(index)?;
+    let mut w = Writer::new();
+    w.map(5);
+    w.uint(2).bool(false); // is-private
+    w.uint(3).bytes(&key); // key-data
+    w.uint(5).tag(TAG_COININFO).map(1).uint(1).uint(60); // use-info: ETH coin type
+    w.uint(6).tag(TAG_KEYPATH).map(3); // origin: the key's own path
+    w.uint(1)
+        .array(10)
+        .uint(44)
+        .bool(true)
+        .uint(60)
+        .bool(true)
+        .uint(0)
+        .bool(true)
+        .uint(0)
+        .bool(false)
+        .uint(index as u64)
+        .bool(false);
+    w.uint(2).uint(account.master_fingerprint as u64);
+    w.uint(3).uint(5);
+    w.uint(9).text(DEVICE_NAME); // name
+    Ok(w.0)
+}
+
 // ---- sign request -----------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,0 +1,75 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "MeguAuction",
+    "contract": {
+      "deployments": []
+    }
+  },
+  "metadata": {
+    "owner": "Meguri",
+    "contractName": "Meguri MEGU Auction"
+  },
+  "display": {
+    "formats": {
+      "bid()": {
+        "intent": "Bid BNB for a share of today's MEGU",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "BNB bid (cannot be taken back)",
+            "format": "amount"
+          }
+        ]
+      },
+      "claim(uint256 day)": {
+        "intent": "Take the MEGU won on a finished auction day",
+        "fields": [
+          {
+            "path": "day",
+            "label": "Auction day (days since 1970-01-01)",
+            "format": "raw"
+          }
+        ]
+      },
+      "claimAndLock(uint256 day, address operator)": {
+        "intent": "Take MEGU won and lock it behind a validator",
+        "fields": [
+          {
+            "path": "day",
+            "label": "Auction day (days since 1970-01-01)",
+            "format": "raw"
+          },
+          {
+            "path": "operator",
+            "label": "Validator (unlocking takes days)",
+            "format": "addressName"
+          }
+        ]
+      },
+      "sweep()": {
+        "intent": "Send the auction's BNB to the pool and treasury",
+        "fields": [
+          {
+            "path": "@.from",
+            "label": "Called by (anyone may call)",
+            "format": "addressName"
+          }
+        ]
+      },
+      "recycle(uint256 amount)": {
+        "intent": "Give MEGU back to the auction to be sold again",
+        "fields": [
+          {
+            "path": "amount",
+            "label": "MEGU given up (nothing in return)",
+            "format": "tokenAmount",
+            "params": {
+              "token": "$.metadata.constants.megu"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

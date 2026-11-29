@@ -105,6 +105,20 @@ pub fn export_account(mnemonic: String, max_fragment_len: u32) -> Result<Arc<UrE
 /// valid request for the other of the two is [`BunkerError::TestnetRequest`]
 /// or [`BunkerError::MainnetRequest`], so the app can offer to flip the
 /// setting and review the same bytes again; any other chain is `WrongChain`.
+/// The `ur:crypto-hdkey` that pairs a website with one address only
+/// (m/44'/60'/0'/0/`index`), built from the stored account key: no unlock.
+/// It carries no chain code, so the website cannot derive the key set's other
+/// addresses from it. One QR code, lowercase.
+#[uniffi::export]
+pub fn export_address(account_xpub: String, index: u32) -> Result<String> {
+    let account = keys::AccountPub::parse(&account_xpub)?;
+    let cbor = request::address_hdkey_cbor(&account, index)?;
+    Ok(ur::ur::encode(
+        &cbor,
+        &ur::ur::Type::Custom(request::UR_HDKEY),
+    ))
+}
+
 #[uniffi::export]
 pub fn review_sign_request(
     mnemonic: String,
