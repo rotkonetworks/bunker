@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import net.rotko.bunker.AppViewModel
 import net.rotko.bunker.Authenticator
 import net.rotko.bunker.KeySet
+import net.rotko.bunker.LogView
 import net.rotko.bunker.KeySetName
 import net.rotko.bunker.R
 import net.rotko.bunker.Screen
@@ -64,6 +65,8 @@ fun KeySetsScreen(vm: AppViewModel) = KeySetsContent(
     error = vm.error,
     onAdd = { vm.startAddKeySet() },
     onOpen = { vm.openKeySet(it) },
+    log = vm.log,
+    onLog = { vm.navigate(Screen.Log) },
 )
 
 /** The key set list, from state only (screenshot tests draw it with fake key sets). */
@@ -74,6 +77,8 @@ fun KeySetsContent(
     error: String?,
     onAdd: () -> Unit,
     onOpen: (Int) -> Unit,
+    log: LogView = LogView.EMPTY,
+    onLog: () -> Unit = {},
 ) {
     val airGap = LocalAirGapStatus.current
     Page(
@@ -95,6 +100,8 @@ fun KeySetsContent(
             AlertBox("Storage problem", listOf(it))
             Spacer(Modifier.height(Dimens.S4))
         }
+        // What happened before now: exposures the log holds that nobody has acknowledged.
+        ExposureNotice(log, onLog)
         // The top bar says Sealed/Exposed; when exposed, say what is on.
         if (!airGap.isAirGapped) {
             AirGapBanner(airGap, keysStored = keySets.isNotEmpty())
@@ -272,7 +279,7 @@ fun KeySetDetailContent(
 
         if (account != null) {
             Button(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
-                Text("Connect to MetaMask / Rabby")
+                Text("Connect a wallet or website")
             }
             Addresses(set.id, account.addresses)
         }

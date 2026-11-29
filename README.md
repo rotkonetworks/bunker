@@ -12,6 +12,13 @@ connection, and the app does not request the INTERNET permission.
 
 Bunker is an independent project. It is not affiliated with BNB Chain.
 
+## Setting up and using a phone
+
+[docs/using.md](docs/using.md) is the guide: preparing the phone, installing
+without going online, making keys, signing, reading the badge and the event
+log, and what none of it covers. The app shows the same text under
+Settings -> Setup and use.
+
 ## Status
 
 Early, untested on devices. The app holds one or more named wallets ("key
@@ -38,10 +45,31 @@ It also signs two kinds of off-chain request, shown in full or refused:
 ## Pairing with MetaMask and Rabby
 
 Bunker pairs over QR codes using the ERC-4527 QR-hardware-wallet flow. Open a
-key set under Key sets, choose "Connect to MetaMask / Rabby" and scan the
-code from the hot wallet (MetaMask: Add hardware wallet, then QR-based; Rabby works the same
-way). Then, for each transaction, scan the hot wallet's QR code with Bunker,
-check the review screen, approve, and scan the signature back.
+key set under Key sets, choose "Connect a wallet or website" and scan the
+"Whole key set" code from the hot wallet (MetaMask: Add hardware wallet, then
+QR-based; Rabby works the same way). Then, for each transaction, scan the hot
+wallet's QR code with Bunker, check the review screen, approve, and scan the
+signature back.
+
+The same screen has a second code, "One address". The whole-key-set code
+carries the account's public key and chain code, so whoever scans it can
+derive every address of the key set. The one-address code carries a single
+public key with its path and no chain code: a website paired with it cannot
+derive the key set's other addresses. It does carry the key set's master
+fingerprint (sign requests need it to name the key set), so two parties who
+compare codes can tell that two addresses belong to one key set. MetaMask and Rabby need the derivable form and do not take
+it; the companion SDK below takes either.
+
+## Websites without an extension
+
+A website can talk to Bunker directly, with no MetaMask or Rabby in between:
+it shows the request as a QR code and reads the signature with the
+computer's camera. `sdk/` is the companion SDK for that (see
+[sdk/README.md](sdk/README.md)): the same ERC-4527 messages, built by
+`rust/companion` compiled to WebAssembly, with an EIP-1193 provider on top.
+The site holds the account's public key only, and checks each signature
+against the request it made before sending it. What Bunker shows and
+refuses is unchanged.
 
 ## Key sets
 
@@ -52,7 +80,8 @@ for a QR), the pairing code, the backup type with "Show recovery phrase" and
 "Check my backup", Rename, and Delete key set (type DELETE, then unlock with
 that key set's own key; a key set whose key was invalidated is deleted on the
 typed confirmation alone). Deleting removes that key set's files and
-Keystore keys only. Settings -> Wipe everything removes all of them.
+Keystore keys only. Settings -> Wipe everything removes all of them; the
+event log stays (see Event log).
 
 Each request names the master fingerprint of the wallet it is for (the
 ERC-4527 key path's source fingerprint). Bunker picks the key set with that
@@ -174,6 +203,48 @@ with the stored wallet inside the core (after an unlock).
 Passphrases are typed on Bunker's own ASCII keyboard, like the words: the
 system keyboard never sees them.
 
+## Event log
+
+Settings -> Event log is a record, kept on the phone, of what happened and
+when. It never leaves the phone: Bunker has no network permission.
+
+- **The badge.** The badge at the top of every screen is green SEALED only
+  if every radio is off now and the log has never recorded otherwise; yellow
+  WAS EXPOSED if it is sealed now but the log holds an exposure (acknowledged
+  or not, and a cleared log keeps a mark of it); red EXPOSED while a radio is
+  on. Tapping it opens the log.
+- **Radio silence.** Every time Bunker finds airplane mode off, or Wi-Fi,
+  Bluetooth or NFC on, it writes "Radio silence broken" with what was on and
+  how many key sets were stored; when all are off again, "Radio silence
+  restored". USB debugging found on is logged too. These entries stay flagged,
+  with a warning on the home screen, until you tap "I have seen these", and
+  the acknowledgement is itself an entry.
+- **What Bunker did.** Key sets stored, renamed and deleted; recovery phrase
+  shown; backup checked; each signature with its title, key set, account,
+  chain and signing hash; requests refused, and requests you rejected; failed
+  unlocks; token lists imported and removed; the Testnet setting; a wipe.
+- **Clearing** removes every entry and starts a new log whose first line
+  says it was cleared and how many entries went. Exposures not yet
+  acknowledged are carried over as one flagged entry, so clearing does not
+  silence the warning. "Wipe everything" keeps the log and records the wipe;
+  the log still names key sets, fingerprints and signing hashes until it is
+  cleared.
+
+What it cannot do:
+
+- **Bunker sees the radios only while it is open.** An exposure that began
+  and ended while the app was closed is not seen. It is checked when the app
+  opens and whenever a reading changes while it is in front.
+- **Times are this phone's clock**, which nothing corrects while it is
+  offline.
+- **Tamper evidence is limited.** Each line carries an HMAC-SHA256 chained to
+  the line before, under a Keystore key of its own. An edited or removed line
+  makes every later line fail. Bunker then keeps the part that verifies,
+  saves the file as found beside it, and writes "The log did not verify",
+  which stays flagged like an exposure until acknowledged.
+  Lines cut off the end do not show, and someone who can use this app's
+  Keystore key (a rooted phone) can write a log that verifies.
+
 ## How the wallet is stored
 
 Every key set is stored the same way, separately: its own files under
@@ -218,22 +289,11 @@ These are ideas taken from Zigner (Parity Signer / Polkadot Vault lineage).
 Only the features are taken. Zigner is GPL, so any of these would be
 written from scratch here.
 
-- **On-device event log.** A local, append-only log of what happened on the
-  phone: wallet created, imported or wiped; recovery phrase or shares shown;
-  backups exported; transactions and messages signed, and requests refused,
-  with the signing hash; failed unlocks; token lists imported or removed. The
-  log never leaves the phone except as a QR code the user asks for. Clearing
-  it is itself logged.
-- **Logging of online events.** Today Bunker shows the air-gap status
-  (airplane mode, Wi-Fi, Bluetooth, NFC) only while the app is open. Zigner records every
-  time it finds the device online as a "device was online" event and keeps
-  a sticky danger flag. The flag stays set, with a warning on the home
-  screen, until the user acknowledges it, and the acknowledgement is logged
-  too. The same for Bunker would show whether the signer was ever online
-  while it held the seed, not just whether it is offline now.
-- **Signing history view.** A list of past signatures from that log, with
-  the review summary for each, so the user can check what the phone has
-  signed against what the hot wallet broadcast.
+- **Signing history view.** The event log lists what was signed with its
+  hash; a view that shows the full review summary of each past signature, to
+  compare with what the hot wallet broadcast, is not built.
+- **Showing the log as a QR code**, so it can be read off the phone without a
+  cable or a network.
 - **Security alert screen.** One place that lists the current exposure
   problems (radios, USB debugging, a past online event) and what to do about
   each, as Zigner's "exposed" alert does.
@@ -243,6 +303,10 @@ written from scratch here.
 - `rust/core` - `bunker_core`: parsing, hashing and signing, exposed to
   Kotlin through uniffi.
 - `android/` - the Kotlin + Jetpack Compose app (`net.rotko.bunker`).
+- `rust/companion` - `bunker_companion`: the hot side of the QR protocol
+  (pairing, sign requests, signature checks), for websites and tools. No
+  secrets. Tested against `bunker_core`.
+- `sdk/` - the companion compiled to WebAssembly plus browser glue.
 
 ## Building
 

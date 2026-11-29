@@ -18,6 +18,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.rotko.bunker.AirGapStatus
+import net.rotko.bunker.Event
+import net.rotko.bunker.EventKind
+import net.rotko.bunker.LogView
 import net.rotko.bunker.WordPicker
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -228,7 +231,53 @@ class ScreenshotTest {
 
     @Test fun pairing() {
         tall()
-        show("21_pairing_full", Tab.KeySets) { PairingContent(Fixtures.main) {} }
+        show("21_pairing_full", Tab.KeySets) { PairingContent(Fixtures.main, onBack = {}) }
+    }
+
+    @Test fun pairingOneAddress() {
+        tall()
+        show("21b_pairing_one_address", Tab.KeySets) {
+            PairingContent(Fixtures.main, onBack = {}, startWithOneAddress = true) { _, _ ->
+                // m/44'/60'/0'/0/0 of the all-"abandon" test phrase
+                "ur:crypto-hdkey/onaowkaxhdclaoempfrkknlflotemntynygmgrhlsolkzmfmresglfgsnentrturuyfsnstbaewznlahtaadehoyadcsfnamtaaddyotadlecsdwykcsfnykaeykaewkaewkaocyjksktnbkaxahasiyfwkpjtjeihjpwmrdkoce"
+            }
+        }
+    }
+
+    @Test fun eventLog() {
+        tall()
+        val events = listOf(
+            Event(1, 1_795_000_000, EventKind.KEY_SET_STORED, "\"Main\" 3fa91c0e"),
+            Event(2, 1_795_003_600, EventKind.SIGNED, "Send BNB · \"Main\" account #0 · BNB Smart Chain · hash 0x5b1c…e2a9"),
+            Event(3, 1_795_090_000, EventKind.ONLINE, "Found when Bunker opened: Airplane mode is off; Wi-Fi is on · key sets stored: 1"),
+            Event(4, 1_795_090_120, EventKind.OFFLINE, "Airplane mode on; Wi-Fi, Bluetooth and NFC off"),
+            Event(5, 1_795_100_000, EventKind.REFUSED, "This is a contract call Bunker cannot show (function 0x5bcb2fc6). It was not signed."),
+            Event(6, 1_795_200_000, EventKind.USB_DEBUGGING, "Found when Bunker opened · key sets stored: 1"),
+        )
+        show("22_event_log", Tab.Settings) { LogContent(LogView(events, false), null, {}, {}, {}) }
+    }
+
+    @Test fun guide() {
+        tall()
+        show("24_guide", Tab.Settings) { GuideContent(debugBuild = true, onBack = {}) }
+    }
+
+    @Test fun homeWasExposed() {
+        show("23b_home_was_exposed", Tab.KeySets) {
+            CompositionLocalProvider(LocalExposureRecord provides ExposureRecord(past = true, onOpen = {})) {
+                KeySetsContent(listOf(Fixtures.main), null, null, {}, {})
+            }
+        }
+    }
+
+    @Test fun homeWithExposures() {
+        val events = listOf(
+            Event(1, 1_795_090_000, EventKind.ONLINE, "Wi-Fi is on · key sets stored: 1"),
+            Event(2, 1_795_200_000, EventKind.USB_DEBUGGING, "Found when Bunker opened · key sets stored: 1"),
+        )
+        show("23_home_exposures", Tab.KeySets) {
+            KeySetsContent(listOf(Fixtures.main), null, null, {}, {}, log = LogView(events, false))
+        }
     }
 
     @Test fun slip39SetupFull() {
@@ -314,8 +363,9 @@ class ScreenshotTest {
         canWipe = true,
         onWipe = {},
         error = null,
-        appVersion = "0.1.2",
-        core = Result.success("bunker_core 0.1.2"),
+        appVersion = "0.2.0",
+        core = Result.success("bunker_core 0.2.0"),
+        logSummary = "14 entries · 2 not acknowledged",
     )
 
     @Test fun settingsScreen() = show("17_settings", Tab.Settings) { settings() }

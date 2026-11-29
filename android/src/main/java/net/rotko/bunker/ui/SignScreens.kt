@@ -191,7 +191,7 @@ internal fun ScanContent(
         }
 
         Text(
-            "Point the camera at the QR code in MetaMask or Rabby, or at a signed token list.",
+            "Point the camera at the QR code your wallet or website shows, or at a signed token list.",
             color = Tokens.TextMuted,
             style = MaterialTheme.typography.bodyLarge,
         )
@@ -552,7 +552,7 @@ fun SignedContent(qr: (@Composable (Modifier) -> Unit)?, onDone: () -> Unit) {
         if (qr == null) {
             Text("Nothing to show.", color = Tokens.TextMuted)
         } else {
-            Text("Scan this with MetaMask or Rabby.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyLarge)
+            Text("Scan this with the wallet or website that asked.", color = Tokens.TextMuted, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(Dimens.S4))
             QrFrame { qr(Modifier) }
         }

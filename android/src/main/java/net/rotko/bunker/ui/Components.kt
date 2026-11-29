@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -176,17 +177,43 @@ fun IconButton(icon: ImageVector, description: String, onClick: () -> Unit, tint
 }
 
 /**
+ * What the badge needs besides the radios: whether the event log holds any
+ * exposure ([past]), and how to open the log (null where leaving the screen
+ * would drop work in progress, such as entering a phrase).
+ */
+class ExposureRecord(val past: Boolean, val onOpen: (() -> Unit)?)
+
+val LocalExposureRecord = compositionLocalOf { ExposureRecord(past = false, onOpen = null) }
+
+/**
  * The air-gap state as a badge (the site's .badge): mono capitals in a 2 dp
- * frame, green Sealed or red Exposed, with the brand icon. Exactly what
- * [AirGapStatus] reads.
+ * frame with the brand icon. Three states:
+ * - red EXPOSED: a radio is on now, exactly what [AirGapStatus] reads;
+ * - yellow WAS EXPOSED: sealed now, but the event log holds an exposure;
+ * - green SEALED: sealed now and never found otherwise.
+ * Tapping it opens the event log.
  */
 @Composable
-fun AirGapChip(status: AirGapStatus) {
+fun AirGapChip(status: AirGapStatus, record: ExposureRecord = LocalExposureRecord.current) {
     val ok = status.isAirGapped
-    val color = if (ok) Tokens.Ok else Tokens.Danger
+    val color = when {
+        !ok -> Tokens.Danger
+        record.past -> Tokens.Yellow
+        else -> Tokens.Ok
+    }
+    val label = when {
+        !ok -> "EXPOSED"
+        record.past -> "WAS EXPOSED"
+        else -> "SEALED"
+    }
     Row(
         Modifier
             .heightIn(min = 32.dp)
+            .then(
+                record.onOpen?.let { open ->
+                    Modifier.clickable(onClickLabel = "Open the event log", role = Role.Button, onClick = open)
+                } ?: Modifier,
+            )
             .border(Dimens.Rule, color, BunkerShapes.Square)
             .padding(horizontal = Dimens.S2, vertical = Dimens.S1),
         verticalAlignment = Alignment.CenterVertically,
@@ -195,9 +222,10 @@ fun AirGapChip(status: AirGapStatus) {
             painterResource(if (ok) R.drawable.bunker_ic_sealed else R.drawable.bunker_ic_exposed),
             contentDescription = null,
             modifier = Modifier.size(18.dp),
+            colorFilter = if (ok && record.past) ColorFilter.tint(Tokens.Yellow) else null,
         )
         Spacer(Modifier.width(6.dp))
-        Text(if (ok) "SEALED" else "EXPOSED", color = color, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall)
     }
 }
 

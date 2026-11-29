@@ -26,7 +26,7 @@ import java.io.File
 enum class Screen {
     KeySets, KeySetDetail, AddKeySet, DeleteKeySet, CreateChoice, CreateWords, CreateConfirm, Slip39Setup, Slip39Shares, Slip39Confirm,
     ImportChoice, Import, Slip39Restore, BananaRestore, RestoreConfirm, SetupDone,
-    Pairing, Scan, Review, Signed, Settings, Reveal, CheckBackup, Wipe, TokenListImport,
+    Pairing, Scan, Review, Signed, Settings, Reveal, CheckBackup, Wipe, TokenListImport, Log, Guide,
 }
 
 /** Where a recovered wallet came from, for the confirm screen's Back. */
@@ -62,6 +62,89 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val files = KeySetFiles(app.noBackupFilesDir, SeedVault::deleteKeystoreAlias)
     private val prefs = app.getSharedPreferences("bunker", Context.MODE_PRIVATE)
     private val tokenListStore = TokenListStore(app.noBackupFilesDir)
+
+    /**
+     * The event log ([EventLog]): what happened on this phone and when. It
+     * sits outside the key sets' directory and has its own Keystore key, so
+     * deleting a key set, or wiping all of them, does not take it along.
+     */
+    private val eventLog = EventLog(
+        File(app.noBackupFilesDir, EventLog.FILE_NAME),
+        { logMac(create = true) ?: throw java.io.IOException("no key for the event log") },
+        { logMac(create = false) },
+    )
+
+    /**
+     * The log's MAC, under a key derived once per process from the log's
+     * Keystore key: one Keystore call, then plain HMAC for every line.
+     */
+    private var logChainKey: ByteArray? = null
+    private fun logMac(create: Boolean): ((ByteArray) -> ByteArray)? {
+        val key = logChainKey ?: run {
+            val keystore = CacheMac(EventLog.KEY_ALIAS)
+            val mac = if (create) keystore.forWriting() else keystore.existing() ?: return null
+            mac("bunker-log-chain-key-v1".toByteArray(Charsets.UTF_8)).also { logChainKey = it }
+        }
+        return { data ->
+            javax.crypto.Mac.getInstance("HmacSHA256").run {
+                init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"))
+                doFinal(data)
+            }
+        }
+    }
+    var log by mutableStateOf(runCatching { eventLog.read() }.getOrDefault(LogView(emptyList(), true)))
+        private set
+
+    /** Logging never stops the action it records: a log that cannot be written shows as an error instead. */
+    private fun record(kind: EventKind, detail: String = "") {
+        try {
+            log = eventLog.append(kind, detail)
+        } catch (e: Exception) {
+            error = "The event log could not be written (${e.javaClass.simpleName})."
+        }
+    }
+
+    /** Mark every exposure so far as seen. The acknowledgement is itself an entry. */
+    fun acknowledgeExposure() {
+        val n = log.unacknowledged.size
+        if (n > 0) record(EventKind.ACKNOWLEDGED, if (n == 1) "1 event seen" else "$n events seen")
+    }
+
+    fun clearLog() {
+        try {
+            log = eventLog.clear()
+        } catch (e: Exception) {
+            error = "The event log could not be cleared (${e.javaClass.simpleName})."
+        }
+    }
+
+    private var lastRadios: List<String>? = null
+    private var lastUsbDebugging: Boolean? = null
+
+    /**
+     * Called with every reading of the radios while Bunker is open. Writes an
+     * entry when the reading changes, and at start if the phone is not
+     * sealed. Bunker cannot watch while it is closed: an exposure that began
+     * and ended in between is not seen.
+     */
+    fun onAirGap(status: AirGapStatus) {
+        val problems = status.problems
+        val stored = "key sets stored: ${keySets.size}"
+        if (problems != lastRadios) {
+            val first = lastRadios == null
+            if (problems.isNotEmpty()) {
+                record(EventKind.ONLINE, (if (first) "Found when Bunker opened: " else "") + problems.joinToString("; ") + " · $stored")
+            } else if (!first) {
+                record(EventKind.OFFLINE, "Airplane mode on; Wi-Fi, Bluetooth and NFC off")
+            }
+            lastRadios = problems
+        }
+        val usb = status.usbDebugging
+        if (usb == true && lastUsbDebugging != true) {
+            record(EventKind.USB_DEBUGGING, (if (lastUsbDebugging == null) "Found when Bunker opened" else "Turned on while Bunker was open") + " · $stored")
+        }
+        lastUsbDebugging = usb
+    }
 
     /**
      * Set when moving Bunker 0.1's single wallet into key set 1 failed. Runs
@@ -227,7 +310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Slip39Confirm -> { shareIndex = newShares.size - 1; navigate(Screen.Slip39Shares) }
             Screen.Import, Screen.Slip39Restore, Screen.BananaRestore -> { dropRestores(); navigate(Screen.ImportChoice) }
             Screen.RestoreConfirm -> navigate(if (restoreSource == RestoreSource.Banana) Screen.BananaRestore else Screen.Slip39Restore)
-            Screen.Wipe, Screen.TokenListImport -> navigate(Screen.Settings)
+            Screen.Wipe, Screen.TokenListImport, Screen.Log, Screen.Guide -> navigate(Screen.Settings)
             Screen.CreateChoice, Screen.ImportChoice -> { dropNewPhrase(); dropNewSlip39(); dropRestores(); navigate(Screen.AddKeySet) }
             else -> navigate(Screen.KeySets)
         }
@@ -251,6 +334,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun changeTestnet(on: Boolean) {
+        if (on != testnet) record(EventKind.TESTNET, if (on) "On: signing for chain 97" else "Off: signing for chain 56")
         testnet = on
         prefs.edit().putBoolean(PREF_TESTNET, on).apply()
     }
@@ -295,8 +379,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return false
         }
         return try {
+            val old = keySets.firstOrNull { it.id == id }?.name
             saveName(id, clean)
             keySets = loadKeySets()
+            if (old != clean) record(EventKind.KEY_SET_RENAMED, "\"$old\" to \"$clean\"")
             true
         } catch (e: Exception) {
             error = "Could not rename: ${e.javaClass.simpleName}"
@@ -326,6 +412,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (screen != Screen.DeleteKeySet || selectedId != id) return@runBusy
         if (reviewKeySet?.id == id) clearSigning()
         withContext(Dispatchers.IO) { files.delete(id) }
+        record(EventKind.KEY_SET_DELETED, "\"${set.name}\" ${set.account?.fingerprint ?: "(fingerprint not loaded)"}")
         keySets = loadKeySets()
         selectedId = null
         navigate(Screen.KeySets)
@@ -562,6 +649,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { saveName(id, name) }
             keySets = loadKeySets()
             selectedId = id
+            record(EventKind.KEY_SET_STORED, "\"$name\" ${public.fingerprint}")
         } finally {
             secret.fill(0)
             // Cancelled or failed before the wallet was written: drop the new
@@ -622,6 +710,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val words = withSecret(id, auth, "Show recovery phrase", "Make sure no one can see your screen") {
             uniffi.bunker_core.walletRecoveryPhrase(it)
         }
+        // Decrypted, so logged, even if the screen was left before it showed.
+        record(EventKind.PHRASE_SHOWN, "\"${keySets.firstOrNull { it.id == id }?.name}\"")
         if (screen != Screen.KeySetDetail || selectedId != id) {
             // Left while the prompt ran: never show it elsewhere.
             return@runBusy
@@ -661,6 +751,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 BackupCheckResult(false, "Does not match: " + wrong.joinToString(", ") { "word #${it.toInt() + 1}" })
             }
+            record(EventKind.BACKUP_CHECKED, "\"${selected?.name}\": " + if (wrong.isEmpty()) "matches" else "does not match")
         }
     }
 
@@ -674,6 +765,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (screen != Screen.CheckBackup) return@runBusy
             checkResult = BackupCheckResult(result.matches, result.message)
+            record(EventKind.BACKUP_CHECKED, "\"${selected?.name}\": " + if (result.matches) "matches" else "does not match")
         }
     }
 
@@ -716,7 +808,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val fingerprint = withContext(Dispatchers.Default) { uniffi.bunker_core.signRequestFingerprint(cbor) }
                 val ref = when (val route = KeySetRouting.route(fingerprint, sets.map { it.ref() })) {
                     is Route.Refuse -> {
-                        if (stillReviewing(cbor)) reviewRefusal = route.message
+                        if (stillReviewing(cbor)) {
+                            reviewRefusal = route.message
+                            record(EventKind.REFUSED, route.message)
+                        }
                         return@runBusy
                     }
                     is Route.Use -> route.keySet
@@ -740,6 +835,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         is BunkerException.MainnetRequest -> false
                         else -> null
                     }
+                    // A request for the other network is offered again after one tap: not a refusal worth a line.
+                    if (reviewTestnetFix == null) record(EventKind.REFUSED, reviewRefusal ?: "")
                 }
             }
         }
@@ -793,6 +890,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@runBusy
             }
             signature = encoder
+            review?.let { r ->
+                record(EventKind.SIGNED, "${r.title} · \"${reviewKeySet?.name}\" account #${r.accountIndex} · ${r.chainName} · hash ${r.signingHash}")
+            }
             navigate(Screen.Signed)
         }
     }
@@ -800,6 +900,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun stillReviewing(cbor: ByteArray): Boolean = screen == Screen.Review && scannedCbor === cbor
 
     fun reject() {
+        // Back from a refusal comes through here too; only a request that could have been signed is a rejection.
+        val r = review
+        if (r != null && signature == null) record(EventKind.REJECTED, "${r.title} · hash ${r.signingHash}")
         clearSigning()
         navigate(Screen.KeySets)
     }
@@ -894,6 +997,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 tokenListStore.save(again.info.chainId.toLong(), again.info.sequence.toLong(), again.bytes, state)
             }
             loadTokenLists()
+            record(EventKind.TOKEN_LIST_IMPORTED, "Chain ${again.info.chainId}, list #${again.info.sequence}, ${again.info.count} tokens")
             clearPendingTokenList()
             navigate(Screen.Settings)
         }
@@ -902,6 +1006,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Removes the stored list for [chainId]. Its sequence stays recorded: an older list stays refused. */
     fun removeTokenList(chainId: Long) {
         tokenListStore.remove(chainId)
+        record(EventKind.TOKEN_LIST_REMOVED, "Chain $chainId")
         loadTokenLists()
     }
 
@@ -914,7 +1019,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Every key set, every key, every token list. */
     fun wipe() {
+        val had = keySets.size
         files.wipeAll()
+        record(EventKind.WIPED, if (had == 1) "1 key set and every token list" else "$had key sets and every token list")
         tokenListStore.wipe()
         loadTokenLists()
         clearPendingTokenList()
@@ -1026,6 +1133,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // Dismissed: stay where we are, no message.
             } catch (e: AuthFailed) {
                 error = e.message
+                record(EventKind.UNLOCK_FAILED, e.message ?: "")
             } catch (e: VaultException.KeyInvalidated) {
                 keySets = loadKeySets()
                 error = e.message

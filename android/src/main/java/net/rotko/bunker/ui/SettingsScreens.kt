@@ -43,6 +43,9 @@ fun SettingsScreen(vm: AppViewModel) {
         error = vm.error,
         appVersion = BuildConfig.VERSION_NAME,
         core = core,
+        logSummary = logSummary(vm.log),
+        onLog = { vm.navigate(Screen.Log) },
+        onGuide = { vm.navigate(Screen.Guide) },
     )
 }
 
@@ -58,6 +61,9 @@ fun SettingsContent(
     error: String?,
     appVersion: String,
     core: Result<String>,
+    logSummary: String = "",
+    onLog: () -> Unit = {},
+    onGuide: () -> Unit = {},
 ) {
     Page(null, onBack = null, header = { PageHeader("Settings", "This phone") }) {
         SectionHeader("Network", top = 0.dp)
@@ -86,12 +92,32 @@ fun SettingsContent(
             modifier = Modifier.padding(vertical = Dimens.S3),
         )
         Hairline()
+        ListRow(onClick = onGuide) {
+            Column(Modifier.weight(1f)) {
+                Text("Setup and use", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "How to prepare the phone, install offline, make keys and sign, and what none of it covers.",
+                    color = Tokens.TextMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        ListRow(onClick = onLog) {
+            Column(Modifier.weight(1f)) {
+                Text("Event log", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Every time radio silence was broken, and what was signed, shown or changed. $logSummary",
+                    color = Tokens.TextMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         if (canWipe) {
             ListRow(onClick = onWipe) {
                 Column(Modifier.weight(1f)) {
                     Text("Wipe everything", color = Tokens.Danger, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Every key set ($keySetCount), every keystore key and every token list.",
+                        "Every key set ($keySetCount), every keystore key and every token list. The event log stays and records the wipe.",
                         color = Tokens.TextMuted,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -159,6 +185,8 @@ fun WipeContent(onBack: () -> Unit, onWipe: () -> Unit) {
                     "are deleted. Without your written backups (recovery phrases or shares), funds on these " +
                     "addresses are lost.",
                 "To remove one key set only, open it in Key sets and choose Delete key set.",
+                "The event log is kept and records the wipe. It still names the key sets, their fingerprints and " +
+                    "what was signed; clear it in Settings, Event log, if that should go too.",
             ),
         )
         Spacer(Modifier.height(16.dp))

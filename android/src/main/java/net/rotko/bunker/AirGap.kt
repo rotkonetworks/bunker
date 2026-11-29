@@ -11,13 +11,19 @@ import android.provider.Settings
  * Wi-Fi and Bluetooth are read from Settings.Global rather than WifiManager /
  * BluetoothAdapter, so no ACCESS_WIFI_STATE or BLUETOOTH_CONNECT permission is
  * needed. Not covered: Wi-Fi/Bluetooth background scanning, cellular data
- * (needs READ_PHONE_STATE), and USB.
+ * (needs READ_PHONE_STATE), and USB data connections other than debugging.
  */
 data class AirGapStatus(
     val airplaneMode: Boolean?,
     val wifi: Boolean?,
     val bluetooth: Boolean?,
     val nfc: Boolean?,
+    /**
+     * USB debugging (adb). Not a radio, so it is not one of [problems] and
+     * does not change Sealed/Exposed, but a computer on the cable can then
+     * reach the phone: the event log records it.
+     */
+    val usbDebugging: Boolean? = null,
 ) {
     /** Radios that are on or unreadable, for the banner. */
     val problems: List<String>
@@ -51,6 +57,7 @@ data class AirGapStatus(
                 }.getOrNull(),
                 bluetooth = global(Settings.Global.BLUETOOTH_ON),
                 nfc = runCatching { NfcAdapter.getDefaultAdapter(context)?.isEnabled ?: false }.getOrNull(),
+                usbDebugging = global(Settings.Global.ADB_ENABLED),
             )
         }
     }
