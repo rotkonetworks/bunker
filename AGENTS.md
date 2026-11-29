@@ -34,6 +34,9 @@ codes (ERC-4527), shows what they do and returns signatures as QR codes.
 The version is set in one place: `appVersionName` in
 `android/build.gradle.kts` (versionCode follows from it).
 
+0. No plain version tag without `docs/release-checklist.md` run by hand on a
+   real phone, on a release candidate (`vX.Y.Z-rc1`) of the same commit. CI
+   draws fake cameras and cannot see what a finger finds.
 1. Bump `appVersionName` (e.g. `0.2.0`), commit, push `master`, wait for CI.
 2. Tag and push the tag: `git tag -a v0.2.0 -m "Bunker 0.2.0"` then
    `git push origin v0.2.0`. A pre-release tag carries a suffix

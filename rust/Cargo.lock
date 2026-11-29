@@ -235,7 +235,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bunker_companion"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bip32",
  "bunker_core",
@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "bunker_core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "banana_recovery",
  "base64",
