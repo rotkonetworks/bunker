@@ -1,0 +1,34 @@
+[package]
+name = "bunker_companion"
+description = "The hot side of Bunker's QR protocol: pair with a Bunker phone, build sign requests, check and assemble the signatures it returns. Holds no secrets."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+bip32 = { version = "0.6.0", default-features = false, features = ["secp256k1", "alloc"] }
+k256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+sha3 = { version = "0.10", default-features = false }
+ur = "0.4.1"
+# QR codes: drawing the request, reading the phone's answer from camera frames.
+qrcodegen = "1.8"
+rqrr = { version = "0.10", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+# Never called (the companion draws no randomness: request ids come from the
+# caller), but k256's dependencies need a backend to compile for the browser.
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+# The cold side: every test runs the companion against the real signer.
+bunker_core = { path = "../core" }
+hex = "0.4"
+
+# The workspace strips release builds, which removes the section wasm-opt
+# reads the enabled WebAssembly features from, so it rejects the module.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
