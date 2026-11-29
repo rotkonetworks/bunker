@@ -116,6 +116,23 @@ const FILES: &[(&str, &str)] = &[
         "wbnb--calldata-WBNB.json",
         include_str!("../erc7730/local/wbnb--calldata-WBNB.json"),
     ),
+    // Meguri, chain 97 only: deployed 2026-11-30 by Meguri's scripts/deploy.sh
+    // (deployer 0x3ab37d0e24eB183FD97D1A69881C39364e9A4d4A, pool at block
+    // 145604297). Each address has code on chain 97 (eth_getCode,
+    // 2026-11-30, https://bsc-testnet-rpc.publicnode.com), and megu(),
+    // lock() and pool() of the lock and the auction return the others.
+    (
+        MEGURI_POOL,
+        include_str!("../erc7730/local/meguri--calldata-MeguriPool.json"),
+    ),
+    (
+        MEGURI_LOCK,
+        include_str!("../erc7730/local/meguri--calldata-ValidatorLock.json"),
+    ),
+    (
+        MEGURI_AUCTION,
+        include_str!("../erc7730/local/meguri--calldata-MeguAuction.json"),
+    ),
 ];
 
 /// Files of [`FILES`] that live in `erc7730/local/` (Bunker's own, CC0).
@@ -125,9 +142,15 @@ const LOCAL_FILES: &[&str] = &[
     PANCAKE_V3_SWAP_ROUTER,
     PANCAKE_SMART_ROUTER,
     "wbnb--calldata-WBNB.json",
+    MEGURI_POOL,
+    MEGURI_LOCK,
+    MEGURI_AUCTION,
 ];
 
 const PANCAKE_V2: &str = "pancakeswap--calldata-PancakeRouterV2.json";
+const MEGURI_POOL: &str = "meguri--calldata-MeguriPool.json";
+const MEGURI_LOCK: &str = "meguri--calldata-ValidatorLock.json";
+const MEGURI_AUCTION: &str = "meguri--calldata-MeguAuction.json";
 const PANCAKE_V3_SWAP_ROUTER: &str = "pancakeswap--calldata-SwapRouterV3.json";
 const PANCAKE_SMART_ROUTER: &str = "pancakeswap--calldata-SmartRouter.json";
 
@@ -2284,6 +2307,40 @@ mod tests {
             ],
         ),
         ("wbnb--calldata-WBNB.json", &["deposit", "withdraw"]),
+        (
+            MEGURI_POOL,
+            &[
+                "acceptOwnership",
+                "addRewards",
+                "cancelUnlockRequest",
+                "claimUnbonded",
+                "instantRedeem",
+                "redeem",
+                "requestUnlock",
+                "setAllocator",
+                "setBufferBps",
+                "setInstantRedeemFee",
+                "setMintingPaused",
+                "submit",
+                "transferOwnership",
+                "unstakeForExits",
+            ],
+        ),
+        (
+            MEGURI_LOCK,
+            &[
+                "lock",
+                "lockFor",
+                "recycle",
+                "requestUnlock",
+                "sync",
+                "withdraw",
+            ],
+        ),
+        (
+            MEGURI_AUCTION,
+            &["bid", "claim", "claimAndLock", "recycle", "sweep"],
+        ),
     ];
 
     #[test]
@@ -2309,7 +2366,6 @@ mod tests {
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .filter(|n| n != "LICENSE" && !n.contains("eip712"))
-            .filter(|n| MEGURI_PENDING.iter().all(|(p, _)| p != n))
             .collect();
         on_disk.sort();
         let mut local: Vec<String> = LOCAL_FILES.iter().map(|n| n.to_string()).collect();
@@ -3116,14 +3172,12 @@ mod tests {
 
     // ---- Meguri: written, not registered ---------------------------------------
 
-    /// Meguri's descriptors (`erc7730/local/`). The contracts are not on chain
-    /// 56 or 97 yet, so the files have no deployment and are not in [`FILES`]:
-    /// they are read here, in the tests, and nowhere in the library.
-    /// `erc7730/meguri-deploy.sh` writes the addresses and prints how to
-    /// register the files. Until then the tests bind them to made-up addresses
-    /// and run calls through the code registered descriptors go through
-    /// ([`build_descriptor`], [`find_in`], [`render_with`]).
-    const MEGURI_PENDING: &[(&str, &str)] = &[
+    /// Meguri's three descriptors, read as text so the tests can also bind
+    /// them to the vectors' made-up addresses on [`M_CHAIN`] and run calls
+    /// through the code every descriptor goes through ([`build_descriptor`],
+    /// [`find_in`], [`render_with`]). In the library they are registered in
+    /// [`FILES`] with their chain 97 deployments.
+    const MEGURI_TEXTS: &[(&str, &str)] = &[
         (
             MEGURI_POOL,
             include_str!("../erc7730/local/meguri--calldata-MeguriPool.json"),
@@ -3137,9 +3191,6 @@ mod tests {
             include_str!("../erc7730/local/meguri--calldata-MeguAuction.json"),
         ),
     ];
-    const MEGURI_POOL: &str = "meguri--calldata-MeguriPool.json";
-    const MEGURI_LOCK: &str = "meguri--calldata-ValidatorLock.json";
-    const MEGURI_AUCTION: &str = "meguri--calldata-MeguAuction.json";
 
     /// Calldata from Foundry's `cast calldata` and from the Meguri site's own
     /// encoder (viem); see the file's header.
@@ -3245,7 +3296,7 @@ mod tests {
     /// The three descriptors as they would load once registered: bound to the
     /// made-up addresses on [`M_CHAIN`], with the MEGU token constant filled in.
     fn meguri() -> Vec<Descriptor> {
-        MEGURI_PENDING
+        MEGURI_TEXTS
             .iter()
             .zip([M_POOL, M_LOCK, M_AUCTION])
             .map(|((name, text), addr)| {
@@ -3358,61 +3409,88 @@ mod tests {
         assert!(d.warnings.is_empty(), "{name}: {:?}", d.warnings);
     }
 
+    /// The real chain 97 deployments, as registered in [`FILES`].
+    const REAL_POOL: [u8; 20] = crate::display::hex20("3d73c339d70ed8327f39b998e46364012a2f05e8");
+    const REAL_LOCK: [u8; 20] = crate::display::hex20("71e9a85d19e1ddd1cd954adbc0c6358b19709c4e");
+    const REAL_AUCTION: [u8; 20] =
+        crate::display::hex20("4a318f1d7117076f4908cd8bbb09e4535fb7be26");
+    const REAL_MEGU: [u8; 20] = crate::display::hex20("b414ea3d6018e4048981f7b2f219f42561ca925a");
+
     #[test]
-    fn meguri_files_are_not_registered() {
-        for (name, text) in MEGURI_PENDING {
-            assert!(FILES.iter().all(|(n, _)| n != name), "{name}");
-            let root: Value = serde_json::from_str(text).unwrap();
-            assert!(root["$schema"]
-                .as_str()
-                .unwrap()
-                .ends_with("erc7730-v2.schema.json"));
-            assert_eq!(root["context"]["contract"]["deployments"], json!([]));
-            // No token address is written before the token exists.
-            assert!(root.pointer("/metadata/constants").is_none(), "{name}");
-            let d = build_descriptor(name, root).unwrap();
-            assert!(d.deployments.is_empty());
+    fn meguri_is_registered_on_chain_97_only() {
+        let ds = descriptors().unwrap();
+        for (name, addr) in [
+            (MEGURI_POOL, REAL_POOL),
+            (MEGURI_LOCK, REAL_LOCK),
+            (MEGURI_AUCTION, REAL_AUCTION),
+        ] {
+            let d = ds.iter().find(|d| d.file == name).unwrap();
             assert_eq!(d.owner, "Meguri");
-            // Without the MEGU address the lock's amounts are refused, not
-            // shown against a placeholder.
-            for f in &d.functions {
-                let uses_megu = (*name == MEGURI_LOCK
-                    && ["lock", "lockFor", "requestUnlock"].contains(&fn_name(f)))
-                    || (*name == MEGURI_AUCTION && f.key.starts_with("recycle("));
-                match compile(&d, f) {
-                    Ok(_) => assert!(!uses_megu, "{name} {}", f.key),
-                    Err(e) => assert!(
-                        uses_megu && e.contains("constant megu is not defined"),
-                        "{name} {}: {e}",
-                        f.key
-                    ),
-                }
+            assert_eq!(d.deployments, vec![(97, addr)], "{name}");
+        }
+        for (name, text) in MEGURI_TEXTS {
+            let root: Value = serde_json::from_str(text).unwrap();
+            let megu = root
+                .pointer("/metadata/constants/megu")
+                .and_then(Value::as_str);
+            if *name == MEGURI_POOL {
+                assert!(megu.is_none());
+            } else {
+                assert_eq!(parse_address(megu.unwrap()), Some(REAL_MEGU), "{name}");
             }
         }
-        assert!(descriptors().unwrap().iter().all(|d| d.owner != "Meguri"));
-        // So every vector is refused today, on either chain, except the mBNB
-        // transfer, which is the ERC-20 handler's.
+        // Every vector, sent to the real contract: shown on chain 97 with the
+        // same title as at the test address, refused on chain 56 (except the
+        // mBNB transfer, which is the ERC-20 handler's on any token).
+        let tokens = Tokens::builtin();
         for name in meguri_vector_names() {
             let v = meguri_vector(name);
-            for chain_id in [56, 97] {
-                let r = crate::display::describe_call(&Call {
+            let real = match v.to {
+                a if a == M_POOL => REAL_POOL,
+                a if a == M_LOCK => REAL_LOCK,
+                _ => REAL_AUCTION,
+            };
+            let at = |chain_id| {
+                crate::display::describe_call(&Call {
                     chain_id,
                     from: M_FROM,
-                    to: v.to,
+                    to: real,
                     value: v.value,
                     data: &v.data,
-                    tokens: &Tokens::builtin(),
-                });
-                if name == "cast_pool_erc20_transfer" {
-                    assert_eq!(r.unwrap().title, "Send token", "{name}");
-                } else {
-                    assert!(
-                        r.unwrap_err().message().contains("cannot show (function"),
-                        "{name}"
-                    );
-                }
+                    tokens: &tokens,
+                })
+            };
+            if name == "cast_pool_erc20_transfer" {
+                assert_eq!(at(97).unwrap().title, "Send token", "{name}");
+                continue;
             }
+            if name == "cast_pool_execute_round" {
+                assert!(at(97).is_err(), "{name}");
+                continue;
+            }
+            let shown = at(97).unwrap_or_else(|e| panic!("{name}: {}", e.message()));
+            assert_eq!(shown.title, meguri_show(name).title, "{name}");
+            assert!(
+                at(56)
+                    .unwrap_err()
+                    .message()
+                    .contains("cannot show (function"),
+                "{name}"
+            );
         }
+        // Amounts are named from the built-in chain 97 table: no warning.
+        let v = meguri_vector("cast_lock_lock");
+        let d = crate::display::describe_call(&Call {
+            chain_id: 97,
+            from: M_FROM,
+            to: REAL_LOCK,
+            value: v.value,
+            data: &v.data,
+            tokens: &tokens,
+        })
+        .unwrap();
+        assert_eq!(d.fields[3].value, "1000 MEGU");
+        assert!(d.warnings.is_empty(), "{:?}", d.warnings);
     }
 
     /// Bunker's selectors, computed from the descriptor keys, are forge's, and

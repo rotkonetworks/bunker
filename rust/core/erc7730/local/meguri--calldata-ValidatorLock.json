@@ -3,12 +3,20 @@
   "context": {
     "$id": "MeguriValidatorLock",
     "contract": {
-      "deployments": []
+      "deployments": [
+        {
+          "chainId": 97,
+          "address": "0x71e9A85D19E1Ddd1cd954Adbc0c6358b19709c4e"
+        }
+      ]
     }
   },
   "metadata": {
     "owner": "Meguri",
-    "contractName": "Meguri Validator Lock"
+    "contractName": "Meguri Validator Lock",
+    "constants": {
+      "megu": "0xB414eA3D6018e4048981F7B2F219f42561cA925a"
+    }
   },
   "display": {
     "formats": {

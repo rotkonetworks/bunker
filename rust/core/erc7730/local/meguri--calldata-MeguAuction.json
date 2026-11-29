@@ -3,12 +3,20 @@
   "context": {
     "$id": "MeguAuction",
     "contract": {
-      "deployments": []
+      "deployments": [
+        {
+          "chainId": 97,
+          "address": "0x4a318f1d7117076F4908cD8bbb09E4535Fb7bE26"
+        }
+      ]
     }
   },
   "metadata": {
     "owner": "Meguri",
-    "contractName": "Meguri MEGU Auction"
+    "contractName": "Meguri MEGU Auction",
+    "constants": {
+      "megu": "0xB414eA3D6018e4048981F7B2F219f42561cA925a"
+    }
   },
   "display": {
     "formats": {

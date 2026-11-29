@@ -336,13 +336,33 @@ const BSC_TOKENS: &[([u8; 20], Builtin)] = &[
 /// Router (addresses from https://developer.pancakeswap.finance/contracts/v2/addresses
 /// and .../v3/addresses, "BSC Testnet" rows, fetched 2026-11-27); symbol()
 /// "WBNB" and decimals() 18 read from the contract on chain 97 the same day.
-const BSC_TESTNET_TOKENS: &[([u8; 20], Builtin)] = &[(
-    hex20("ae13d989dac2f0debff460ac112a837c89baa7cd"),
-    Builtin {
-        symbol: "WBNB",
-        decimals: 18,
-    },
-)];
+const BSC_TESTNET_TOKENS: &[([u8; 20], Builtin)] = &[
+    (
+        hex20("ae13d989dac2f0debff460ac112a837c89baa7cd"),
+        Builtin {
+            symbol: "WBNB",
+            decimals: 18,
+        },
+    ),
+    // Meguri: mBNB is the pool itself, MEGU the token of its lock and
+    // auction (deployed 2026-11-30 by Meguri's scripts/deploy.sh; see the
+    // Meguri entries of erc7730::FILES). symbol() and decimals() read on
+    // chain 97 the same day.
+    (
+        hex20("3d73c339d70ed8327f39b998e46364012a2f05e8"),
+        Builtin {
+            symbol: "mBNB",
+            decimals: 18,
+        },
+    ),
+    (
+        hex20("b414ea3d6018e4048981f7b2f219f42561ca925a"),
+        Builtin {
+            symbol: "MEGU",
+            decimals: 18,
+        },
+    ),
+];
 
 /// The built-in table for `chain_id`: each chain has its own, so an address
 /// never picks up another chain's symbol.

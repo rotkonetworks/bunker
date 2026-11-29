@@ -435,28 +435,25 @@ Router descriptor's `nativeCurrencyAddress` names both WBNBs; `erc7730.rs`
 Permit2 have the same address on both chains, so for them only the chain id
 and the Testnet setting tell the chains apart.
 
-Written but not registered: Meguri (liquid staking; `MeguriPool`, which is
-also the mBNB token, `ValidatorLock` and `MeguAuction`).
-`erc7730/local/meguri--calldata-MeguriPool.json`, `...-ValidatorLock.json`
-and `...-MeguAuction.json` have an empty `deployments` list and are not in
-`FILES`, so nothing of them is compiled into the library and Bunker refuses
-every Meguri call (an mBNB or MEGU `transfer`/`approve` is the ERC-20
-handler's, as for any token). The contracts are not on chain 56 or 97 yet.
-They exist only on a local fork, deployed from a well-known test key: on the
-real chains anyone could put another contract at those addresses, and Bunker
-would label it Meguri. Once Meguri is deployed, `erc7730/meguri-deploy.sh
-<chain id> <pool> <lock> <auction> <megu>` writes the addresses into the
-three files (and the MEGU address into the lock's `metadata.constants`, which
-its `tokenAmount` fields name with `token`) and prints the remaining steps:
-the `eth_getCode` and cross-reference checks, the `FILES`, `LOCAL_FILES` and
-`SUPPORTED` entries, mBNB and MEGU for the built-in token table, and this
-table's rows.
+Meguri (liquid staking; `MeguriPool`, which is also the mBNB token,
+`ValidatorLock` and `MeguAuction`) is registered on chain 97 (BSC Testnet)
+only. It is not on chain 56. The addresses come from Meguri's deployment of
+2026-11-30 (its `scripts/deploy.sh`, deployer
+`0x3ab37d0e24eB183FD97D1A69881C39364e9A4d4A`, pool created at block
+145604297). Each has code on chain 97 (`eth_getCode`, 2026-11-30,
+https://bsc-testnet-rpc.publicnode.com), and `megu()`, `lock()` and `pool()`
+of the lock and the auction return the other addresses. The lock's and the
+auction's `tokenAmount` fields name MEGU through `metadata.constants.megu`.
+mBNB and MEGU are in the built-in chain 97 token table, with the `symbol()`
+and `decimals()` read the same day. A later deployment (a new testnet
+deployment or mainnet) is added with `erc7730/meguri-deploy.sh <chain id>
+<pool> <lock> <auction> <megu>`, which prints the steps.
 
-| Descriptor (not registered) | Functions it will show |
-|---|---|
-| Meguri Pool (mBNB) | submit, requestUnlock, cancelUnlockRequest, redeem, instantRedeem, unstakeForExits, claimUnbonded, addRewards, setAllocator, setMintingPaused, setInstantRedeemFee, setBufferBps, transferOwnership, acceptOwnership |
-| Meguri Validator Lock | lock, lockFor, requestUnlock (the uint256 maximum reads "All locked MEGU"), withdraw, sync, recycle |
-| Meguri MEGU Auction | bid, claim, claimAndLock, recycle, sweep |
+| Descriptor | Deployment (chain 56; chain 97) | Functions shown |
+|---|---|---|
+| Meguri Pool (mBNB) | not deployed; `0x3D73…05e8` | submit, requestUnlock, cancelUnlockRequest, redeem, instantRedeem, unstakeForExits, claimUnbonded, addRewards, setAllocator, setMintingPaused, setInstantRedeemFee, setBufferBps, transferOwnership, acceptOwnership |
+| Meguri Validator Lock | not deployed; `0x71e9…9c4e` | lock, lockFor, requestUnlock (the uint256 maximum reads "All locked MEGU"), withdraw, sync, recycle |
+| Meguri MEGU Auction | not deployed; `0x4a31…bE26` | bid, claim, claimAndLock, recycle, sweep |
 
 Their function signatures and parameter names are those of `forge inspect
 <Contract> abi` in the Meguri repository; `erc7730::tests::meguri_*` bind the

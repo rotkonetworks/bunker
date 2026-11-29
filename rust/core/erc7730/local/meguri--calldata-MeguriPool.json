@@ -3,7 +3,12 @@
   "context": {
     "$id": "MeguriPool",
     "contract": {
-      "deployments": []
+      "deployments": [
+        {
+          "chainId": 97,
+          "address": "0x3D73C339d70Ed8327f39B998e46364012A2F05e8"
+        }
+      ]
     }
   },
   "metadata": {
