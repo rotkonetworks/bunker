@@ -6,7 +6,7 @@
       "deployments": [
         {
           "chainId": 97,
-          "address": "0xAB28a1D93675094e4e7A140Fcfa6425303267b6B"
+          "address": "0x346AE9e5FDe30310f558A0E0DC3fA2C7aE27fc41"
         }
       ]
     }
@@ -188,6 +188,16 @@
               "base": "%",
               "decimals": 2
             }
+          }
+        ]
+      },
+      "setFeeRecipient(address recipient)": {
+        "intent": "Owner: name who receives the protocol fee (once, never changed)",
+        "fields": [
+          {
+            "path": "recipient",
+            "label": "Fee recipient",
+            "format": "addressName"
           }
         ]
       },

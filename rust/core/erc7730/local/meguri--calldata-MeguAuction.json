@@ -6,7 +6,7 @@
       "deployments": [
         {
           "chainId": 97,
-          "address": "0x33a68058231449673dDdf73e0Bc95D46bADa5815"
+          "address": "0xF18F2f0a5880b1472d4eD9EC596a5252807C0966"
         }
       ]
     }
@@ -15,7 +15,7 @@
     "owner": "Meguri",
     "contractName": "Meguri MEGU Auction",
     "constants": {
-      "megu": "0xfcaf98aFA3Cd9B815F2A720bF042788ddaCEA737"
+      "megu": "0x43437FE646b5178266F6ef7Ae27E32312c2Cfb44"
     }
   },
   "display": {

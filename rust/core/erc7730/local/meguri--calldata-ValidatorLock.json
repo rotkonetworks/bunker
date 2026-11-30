@@ -6,7 +6,7 @@
       "deployments": [
         {
           "chainId": 97,
-          "address": "0x87D50c58eEeD5807c3f15aB420fAdc248F4e1e48"
+          "address": "0xCd86722Db6d5643e5777A230f383b33e3Fa74AD1"
         }
       ]
     }
@@ -15,7 +15,7 @@
     "owner": "Meguri",
     "contractName": "Meguri Validator Lock",
     "constants": {
-      "megu": "0xfcaf98aFA3Cd9B815F2A720bF042788ddaCEA737"
+      "megu": "0x43437FE646b5178266F6ef7Ae27E32312c2Cfb44"
     }
   },
   "display": {
@@ -108,6 +108,26 @@
             "path": "@.from",
             "label": "Called by (anyone may call)",
             "format": "addressName"
+          }
+        ]
+      },
+      "claimReward()": {
+        "intent": "Collect the mBNB your locked MEGU has earned",
+        "fields": [
+          {
+            "path": "@.from",
+            "label": "Paid to",
+            "format": "addressName"
+          }
+        ]
+      },
+      "notifyReward(uint256 amount)": {
+        "intent": "Give mBNB to locked MEGU, paid out over a week",
+        "fields": [
+          {
+            "path": "amount",
+            "label": "mBNB given, in its smallest unit (nothing in return)",
+            "format": "raw"
           }
         ]
       }

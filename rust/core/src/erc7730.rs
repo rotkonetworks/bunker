@@ -116,9 +116,9 @@ const FILES: &[(&str, &str)] = &[
         "wbnb--calldata-WBNB.json",
         include_str!("../erc7730/local/wbnb--calldata-WBNB.json"),
     ),
-    // Meguri, chain 97 only: pool v2, deployed 2026-11-30 by Meguri's
-    // scripts/deploy.sh (deployer 0x3ab37d0e24eB183FD97D1A69881C39364e9A4d4A,
-    // pool at block 145703761) and published in the README of
+    // Meguri, chain 97 only: pool v2 with the protocol fee, deployed
+    // 2026-11-30 by Meguri's scripts/deploy.sh (deployer
+    // 0x3ab37d0e24eB183FD97D1A69881C39364e9A4d4A, pool at block 145725498) and published in the README of
     // github.com/rotkonetworks/meguri. Each address has code on chain 97
     // (eth_getCode, 2026-11-30, https://bsc-testnet-rpc.publicnode.com), and
     // megu(), lock() and pool() of the lock and the auction return the others.
@@ -2322,6 +2322,7 @@ mod tests {
                 "pruneOperator",
                 "requestUnlock",
                 "setBufferBps",
+                "setFeeRecipient",
                 "setInstantRedeemFee",
                 "setMintingPaused",
                 "settle",
@@ -2333,8 +2334,10 @@ mod tests {
         (
             MEGURI_LOCK,
             &[
+                "claimReward",
                 "lock",
                 "lockFor",
+                "notifyReward",
                 "recycle",
                 "requestUnlock",
                 "sync",
@@ -3255,6 +3258,7 @@ mod tests {
                 ("pruneOperator(uint256 index)", 0x06bfaa76, true),
                 ("requestUnlock(uint256 shareAmount)", 0xc9d2ff9d, true),
                 ("setBufferBps(uint256 bps)", 0xa794dc77, true),
+                ("setFeeRecipient(address recipient)", 0xe74b981b, true),
                 ("setInstantRedeemFee(uint256 fee)", 0xf28623e5, true),
                 ("setMintingPaused(bool paused)", 0xad13419d, true),
                 ("settle(uint256 maxOps)", 0x8df82800, true),
@@ -3272,6 +3276,7 @@ mod tests {
         (
             MEGURI_LOCK,
             &[
+                ("claimReward()", 0xb88a802f, true),
                 ("lock(address operator, uint256 amount)", 0x282d3fdf, true),
                 (
                     "lockFor(address account, address operator, uint256 amount)",
@@ -3283,6 +3288,7 @@ mod tests {
                     0xde207035,
                     true,
                 ),
+                ("notifyReward(uint256 amount)", 0x60993b5b, true),
                 ("recycle()", 0x0f23cbaa, true),
                 ("sync(address operator)", 0xa5841194, true),
                 ("withdraw(uint256 index)", 0x2e1a7d4d, true),
@@ -3422,11 +3428,11 @@ mod tests {
     }
 
     /// The real chain 97 deployments, as registered in [`FILES`].
-    const REAL_POOL: [u8; 20] = crate::display::hex20("ab28a1d93675094e4e7a140fcfa6425303267b6b");
-    const REAL_LOCK: [u8; 20] = crate::display::hex20("87d50c58eeed5807c3f15ab420fadc248f4e1e48");
+    const REAL_POOL: [u8; 20] = crate::display::hex20("346ae9e5fde30310f558a0e0dc3fa2c7ae27fc41");
+    const REAL_LOCK: [u8; 20] = crate::display::hex20("cd86722db6d5643e5777a230f383b33e3fa74ad1");
     const REAL_AUCTION: [u8; 20] =
-        crate::display::hex20("33a68058231449673dddf73e0bc95d46bada5815");
-    const REAL_MEGU: [u8; 20] = crate::display::hex20("fcaf98afa3cd9b815f2a720bf042788ddacea737");
+        crate::display::hex20("f18f2f0a5880b1472d4ed9ec596a5252807c0966");
+    const REAL_MEGU: [u8; 20] = crate::display::hex20("43437fe646b5178266f6ef7ae27e32312c2cfb44");
 
     #[test]
     fn meguri_is_registered_on_chain_97_only() {
@@ -3740,6 +3746,12 @@ mod tests {
             &[("Share of the pool kept for instant unstakes", "5 %")],
         );
         assert_meguri(
+            "cast_pool_set_fee_recipient",
+            "Owner: name who receives the protocol fee (once, never changed)",
+            M_POOL_TEXT,
+            &[("Fee recipient", M_OTHER)],
+        );
+        assert_meguri(
             "cast_pool_transfer_ownership",
             "Owner: offer the pool's ownership to an account",
             M_POOL_TEXT,
@@ -3755,6 +3767,21 @@ mod tests {
 
     #[test]
     fn meguri_lock_calls() {
+        assert_meguri(
+            "cast_lock_claim_reward",
+            "Collect the mBNB your locked MEGU has earned",
+            M_LOCK_TEXT,
+            &[("Paid to", M_FROM_TEXT)],
+        );
+        assert_meguri(
+            "cast_lock_notify_reward",
+            "Give mBNB to locked MEGU, paid out over a week",
+            M_LOCK_TEXT,
+            &[(
+                "mBNB given, in its smallest unit (nothing in return)",
+                "1000000000000000000",
+            )],
+        );
         assert_meguri(
             "cast_lock_lock",
             "Lock MEGU behind a validator (it shrinks over time; unlocking takes days)",
@@ -3883,7 +3910,7 @@ mod tests {
             .into_iter()
             .filter(|n| !["cast_pool_execute_round", "cast_pool_erc20_transfer"].contains(n))
             .collect();
-        assert_eq!(shown.len(), 38);
+        assert_eq!(shown.len(), 41);
         for name in &shown {
             let v = meguri_vector(name);
             let at =
@@ -3999,6 +4026,6 @@ mod tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, 29);
+        assert_eq!(checked, 32);
     }
 }
