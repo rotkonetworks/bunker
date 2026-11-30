@@ -46,6 +46,22 @@ data class AirGapStatus(
 
     val isAirGapped: Boolean get() = problems.isEmpty()
 
+    // ---- the gate on secret-bearing actions ----
+    object Gate {
+        /** The word typed to go on while exposed: long enough that it is never typed by habit. */
+        const val BYPASS_WORD = "EXPOSED"
+
+        /**
+         * What stands between the phone and a secret-bearing action: nothing
+         * when it is sealed, else what is on. A status not read yet counts as
+         * exposed: no reading is not a clean reading.
+         */
+        fun blockers(status: AirGapStatus?): List<String> = status?.problems ?: listOf("The radios have not been read yet")
+
+        /** Whether [typed] is the deliberate word. Surrounding spaces are forgiven; case is not. */
+        fun isBypass(typed: String): Boolean = typed.trim() == BYPASS_WORD
+    }
+
     companion object {
         fun read(context: Context): AirGapStatus {
             val resolver = context.contentResolver

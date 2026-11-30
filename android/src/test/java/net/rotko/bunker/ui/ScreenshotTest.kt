@@ -262,6 +262,22 @@ class ScreenshotTest {
         show("24_guide", Tab.Settings) { GuideContent(debugBuild = true, onBack = {}) }
     }
 
+    @Test fun gateWhileExposed() {
+        tall()
+        show("25_gate_exposed") {
+            GateContent(
+                doing = "approve this signature",
+                why = "The key is decrypted to sign. While a radio or USB debugging is on, the phone is not in the state it was set up to sign in.",
+                blockersNow = listOf("Wi-Fi is on", "USB debugging is on"),
+                onSettings = {}, onDevSettings = {}, onContinue = {}, onBypass = { false }, onCancel = {},
+            )
+        }
+    }
+
+    @Test fun gateSealedNow() = show("25b_gate_sealed_now") {
+        GateContent("add a key set", "", emptyList(), {}, {}, {}, { false }, {})
+    }
+
     @Test fun homeWasExposed() {
         show("23b_home_was_exposed", Tab.KeySets) {
             CompositionLocalProvider(LocalExposureRecord provides ExposureRecord(past = true, onOpen = {})) {
@@ -363,8 +379,8 @@ class ScreenshotTest {
         canWipe = true,
         onWipe = {},
         error = null,
-        appVersion = "0.2.2",
-        core = Result.success("bunker_core 0.2.2"),
+        appVersion = "0.2.3",
+        core = Result.success("bunker_core 0.2.3"),
         logSummary = "14 entries · 2 not acknowledged",
     )
 

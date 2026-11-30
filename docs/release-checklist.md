@@ -54,6 +54,10 @@ A failed line means no release until it is fixed and the list is run again.
 - [ ] Turn Wi-Fi on with Bunker open: red EXPOSED, and an entry. Off again:
       yellow WAS EXPOSED, and an entry.
 - [ ] USB debugging on: red EXPOSED while it is on.
+- [ ] With Wi-Fi on: Add key set, Show recovery phrase and Approve each stop
+      at the warning. Cancel and Back leave nothing done. "exposed" in small
+      letters is refused; EXPOSED goes on and writes "Warning overridden".
+      Turning Wi-Fi off while the warning is up offers a plain Continue.
 - [ ] "I have seen these" clears the flags and writes an entry; the badge
       stays yellow.
 - [ ] Each of these leaves an entry: key set stored, renamed, deleted;

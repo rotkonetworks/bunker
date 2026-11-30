@@ -31,6 +31,7 @@ enum class EventKind(val tag: String, val title: String, val danger: Boolean = f
     LOG_INTERRUPTED("log-cut", "An entry was cut short"),
     EXPOSURE_KEPT("exposure-kept", "Exposures from the cleared log", danger = true),
     EXPOSURE_PAST("exposure-past", "The cleared log held exposures"),
+    BYPASSED("bypass", "Warning overridden", danger = true),
     ;
 
     companion object {

@@ -41,7 +41,7 @@ private fun tabOf(screen: Screen): Tab? = when (screen) {
 
 @Composable
 fun BunkerApp(vm: AppViewModel, auth: Authenticator) {
-    BackHandler(enabled = vm.screen != Screen.KeySets) { vm.back() }
+    BackHandler(enabled = vm.screen != Screen.KeySets && vm.gate == null) { vm.back() }
 
     val airGap = rememberAirGapStatus()
     // every change of the radios while Bunker is open goes to the event log
@@ -61,7 +61,8 @@ fun BunkerApp(vm: AppViewModel, auth: Authenticator) {
                 },
             )
         }) {
-            Screens(vm, auth)
+            // The warning covers the screen it was raised on; that screen stays as it was underneath.
+            if (vm.gate != null) GateScreen(vm) else Screens(vm, auth)
         }
     }
 }

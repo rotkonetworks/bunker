@@ -44,6 +44,7 @@ The app shows the same text under Settings -> Setup and use
 - Yellow WAS EXPOSED: sealed now, but the event log holds an exposure. Acknowledging it or clearing the log does not turn the badge green again.
 - Red EXPOSED: a radio or USB debugging is on now.
 - Tap the badge to open the log. Bunker can only see the radios while it is open, so open it before and after anything unusual happens to the phone.
+- While the badge is red, adding a key set, showing the recovery phrase and approving a signature stop at a warning. Turn the radios off and go on, or type EXPOSED to go on anyway. Every override is written to the log and flagged.
 - If the phone was exposed and you cannot say why, treat its keys as known to someone else: set up a clean phone, make a new key set there, and move the funds to it.
 
 ## 6. What this does not cover

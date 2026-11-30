@@ -10,7 +10,7 @@ plugins {
 
 // The one place the app version is set. versionCode follows from it:
 // major * 1_000_000 + minor * 1_000 + patch.
-val appVersionName = "0.2.2"
+val appVersionName = "0.2.3"
 
 fun versionCodeOf(name: String): Int {
     val parts = name.split(".").map { it.toInt() }

@@ -213,6 +213,14 @@ when. It never leaves the phone: Bunker has no network permission.
   WAS EXPOSED if it is sealed now but the log holds an exposure (acknowledged
   or not, and a cleared log keeps a mark of it); red EXPOSED while a radio or
   USB debugging is on. Tapping it opens the log.
+- **The warning before a secret is used.** While the badge is red, adding a
+  key set, showing the recovery phrase and approving a signature stop at a
+  full-screen warning that lists what is on. Turning everything off lets the
+  action go on. Going on anyway takes typing EXPOSED (a tap is too easy to
+  give by habit), is asked every time, and writes a flagged "Warning
+  overridden" entry with what was on before the action runs. Nothing is
+  blocked outright: Android cannot enforce an air gap, and a hard block would
+  only teach people to work around it.
 - **Radio silence.** Every time Bunker finds airplane mode off, or Wi-Fi,
   Bluetooth or NFC on, it writes "Radio silence broken" with what was on and
   how many key sets were stored; when all are off again, "Radio silence

@@ -128,6 +128,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The last reading of the radios, for the gate on secret-bearing actions. */
+    private var airGap: AirGapStatus? = null
+
+    /** The three actions that put a secret to use, and what the gate says about each. */
+    enum class Gated(val doing: String, val why: String) {
+        AddKeySet(
+            "add a key set",
+            "A key made or typed in while this phone can reach a network was never cold. Anything that reached the phone may have it.",
+        ),
+        ShowPhrase(
+            "show the recovery phrase",
+            "The phrase is the whole wallet. While a radio or USB debugging is on, something else on this phone may be able to reach it.",
+        ),
+        Approve(
+            "approve this signature",
+            "The key is decrypted to sign. While a radio or USB debugging is on, the phone is not in the state it was set up to sign in.",
+        ),
+    }
+
+    /** An action waiting behind the exposure warning. */
+    class Gate(val action: Gated, val blockers: List<String>, internal val proceed: () -> Unit)
+
+    var gate by mutableStateOf<Gate?>(null)
+        private set
+
+    /** Run [proceed] now if the phone is sealed; otherwise stop at the warning. */
+    private fun gated(action: Gated, proceed: () -> Unit) {
+        val blockers = AirGapStatus.Gate.blockers(airGap)
+        if (blockers.isEmpty()) proceed() else gate = Gate(action, blockers, proceed)
+    }
+
+    /** The phone was sealed while the warning was up: go on, nothing to override. */
+    fun passGate() {
+        val g = gate ?: return
+        if (AirGapStatus.Gate.blockers(airGap).isNotEmpty()) return
+        gate = null
+        g.proceed()
+    }
+
+    /**
+     * Go on while exposed. Only with the word typed in full, and the override
+     * is logged as a flagged entry with what was on, before anything else
+     * happens.
+     */
+    fun bypassGate(typed: String): Boolean {
+        val g = gate ?: return false
+        if (!AirGapStatus.Gate.isBypass(typed)) return false
+        val now = AirGapStatus.Gate.blockers(airGap)
+        gate = null
+        record(EventKind.BYPASSED, "to ${g.action.doing} · ${now.ifEmpty { g.blockers }.joinToString("; ")}")
+        g.proceed()
+        return true
+    }
+
+    fun cancelGate() {
+        gate = null
+    }
+
     private var lastRadios: List<String>? = null
     private var lastUsbDebugging: Boolean? = null
 
@@ -138,6 +196,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * and ended in between is not seen.
      */
     fun onAirGap(status: AirGapStatus) {
+        airGap = status
         val problems = status.radioProblems
         val stored = "key sets stored: ${keySets.size}"
         if (problems != lastRadios) {
@@ -287,6 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun navigate(to: Screen) {
         error = null
+        gate = null
         leaving(screen, to)
         screen = to
     }
@@ -360,7 +420,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** "+": the name screen, then create or import. */
-    fun startAddKeySet() {
+    fun startAddKeySet() = gated(Gated.AddKeySet) { startAddKeySetNow() }
+
+    private fun startAddKeySetNow() {
         // Storage that failed to migrate is not added to until a restart fixes it.
         storageProblem?.let {
             error = it
@@ -718,7 +780,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** BIP39 wallets only; Settings offers no button for a SLIP-39 wallet (the core refuses it too). */
-    fun revealPhrase(auth: Authenticator) = runBusy {
+    fun revealPhrase(auth: Authenticator) = gated(Gated.ShowPhrase) { revealPhraseNow(auth) }
+
+    private fun revealPhraseNow(auth: Authenticator) = runBusy {
         val id = selectedId ?: return@runBusy
         val words = withSecret(id, auth, "Show recovery phrase", "Make sure no one can see your screen") {
             uniffi.bunker_core.walletRecoveryPhrase(it)
@@ -873,6 +937,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun approve(auth: Authenticator) {
+        if (scannedCbor == null || review == null) return
+        gated(Gated.Approve) { approveNow(auth) }
+    }
+
+    private fun approveNow(auth: Authenticator) {
         val cbor = scannedCbor ?: return
         if (review == null) return
         // The core refuses unless this is the seed's own account key, so a
