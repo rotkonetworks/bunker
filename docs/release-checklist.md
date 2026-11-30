@@ -49,8 +49,10 @@ A failed line means no release until it is fixed and the list is run again.
 
 ## Badge and event log
 
-- [ ] Fresh install on a phone with every radio off and USB debugging off:
-      the badge is green SEALED.
+- [ ] Fresh install by cable (USB debugging on), no key set yet: red while
+      it is on, green once it is off, and the log entry is not flagged.
+- [ ] With a key set stored, USB debugging or a radio on: red, and once off,
+      yellow WAS EXPOSED with a flagged entry.
 - [ ] Turn Wi-Fi on with Bunker open: red EXPOSED, and an entry. Off again:
       yellow WAS EXPOSED, and an entry.
 - [ ] USB debugging on: red EXPOSED while it is on.

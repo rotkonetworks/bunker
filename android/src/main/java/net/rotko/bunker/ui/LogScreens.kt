@@ -73,6 +73,7 @@ fun LogContent(log: LogView, error: String?, onBack: () -> Unit, onAcknowledge: 
         }
         Text(
             "What happened on this phone, written as it happened. It never leaves the phone. " +
+            "A radio or USB debugging found on while no key set was stored is recorded but not flagged: there was nothing to expose. " +
                 "Times come from this phone's clock, which nothing corrects while it is offline. " +
                 "Bunker can only see the radios while it is open.",
             color = Tokens.TextMuted,
@@ -120,9 +121,9 @@ private fun EventRow(e: Event, flagged: Boolean) {
     Column(Modifier.fillMaxWidth().padding(vertical = Dimens.RowVertical)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                e.kind.title,
+                if (e.withoutKeys) "${e.kind.title}, no keys on the phone" else e.kind.title,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (e.kind.danger) Tokens.Danger else Tokens.Text,
+                color = if (e.danger) Tokens.Danger else Tokens.Text,
                 modifier = Modifier.weight(1f),
             )
             if (flagged) {

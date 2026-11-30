@@ -212,7 +212,10 @@ when. It never leaves the phone: Bunker has no network permission.
   if every radio is off now and the log has never recorded otherwise; yellow
   WAS EXPOSED if it is sealed now but the log holds an exposure (acknowledged
   or not, and a cleared log keeps a mark of it); red EXPOSED while a radio or
-  USB debugging is on. Tapping it opens the log.
+  USB debugging is on. Tapping it opens the log. Only an exposure while a key
+  set was on the phone counts: a radio or USB debugging found on before the
+  first key set exists (installing by cable, setting the phone up) is
+  recorded but not flagged, and leaves the badge green.
 - **The warning before a secret is used.** While the badge is red, adding a
   key set, showing the recovery phrase and approving a signature stop at a
   full-screen warning that lists what is on. Turning everything off lets the

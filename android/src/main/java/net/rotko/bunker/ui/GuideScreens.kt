@@ -48,7 +48,7 @@ val GUIDE: List<Pair<String, List<String>>> = listOf(
         "Check every address in full, against a source you trust and not the screen that made the request. Look-alike addresses are made to match at the start and the end.",
     ),
     "5. The badge and the event log" to listOf(
-        "Green SEALED: every radio and USB debugging are off now, and Bunker has never found it otherwise.",
+        "Green SEALED: every radio and USB debugging are off now, and Bunker has never found it otherwise while a key set was on the phone. Being online before the first key set exists (installing by cable, setting the phone up) is recorded but does not count.",
         "Yellow WAS EXPOSED: sealed now, but the event log holds an exposure. Acknowledging it or clearing the log does not turn the badge green again.",
         "Red EXPOSED: a radio or USB debugging is on now.",
         "Tap the badge to open the log. Bunker can only see the radios while it is open, so open it before and after anything unusual happens to the phone.",

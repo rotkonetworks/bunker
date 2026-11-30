@@ -238,6 +238,28 @@ class EventLogTest {
         assertTrue(l.read().unacknowledged.isEmpty())
     }
 
+    @Test fun beingOnlineBeforeAnyKeyExistsIsRecordedNotFlagged() {
+        val l = log()
+        // installed by cable, set up with Wi-Fi on: no key set yet
+        l.append(EventKind.USB_DEBUGGING, "Found when Bunker opened · key sets stored: 0")
+        l.append(EventKind.ONLINE, "Found when Bunker opened: Wi-Fi is on · key sets stored: 0")
+        val before = l.read()
+        assertTrue(before.events.all { it.withoutKeys && !it.danger })
+        assertTrue(before.unacknowledged.isEmpty())
+        assertFalse(before.everExposed)
+        // once a key set is stored, the same thing is an exposure
+        l.append(EventKind.KEY_SET_STORED, "\"Main\" 3fa91c0e")
+        l.append(EventKind.ONLINE, "Wi-Fi is on · key sets stored: 1")
+        val after = l.read()
+        assertEquals(listOf(EventKind.ONLINE), after.unacknowledged.map { it.kind })
+        assertTrue(after.everExposed)
+        // ten key sets is not zero
+        assertTrue(Event(1, 0, EventKind.ONLINE, "Wi-Fi is on · key sets stored: 10").danger)
+        // and only exposure entries can be excused: an override never is
+        assertTrue(Event(1, 0, EventKind.BYPASSED, "to add a key set · Wi-Fi is on · key sets stored: 0").danger)
+        assertTrue(Event(1, 0, EventKind.LOG_DAMAGED, "key sets stored: 0").danger)
+    }
+
     @Test fun tagsAreUniqueAndStable() {
         assertEquals(EventKind.entries.size, EventKind.entries.map { it.tag }.toSet().size)
         assertEquals(EventKind.ONLINE, EventKind.of("online"))
