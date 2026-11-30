@@ -40,7 +40,28 @@ enum class EventKind(val tag: String, val title: String, val danger: Boolean = f
 }
 
 /** One line of the log. [time] is Unix seconds from this phone's clock, which nothing corrects while it is offline. */
-data class Event(val seq: Long, val time: Long, val kind: EventKind, val detail: String)
+data class Event(val seq: Long, val time: Long, val kind: EventKind, val detail: String) {
+    /**
+     * Whether this entry is flagged until acknowledged. A radio or USB
+     * debugging found on while no key set was on the phone put nothing at
+     * risk (installing Bunker by cable, setting up the phone): it is
+     * recorded, not flagged, and does not make the badge "was exposed".
+     */
+    val danger: Boolean get() = kind.danger && !withoutKeys
+
+    /** An exposure entry written while the phone held no key set. */
+    val withoutKeys: Boolean get() = kind in NO_KEY_KINDS && detail.endsWith(NO_KEYS)
+
+    companion object {
+        /**
+         * How exposure entries end when no key set is stored: the app writes
+         * "key sets stored: N" at the end of every one, and entries are MAC'd,
+         * so only Bunker can write it. Entries from 0.2.0 on already end so.
+         */
+        const val NO_KEYS = "key sets stored: 0"
+        private val NO_KEY_KINDS = setOf(EventKind.ONLINE, EventKind.USB_DEBUGGING)
+    }
+}
 
 /**
  * What a read found. [damaged] is set when the file does not verify from
@@ -53,7 +74,7 @@ data class Event(val seq: Long, val time: Long, val kind: EventKind, val detail:
 class LogView(val events: List<Event>, val damaged: Boolean, val interrupted: Boolean = false) {
     /** Danger events nobody has acknowledged yet, oldest first. */
     val unacknowledged: List<Event>
-        get() = events.drop(events.indexOfLast { it.kind == EventKind.ACKNOWLEDGED } + 1).filter { it.kind.danger }
+        get() = events.drop(events.indexOfLast { it.kind == EventKind.ACKNOWLEDGED } + 1).filter { it.danger }
 
     /**
      * Whether this phone was ever found exposed, acknowledged or not: any
@@ -62,7 +83,7 @@ class LogView(val events: List<Event>, val damaged: Boolean, val interrupted: Bo
      * does not reset it, and neither does clearing the log.
      */
     val everExposed: Boolean
-        get() = damaged || events.any { it.kind.danger || it.kind == EventKind.EXPOSURE_PAST }
+        get() = damaged || events.any { it.danger || it.kind == EventKind.EXPOSURE_PAST }
 
     companion object {
         val EMPTY = LogView(emptyList(), false)
