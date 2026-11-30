@@ -345,18 +345,18 @@ const BSC_TESTNET_TOKENS: &[([u8; 20], Builtin)] = &[
         },
     ),
     // Meguri: mBNB is the pool itself, MEGU the token of its lock and
-    // auction (deployed 2026-11-30 by Meguri's scripts/deploy.sh; see the
+    // auction (pool v2, deployed 2026-11-30 by Meguri's scripts/deploy.sh; see the
     // Meguri entries of erc7730::FILES). symbol() and decimals() read on
     // chain 97 the same day.
     (
-        hex20("3d73c339d70ed8327f39b998e46364012a2f05e8"),
+        hex20("ab28a1d93675094e4e7a140fcfa6425303267b6b"),
         Builtin {
             symbol: "mBNB",
             decimals: 18,
         },
     ),
     (
-        hex20("b414ea3d6018e4048981f7b2f219f42561ca925a"),
+        hex20("fcaf98afa3cd9b815f2a720bf042788ddacea737"),
         Builtin {
             symbol: "MEGU",
             decimals: 18,

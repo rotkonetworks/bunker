@@ -6,7 +6,7 @@
       "deployments": [
         {
           "chainId": 97,
-          "address": "0x3D73C339d70Ed8327f39B998e46364012A2F05e8"
+          "address": "0xAB28a1D93675094e4e7A140Fcfa6425303267b6B"
         }
       ]
     }
@@ -28,7 +28,7 @@
         ]
       },
       "requestUnlock(uint256 shareAmount)": {
-        "intent": "Start unstaking: BNB can be collected after the cooldown",
+        "intent": "Start unstaking: joins today's exit batch, paid after it closes",
         "fields": [
           {
             "path": "shareAmount",
@@ -40,22 +40,22 @@
           }
         ]
       },
-      "cancelUnlockRequest(uint256 index)": {
-        "intent": "Cancel an unstake request and take mBNB back",
+      "cancelUnlock(uint256 b)": {
+        "intent": "Cancel unstaking in today's exit batch and take the mBNB back",
         "fields": [
           {
-            "path": "index",
-            "label": "Request (position in your list)",
+            "path": "b",
+            "label": "Exit batch",
             "format": "raw"
           }
         ]
       },
-      "redeem(uint256 index)": {
-        "intent": "Collect the BNB of a finished unstake request",
+      "withdraw(uint256 b)": {
+        "intent": "Collect the BNB of a closed exit batch",
         "fields": [
           {
-            "path": "index",
-            "label": "Request (position in your list)",
+            "path": "b",
+            "label": "Exit batch",
             "format": "raw"
           }
         ]
@@ -78,23 +78,38 @@
           }
         ]
       },
-      "unstakeForExits()": {
-        "intent": "Undelegate pool stake to cover unstake requests",
+      "settle(uint256 maxOps)": {
+        "intent": "Move exits along: close the day's batch, claim and undelegate BNB",
         "fields": [
           {
-            "path": "@.from",
-            "label": "Called by (anyone may call)",
-            "format": "addressName"
+            "path": "maxOps",
+            "label": "Most steps in this call",
+            "format": "raw"
           }
         ]
       },
-      "claimUnbonded(address operator)": {
+      "claimUnbonded(address operator, uint256 count)": {
         "intent": "Collect unbonded BNB from a validator into the pool",
         "fields": [
           {
             "path": "operator",
             "label": "Validator",
             "format": "addressName"
+          },
+          {
+            "path": "count",
+            "label": "Most requests claimed (0: all)",
+            "format": "raw"
+          }
+        ]
+      },
+      "pruneOperator(uint256 index)": {
+        "intent": "Free an empty validator slot in the pool",
+        "fields": [
+          {
+            "path": "index",
+            "label": "Slot",
+            "format": "raw"
           }
         ]
       },
@@ -108,12 +123,32 @@
           }
         ]
       },
-      "setAllocator(address allocator_)": {
-        "intent": "Owner: change who moves stake between validators",
+      "proposeAllocator(address allocator_)": {
+        "intent": "Owner: name a new allocator (it can take over after 10 days)",
         "fields": [
           {
             "path": "allocator_",
-            "label": "New allocator",
+            "label": "Proposed allocator",
+            "format": "addressName"
+          }
+        ]
+      },
+      "activateAllocator()": {
+        "intent": "Put the named allocator in place",
+        "fields": [
+          {
+            "path": "@.from",
+            "label": "Called by (anyone may call)",
+            "format": "addressName"
+          }
+        ]
+      },
+      "haltRounds()": {
+        "intent": "Owner: stop the allocator now",
+        "fields": [
+          {
+            "path": "@.from",
+            "label": "Called by",
             "format": "addressName"
           }
         ]

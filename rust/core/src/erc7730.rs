@@ -116,11 +116,12 @@ const FILES: &[(&str, &str)] = &[
         "wbnb--calldata-WBNB.json",
         include_str!("../erc7730/local/wbnb--calldata-WBNB.json"),
     ),
-    // Meguri, chain 97 only: deployed 2026-11-30 by Meguri's scripts/deploy.sh
-    // (deployer 0x3ab37d0e24eB183FD97D1A69881C39364e9A4d4A, pool at block
-    // 145604297). Each address has code on chain 97 (eth_getCode,
-    // 2026-11-30, https://bsc-testnet-rpc.publicnode.com), and megu(),
-    // lock() and pool() of the lock and the auction return the others.
+    // Meguri, chain 97 only: pool v2, deployed 2026-11-30 by Meguri's
+    // scripts/deploy.sh (deployer 0x3ab37d0e24eB183FD97D1A69881C39364e9A4d4A,
+    // pool at block 145703761) and published in the README of
+    // github.com/rotkonetworks/meguri. Each address has code on chain 97
+    // (eth_getCode, 2026-11-30, https://bsc-testnet-rpc.publicnode.com), and
+    // megu(), lock() and pool() of the lock and the auction return the others.
     (
         MEGURI_POOL,
         include_str!("../erc7730/local/meguri--calldata-MeguriPool.json"),
@@ -2311,19 +2312,22 @@ mod tests {
             MEGURI_POOL,
             &[
                 "acceptOwnership",
+                "activateAllocator",
                 "addRewards",
-                "cancelUnlockRequest",
+                "cancelUnlock",
                 "claimUnbonded",
+                "haltRounds",
                 "instantRedeem",
-                "redeem",
+                "proposeAllocator",
+                "pruneOperator",
                 "requestUnlock",
-                "setAllocator",
                 "setBufferBps",
                 "setInstantRedeemFee",
                 "setMintingPaused",
+                "settle",
                 "submit",
                 "transferOwnership",
-                "unstakeForExits",
+                "withdraw",
             ],
         ),
         (
@@ -2339,7 +2343,7 @@ mod tests {
         ),
         (
             MEGURI_AUCTION,
-            &["bid", "claim", "claimAndLock", "recycle", "sweep"],
+            &["bid", "claim", "claimAndLock", "recycle", "settle", "sweep"],
         ),
     ];
 
@@ -3218,8 +3222,8 @@ mod tests {
     /// Every state-changing external function of the three contracts:
     /// (signature with the parameter names of `forge inspect <Contract> abi`,
     /// selector from `forge inspect <Contract> methodIdentifiers`, whether the
-    /// descriptor has it). forge 1.9.0, contracts/ of the Meguri repository,
-    /// 2026-11-29. Left out of the pool's descriptor: the ERC-20 functions
+    /// descriptor has it). forge 1.9.0, contracts/ of the Meguri repository
+    /// (pool v2), 2026-11-30. Left out of the pool's descriptor: the ERC-20 functions
     /// (the ERC-20 handler runs first and shows them) and `executeRound`
     /// (signed by the allocator's threshold key, never by Bunker).
     const MEGURI_FORGE: &[(&str, &[ForgeFunction])] = &[
@@ -3227,26 +3231,33 @@ mod tests {
             MEGURI_POOL,
             &[
                 ("acceptOwnership()", 0x79ba5097, true),
+                ("activateAllocator()", 0x81ad6eab, true),
                 ("addRewards()", 0x14d6aed0, true),
                 ("approve(address spender, uint256 value)", 0x095ea7b3, false),
-                ("cancelUnlockRequest(uint256 index)", 0x1610247b, true),
-                ("claimUnbonded(address operator)", 0x1ddea745, true),
+                ("cancelUnlock(uint256 b)", 0x819bfd9e, true),
+                (
+                    "claimUnbonded(address operator, uint256 count)",
+                    0x0df92d68,
+                    true,
+                ),
                 (
                     "executeRound(uint256 roundBlock, bytes32 allocationHash, (address from, address to, uint256 amount)[] moves)",
                     0xc9998e3f,
                     false,
                 ),
+                ("haltRounds()", 0xa9311b97, true),
                 (
                     "instantRedeem(uint256 shareAmount, uint256 minBnbOut)",
                     0x1cdca994,
                     true,
                 ),
-                ("redeem(uint256 index)", 0xdb006a75, true),
+                ("proposeAllocator(address allocator_)", 0x5195468e, true),
+                ("pruneOperator(uint256 index)", 0x06bfaa76, true),
                 ("requestUnlock(uint256 shareAmount)", 0xc9d2ff9d, true),
-                ("setAllocator(address allocator_)", 0xbf83f2a2, true),
                 ("setBufferBps(uint256 bps)", 0xa794dc77, true),
                 ("setInstantRedeemFee(uint256 fee)", 0xf28623e5, true),
                 ("setMintingPaused(bool paused)", 0xad13419d, true),
+                ("settle(uint256 maxOps)", 0x8df82800, true),
                 ("submit()", 0x5bcb2fc6, true),
                 ("transfer(address to, uint256 value)", 0xa9059cbb, false),
                 (
@@ -3255,7 +3266,7 @@ mod tests {
                     false,
                 ),
                 ("transferOwnership(address to)", 0xf2fde38b, true),
-                ("unstakeForExits()", 0x57e4235d, true),
+                ("withdraw(uint256 b)", 0x2e1a7d4d, true),
             ],
         ),
         (
@@ -3288,6 +3299,7 @@ mod tests {
                     true,
                 ),
                 ("recycle(uint256 amount)", 0xdd1c35bc, true),
+                ("settle(uint256 day)", 0x8df82800, true),
                 ("sweep()", 0x35faa416, true),
             ],
         ),
@@ -3410,11 +3422,11 @@ mod tests {
     }
 
     /// The real chain 97 deployments, as registered in [`FILES`].
-    const REAL_POOL: [u8; 20] = crate::display::hex20("3d73c339d70ed8327f39b998e46364012a2f05e8");
-    const REAL_LOCK: [u8; 20] = crate::display::hex20("71e9a85d19e1ddd1cd954adbc0c6358b19709c4e");
+    const REAL_POOL: [u8; 20] = crate::display::hex20("ab28a1d93675094e4e7a140fcfa6425303267b6b");
+    const REAL_LOCK: [u8; 20] = crate::display::hex20("87d50c58eeed5807c3f15ab420fadc248f4e1e48");
     const REAL_AUCTION: [u8; 20] =
-        crate::display::hex20("4a318f1d7117076f4908cd8bbb09e4535fb7be26");
-    const REAL_MEGU: [u8; 20] = crate::display::hex20("b414ea3d6018e4048981f7b2f219f42561ca925a");
+        crate::display::hex20("33a68058231449673dddf73e0bc95d46bada5815");
+    const REAL_MEGU: [u8; 20] = crate::display::hex20("fcaf98afa3cd9b815f2a720bf042788ddacea737");
 
     #[test]
     fn meguri_is_registered_on_chain_97_only() {
@@ -3591,21 +3603,27 @@ mod tests {
             );
             assert_meguri(
                 &name("request_unlock"),
-                "Start unstaking: BNB can be collected after the cooldown",
+                "Start unstaking: joins today's exit batch, paid after it closes",
                 M_POOL_TEXT,
                 &[("mBNB given up now", "2.5 mBNB (token list #7)")],
             );
             assert_meguri(
-                &name("cancel_unlock_request"),
-                "Cancel an unstake request and take mBNB back",
+                &name("cancel_unlock"),
+                "Cancel unstaking in today's exit batch and take the mBNB back",
                 M_POOL_TEXT,
-                &[("Request (position in your list)", "3")],
+                &[("Exit batch", "3")],
             );
             assert_meguri(
-                &name("redeem"),
-                "Collect the BNB of a finished unstake request",
+                &name("withdraw"),
+                "Collect the BNB of a closed exit batch",
                 M_POOL_TEXT,
-                &[("Request (position in your list)", "0")],
+                &[("Exit batch", "0")],
+            );
+            assert_meguri(
+                &name("settle"),
+                "Move exits along: close the day's batch, claim and undelegate BNB",
+                M_POOL_TEXT,
+                &[("Most steps in this call", "8")],
             );
             assert_meguri(
                 &name("instant_redeem"),
@@ -3620,9 +3638,10 @@ mod tests {
         for n in [
             "submit",
             "request_unlock",
-            "cancel_unlock_request",
-            "redeem",
+            "cancel_unlock",
+            "withdraw",
             "instant_redeem",
+            "settle",
         ] {
             assert_eq!(
                 meguri_vector(&format!("cast_pool_{n}")).data,
@@ -3658,16 +3677,19 @@ mod tests {
     #[test]
     fn meguri_pool_keeper_and_owner_calls() {
         assert_meguri(
-            "cast_pool_unstake_for_exits",
-            "Undelegate pool stake to cover unstake requests",
-            M_POOL_TEXT,
-            &[("Called by (anyone may call)", M_FROM_TEXT)],
-        );
-        assert_meguri(
             "cast_pool_claim_unbonded",
             "Collect unbonded BNB from a validator into the pool",
             M_POOL_TEXT,
-            &[("Validator", M_VALIDATOR)],
+            &[
+                ("Validator", M_VALIDATOR),
+                ("Most requests claimed (0: all)", "0"),
+            ],
+        );
+        assert_meguri(
+            "cast_pool_prune_operator",
+            "Free an empty validator slot in the pool",
+            M_POOL_TEXT,
+            &[("Slot", "1")],
         );
         assert_meguri(
             "cast_pool_add_rewards",
@@ -3676,10 +3698,22 @@ mod tests {
             &[("BNB given away (no mBNB in return)", "0.25 BNB")],
         );
         assert_meguri(
-            "cast_pool_set_allocator",
-            "Owner: change who moves stake between validators",
+            "cast_pool_propose_allocator",
+            "Owner: name a new allocator (it can take over after 10 days)",
             M_POOL_TEXT,
-            &[("New allocator", M_OTHER)],
+            &[("Proposed allocator", M_OTHER)],
+        );
+        assert_meguri(
+            "cast_pool_activate_allocator",
+            "Put the named allocator in place",
+            M_POOL_TEXT,
+            &[("Called by (anyone may call)", M_FROM_TEXT)],
+        );
+        assert_meguri(
+            "cast_pool_halt_rounds",
+            "Owner: stop the allocator now",
+            M_POOL_TEXT,
+            &[("Called by", M_FROM_TEXT)],
         );
         assert_meguri(
             "cast_pool_set_minting_paused",
@@ -3832,6 +3866,12 @@ mod tests {
             M_AUCTION_TEXT,
             &[("Called by (anyone may call)", M_FROM_TEXT)],
         );
+        assert_meguri(
+            "cast_auction_settle",
+            "Return a finished day's unsold MEGU to the auction",
+            M_AUCTION_TEXT,
+            &[("Day", "20788")],
+        );
     }
 
     /// Every vector has a test above, apart from the two that are refused.
@@ -3843,7 +3883,7 @@ mod tests {
             .into_iter()
             .filter(|n| !["cast_pool_execute_round", "cast_pool_erc20_transfer"].contains(n))
             .collect();
-        assert_eq!(shown.len(), 33);
+        assert_eq!(shown.len(), 38);
         for name in &shown {
             let v = meguri_vector(name);
             let at =
@@ -3854,9 +3894,31 @@ mod tests {
                 assert!(at(chain_id, v.to, &v.data).is_none(), "{name}");
             }
             // Wrong address: another Meguri contract, the token, a stranger.
+            // Two selectors are shared between Meguri contracts (pool and
+            // lock both have withdraw(uint256), pool and auction both have
+            // settle(uint256)): sent to the other one, the call is that
+            // contract's own function and is shown as such, never as the
+            // pool's.
             for to in [M_POOL, M_LOCK, M_AUCTION, M_MEGU, [0x11; 20]] {
-                if to != v.to {
-                    assert!(at(M_CHAIN, to, &v.data).is_none(), "{name}");
+                if to == v.to {
+                    continue;
+                }
+                match at(M_CHAIN, to, &v.data) {
+                    None => {}
+                    Some(r) => {
+                        let shared = [
+                            (M_LOCK, M_LOCK_TEXT, [0x2e, 0x1a, 0x7d, 0x4d]),
+                            (M_POOL, M_POOL_TEXT, [0x2e, 0x1a, 0x7d, 0x4d]),
+                            (M_AUCTION, M_AUCTION_TEXT, [0x8d, 0xf8, 0x28, 0x00]),
+                            (M_POOL, M_POOL_TEXT, [0x8d, 0xf8, 0x28, 0x00]),
+                        ];
+                        let (_, text, _) = shared
+                            .iter()
+                            .find(|(a, _, sel)| *a == to && v.data[..4] == sel[..])
+                            .unwrap_or_else(|| panic!("{name}: shown at another address"));
+                        let d = r.unwrap_or_else(|e| panic!("{name}: {e}"));
+                        assert_eq!(d.fields[1].value, *text, "{name}");
+                    }
                 }
             }
             // Unknown selector on the right contract.
@@ -3937,6 +3999,6 @@ mod tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, 25);
+        assert_eq!(checked, 29);
     }
 }

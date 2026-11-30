@@ -6,7 +6,7 @@
       "deployments": [
         {
           "chainId": 97,
-          "address": "0x71e9A85D19E1Ddd1cd954Adbc0c6358b19709c4e"
+          "address": "0x87D50c58eEeD5807c3f15aB420fAdc248F4e1e48"
         }
       ]
     }
@@ -15,7 +15,7 @@
     "owner": "Meguri",
     "contractName": "Meguri Validator Lock",
     "constants": {
-      "megu": "0xB414eA3D6018e4048981F7B2F219f42561cA925a"
+      "megu": "0xfcaf98aFA3Cd9B815F2A720bF042788ddaCEA737"
     }
   },
   "display": {
